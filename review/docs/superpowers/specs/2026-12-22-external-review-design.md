@@ -77,19 +77,26 @@ One round of a phase:
 1. The author commits the artifact and tells Alex the exact command to run in the reviewer CLI, and in which folder.
 2. Alex runs it. The reviewer writes review file N and nothing else.
 3. Alex tells the author session that the review is done.
-4. The author validates the review file. If the verdict is `approved`, the phase is over. Otherwise it verifies each finding, fixes or rejects it, appends its response to the review file, and commits the review, the response and the fixes together in one commit.
-5. The next round starts at step 1 with that commit.
+4. The author processes the review. This step is the same for every verdict:
+   1. validate the review file and check that the artifact has not changed since the reviewed commit (see [Stale reviews](#stale-reviews));
+   2. check the [stop conditions](#when-the-author-stops-and-asks);
+   3. verify each finding, then fix, reject or decline it;
+   4. append the response to the review file, also when there are no findings;
+   5. commit the review, the response and any fixes together in one commit.
+5. If the verdict was `approved`, the phase is over once that commit exists, and only then does the author go on to Alex's approval or to finishing. Otherwise the next round starts at step 1 with that commit.
+
+Until the commit in step 4 exists, it is the author's turn and the phase is not approved. An approval that is only an untracked file would be lost when the work moves to a worktree.
 
 Rules:
 
-- **Strict end.** A phase ends only on a review whose own verdict is `approved`. There is no "approved after corrections". Every fix of a P2 or worse gets a confirming round.
+- **Strict end.** A phase ends only on a review whose own verdict is `approved`, after the author has committed it with its response. There is no "approved after corrections". Every fix of a P2 or worse gets a confirming round.
 - **A cycle is one review.** `maxCycles.spec: 4` means at most four reviews of the spec.
 - **The author does not pause** for Alex's go-ahead between reading a review and fixing. Alex has seen the review, because he triggered the step. The author stops only for the [stop conditions](#when-the-author-stops-and-asks).
 - **The author verifies before changing anything.** It checks each finding against the document or the code. It may reject a finding with a reason.
-- **P3 findings never block.** The author fixes or declines each one with a reason. No confirming round is needed for them.
-- **Alex still approves** the spec and the plan himself, after the reviewer's approval. This is the approval step superpowers already has. If Alex asks for changes at that point, the author asks him in one line whether the changed document needs another external round.
-- **A later phase can reopen an earlier one.** When the author changes an approved spec or plan because of a finding of P2 or worse in a later phase, the earlier phase is reopened: the changed document gets a new review round in its own phase, with the next round number, before the later phase continues. These rounds count against the earlier phase's cap. P3 fixes and wording changes never reopen a phase. See [the author's response](#the-review-file) for how a reopening is recorded.
-- **Small changes: ask once.** `brainstorming` has a short path for small changes, where Alex approves a short design in the conversation and the document is written afterwards. On that path the author asks once: "External review is on for this project. Run it for this small change?" A yes reviews the short design document like any spec, and the later phases follow the config. A no skips external review for this change in all phases, and the author says so.
+- **P3 findings never block.** The author fixes or declines each one with a reason. No confirming round is needed for them. A review with only P3 findings is therefore always `approved`.
+- **Alex still approves** the spec and the plan himself, after the reviewer's approval. This is the approval step superpowers already has. If Alex asks for changes at that point, the author asks him in one line whether the changed document needs another external round, and records the answer (see [Stale reviews](#stale-reviews)).
+- **A later phase can reopen an earlier one.** When the author changes an approved spec or plan because of a finding of P2 or worse in a later phase, the earlier phase is reopened: the changed document gets a new review round in its own phase, with the next round number, before the later phase continues. One fix can reopen both the spec and the plan. Then the spec is reviewed first, the plan is reviewed against the revised spec, and the later phase resumes at the commit that results. These rounds count against the earlier phase's cap, and the author checks that cap before it asks for a reopened round. P3 fixes and wording changes never reopen a phase. See [the author's response](#the-review-file) for how a reopening is recorded.
+- **Small changes: ask once.** `brainstorming` has a short path for small changes, where Alex approves a short design in the conversation and the document is written afterwards. On that path the author asks once: "External review is on for this project. Run it for this small change?" A yes reviews the short design document like any spec, and the later phases follow the config. A no skips external review for this change in all phases, and the author says so. The author records the no in the short design document, as a visible line with a fixed marker (`<!-- external-review: off -->`) *(the marker is my call)*. The plan links its spec, so a fresh author session finds the decision at every later phase end. The next feature follows the project config again.
 - **Nothing to review.** When a phase is due but its artifact does not exist, for example no plan or no feature branch at the finishing step, the author says what is missing and asks Alex how to proceed. It never skips silently and never invents an artifact.
 - **Additional, not a replacement.** Superpowers' own reviews (builder check, plan self-review, task reviews, final whole-branch review) run as before. For the implementation, the external review starts after the final whole-branch review and before `finishing-a-development-branch` does anything.
 - **A phase set to `off`** is announced in one line ("External review is off for the plan") and the workflow carries on.
@@ -100,7 +107,7 @@ What Alex sees in the author session:
 ```
 Spec committed at bc09e51. External review, round 1 of 4.
 In codex, in /home/alex/projects/foo, run:
-    $superpowers:external-review review
+    $superpowers:external-review review spec docs/superpowers/specs/2026-12-22-foo-design.md bc09e51
 Tell me when it's done.
 ```
 
@@ -111,23 +118,34 @@ Review 1 is valid: changes-required, P2: 3, P3: 1.
 Verified 4 findings: 3 fixed, 1 rejected (reason in the review file).
 Committed review and spec as 6ab1c31.
 Round 2 of 4. In codex, run:
-    $superpowers:external-review review
+    $superpowers:external-review review spec docs/superpowers/specs/2026-12-22-foo-design.md 6ab1c31
 ```
 
 When the config has a `reviewer` block, the author adds one line with the configured model and effort as a reminder, because a command typed inside a running reviewer session cannot change them. It also recommends a new reviewer session for each round. Alex decides whether to follow either *(my call, confirmed by Alex)*.
 
-The command carries the word `review`, so a session can never mistake its role *(my call)*. When more than one feature could be meant, the author appends the document's file stem, so Alex still pastes one line *(my call)*.
+The command always states the whole request, so the reviewer side never has to guess it *(my call)*:
+
+```
+$superpowers:external-review review <phase> <document> <commit>
+$superpowers:external-review review implementation <plan> <base>..<head>
+```
+
+- The word `review` fixes the role. `<document>` is the spec for the spec phase and the plan for the other two. Alex pastes the line and types nothing.
+- The reviewer finds the spec of a plan from the plan's `**Spec:**` header line, which `writing-plans` requires. It does not rely on which files the current branch touched, because the feature branch is often created after the spec and the plan were committed, and the two documents can carry different dates.
+- `<base>` is the commit the feature branch started from. The author takes the merge base that superpowers' own whole-branch review used. If it is not known or not unique, the author asks Alex before round 1. The base stays the same in all rounds of a feature.
+- The reviewer checks the request against the repository before it starts: the commits exist, `<head>` or `<commit>` is the current `HEAD`, the round is the expected one and the artifact has no uncommitted changes. If not, it refuses and says why.
 
 ### When the author stops and asks
 
-- The last allowed review of a phase still has a finding of P2 or worse, even if the author has already fixed it. Alex can grant more rounds in the session or raise the number in the config file.
-- The reviewer upholds a finding of P2 or worse that the author rejected. This stops at once: a third round will not settle a disagreement that two did not, and Alex is the arbiter.
+- A phase needs a further round and its cap is used up. This covers the last allowed review being `changes-required`, even if the author has already fixed everything, and a reopened phase with no rounds left. The author asks before it requests the round. Alex can grant more rounds in the session or raise the number in the config file.
+- The reviewer upholds a finding of P2 or worse that the author rejected. This stops at once: a third round will not settle a disagreement that two did not, and Alex is the arbiter. The author records Alex's ruling in its response (see [The review file](#the-review-file)).
 - A finding contradicts a decision Alex made (in the spec, or earlier in the conversation).
-- The review file is missing or invalid, or the config file is invalid. Neither ever counts as approval, and an invalid config never counts as "off". The author says what is wrong. After Alex has re-run the reviewer, the same round number is used again.
+- The review file is missing or invalid, or the config file is invalid. Neither ever counts as approval, and an invalid config never counts as "off". The author says what is wrong and repeats the command. See [Retrying an invalid review](#retrying-an-invalid-review).
+- An approved artifact changed without a record, or the artifact changed between the reviewed commit and the author's turn. See [Stale reviews](#stale-reviews).
 
 ### The config file
 
-`.superpowers.review.json` in the project root. Without it, superpowers behaves as upstream.
+`.superpowers.review.json` in the project root. Without it, superpowers behaves as upstream. "Project root" always means two places, see **Worktrees** below.
 
 ```json
 {
@@ -141,7 +159,7 @@ The command carries the word `review`, so a session can never mistake its role *
 - `maxCycles` defaults to 4 / 4 / 6. Under the strict rule, wave 4 in sonic would have needed at least 3 spec reviews, exactly 3 plan reviews and at least 4 implementation reviews.
 - `reviewer` is optional. Without it, the reviewer CLI's own defaults apply. In manual mode the author only shows the values as a reminder.
 - A missing key takes its default, and a phase missing from a per-phase `mode` is `manual` *(my call)*. An unknown key or value makes the file invalid.
-- **Worktrees:** the file is looked up in the current worktree's top folder first and then in the main worktree's. Otherwise an uncommitted config file would silently switch the feature off inside a worktree *(my call)*.
+- **Worktrees:** the file is looked up in the current worktree's top folder first and then in the main worktree's. Otherwise an uncommitted config file would silently switch the feature off inside a worktree *(my call)*. This two-place lookup is part of the activation check itself, so each [pointer](#hook-points) names both places. A file in the current worktree wins. If it is invalid, the author stops and does not fall back to the main worktree's file.
 
 ### The review file
 
@@ -152,6 +170,7 @@ A fixed header, then free prose in the project's document language. The header k
 phase: plan
 round: 2
 commit: f427a0f
+base: 0ff1650            # implementation reviews only
 verdict: changes-required
 open: { P0: 0, P1: 0, P2: 2, P3: 1 }
 upheld: []
@@ -169,14 +188,16 @@ upheld: []
 | `phase` | `spec`, `plan` or `implementation` |
 | `round` | 1, 2, … |
 | `commit` | the commit the review covers. For the implementation, the head of the reviewed range. |
-| `verdict` | `approved` or `changes-required`. A reviewer that cannot finish writes no file. |
-| `open` | number of findings in this review per severity |
+| `base` | implementation reviews only: the start of the reviewed range |
+| `verdict` | `approved` exactly when `open` has no P0 to P2 and `upheld` is empty, otherwise `changes-required`. A reviewer that cannot finish writes no file. |
+| `open` | number of numbered findings in this review per severity |
 | `upheld` | earlier findings the author rejected and this reviewer still holds at P2 or worse, as `<round>.<number>`, for example `[1.3]` *(my call)* |
 
 - Findings are numbered per review. Each has a heading of the form `### N. P<0-3> · <title>`, as in sonic, and carries evidence: a file and line, a reproduction or a counterexample.
 - Severities run from P0 (worst) to P3 (optional), as used in the sonic reviews. The reviewer instructions define the four levels in one line each; the builder derives the wording from the sonic examples.
-- From round 2 on, the review first states what became of each earlier finding, including the rejected ones, before it lists new findings.
-- A review is **valid** when the header parses, `phase` and `round` are the expected ones, `commit` is the commit the author asked to have reviewed, `open` matches the finding headings, and `approved` goes only with zero P0 to P2 and an empty `upheld`.
+- From round 2 on, the review first states what became of each earlier finding, including the rejected ones, before it lists new findings. An earlier finding that is still not resolved, because the fix failed or because the reviewer upholds it against a rejection, also gets a numbered finding of its own in the new review, so that it counts in `open`. The recap alone never keeps a finding open.
+- A finding that Alex has ruled on is settled. The next reviewer may say in its prose that it disagrees, but it does not number the finding again or list it in `upheld`. Its verdict on everything else stays independent.
+- A review is **valid** when the header parses, `phase` and `round` are the expected ones, `commit` (and `base` for the implementation) is what the author asked to have reviewed, `open` matches the finding headings, and `verdict` follows the rule in the table.
 
 **The author's response** is appended to the same review file, after a fixed marker line so that scripts can tell an answered review from an unanswered one *(the marker is my call)*:
 
@@ -192,24 +213,46 @@ upheld: []
 ```
 
 - `Decision` is one of `fixed`, `rejected`, `declined`. `declined` is for a P3 the author chooses not to act on.
+- A review without findings gets the marker and one line saying there was nothing to answer. The marker is what completes the round.
+- When Alex rules on an upheld finding, the author adds the ruling to that finding's row in the response to the upholding review: `rejected`, with "Ruling by Alex: …", or `fixed` if Alex sided with the reviewer.
 - The fix commit is not written into the response, because the response is part of that commit. The next review's `commit` field names it.
-- **Reopening.** When a fix changes an approved document of an earlier phase, the response carries one extra line below the table, `reopens: spec` or `reopens: plan`. The same line, in a response appended to that phase's latest review, records a round Alex asked for after his own changes. A reopening is settled by the next review of the reopened phase *(the marker is my call)*.
+- **Reopening.** When a fix changes an approved document of an earlier phase, the response carries one extra line below the table, `reopens: spec`, `reopens: plan` or `reopens: spec, plan`. The same line, in a response appended to that phase's latest review, records a round Alex asked for after his own changes. A reopening is settled by the next review of the reopened phase *(the marker is my call)*.
 - Earlier review files, with their responses, are the whole history a fresh reviewer needs. The author never edits the reviewer's text above the marker.
 
 ### Working out the state
 
 A script reports, as JSON, everything both sides need: the config, the feature's documents, the phase, the round, the commit to review, the merge base for the implementation, the earlier review files, how many rounds are left, and whose turn it is.
 
-- A phase is approved when its latest review is `approved` and no later response reopens it. The phase under review is the first of spec, plan, implementation that is not `off` and not approved.
-- It is the reviewer's turn when the latest review file of that phase has an author response, or when there is none yet. It is the author's turn when the latest review has no response.
-- The author session knows its documents and passes them to the script. The reviewer side finds them from the repository: the spec and plan touched on the current branch, matched by their shared `<date>-<topic>` stem. When that is not unique, the script lists the candidates and the skill asks. The exact rules are left to the builder.
-- The reviewer refuses to start when the artifact has uncommitted changes.
+- A phase is approved when its latest review is `approved`, is committed with an author response, no later response reopens it, and it is not stale. The phase under review is the first of spec, plan, implementation that is not `off` and not approved.
+- It is the reviewer's turn when the latest review file of that phase is committed with an author response, or when there is none yet. It is the author's turn when a valid review has no committed response, whatever its verdict.
+- Both sides give the script the request: the author from its session, the reviewer from the command. The script checks the request against the repository and never discovers a feature by itself.
+- A small-change document that carries the opt-out marker has external review off in all phases.
+
+### Stale reviews
+
+A verdict covers the artifact at the reviewed commit and nothing later.
+
+- **When the author takes a review:** the artifact must be unchanged between the review's `commit` and the current `HEAD`. For the spec and the plan, the artifact is the document. For the implementation, it is everything on the branch except this feature's spec, plan and review files. If it changed, the review is stale. The author says so and asks for the round again.
+- **After approval:** the approved state is the artifact in the commit that carries the approving review and its response, including the P3 fixes recorded there. A later change to an approved artifact needs a record in an author response:
+  - `reopens: <phase>` for a change that needs a new round, or
+  - `keeps: <phase>` with a reason, for a P3 fix, a wording change, or a change after which Alex said no further round is needed *(the marker is my call)*.
+
+  The commit with the record becomes the new approved state. For a change Alex asked for at his own approval, the record goes into the response of that phase's latest review.
+- **Implementation:** any code change after the approved state needs a new round. There is no `keeps` for code.
+- The comparison is always against the artifact, never against `HEAD` as a whole. A plan commit does not make the spec's approval stale.
+- An approved artifact that changed without a record stops the author, who asks Alex.
+
+### Retrying an invalid review
+
+- The author never commits an invalid review and never edits it.
+- On a retry, the reviewer finds a file at the round's path. It may replace that file only if the file is not committed and is invalid for the request. It refuses to touch a committed review, a file with an author response, or an uncommitted file that is valid. In that last case it is the author's turn.
+- A retry keeps the round number and does not use up another round.
 
 ### The reviewer side
 
-Invoked by Alex with `$superpowers:external-review review` (in Claude Code, `/superpowers:external-review review`). The reviewer:
+Invoked by Alex with the command the author printed (in Claude Code it starts with `/superpowers:external-review`). The reviewer:
 
-- runs the state script and reviews exactly what it names;
+- runs the state script with the request and reviews exactly that;
 - checks the artifact against the right reference (see the table in [The cycle](#the-cycle)), and from round 2 on reads all earlier review files of the phase first;
 - may run tests and reproductions, but leaves the working tree as it found it apart from the new review file. It never changes the spec, the plan or the code;
 - writes the review in the project's document language, in the structure of the sonic reviews (`~/projects/munoreqa/sonic/docs/superpowers/`, files `2026-12-22-collector-websocket*`), and ends by telling Alex the verdict and the counts.
@@ -224,7 +267,7 @@ One new skill folder, `skills/external-review/`:
 | `author.md`, `reviewer.md` | each side's instructions, so a session reads only its own *(my call)* |
 | `scripts/*.cjs` | the state script and the review file check |
 
-Three pointers in upstream files, each one inserted line that says: if `.superpowers.review.json` exists in the project root, use `superpowers:external-review` before the next step.
+Three pointers in upstream files, each one inserted line that says: if `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's, use `superpowers:external-review` before the next step. The pointer only tests that a file exists. Whether it is valid is the skill's business, so a broken file leads to a stop and never to upstream behavior.
 
 | File | Before which step |
 |---|---|
@@ -248,10 +291,21 @@ Stage 1 includes a short guide in `review/docs/` for running both CLIs from the 
 
 ## Testing
 
-- **Scripts:** tests with Node's built-in test runner under `tests/external-review/`, on fixture repositories: no config, each mode form, invalid config, each phase and turn, a worktree, the cap, a reopened phase, a missing artifact, each way a review file can be invalid.
+- **Scripts:** tests with Node's built-in test runner under `tests/external-review/`, on fixture repositories:
+  - config: none, each mode form, invalid, only in the main worktree, an invalid file in the linked worktree over a valid one in the main worktree;
+  - turns: each phase, an `approved` review with one P3 that is not yet committed, the same after a switch to a new worktree (no extra round used);
+  - verdict rule: a `changes-required` review with only P3 findings is invalid, an unresolved earlier finding mentioned only in the recap does not keep the phase open;
+  - range: an implementation review with the wrong `base` is invalid;
+  - request: a reviewer on a branch that touches neither document, with a plan dated differently from its spec;
+  - stale: a code commit between the reviewed commit and the author's turn, a plan commit after spec approval (not stale), a recorded `keeps`, an unrecorded change to an approved spec;
+  - reopening: one response that reopens spec and plan, a reopened phase with no rounds left, the order spec, plan, then implementation;
+  - retry: a malformed file and a well-formed file naming the wrong commit can be replaced, a valid or committed one cannot;
+  - a ruling by Alex is not raised again, and a small-change opt-out is honored by a fresh author while the next feature follows the config;
+  - the cap and a missing artifact.
 - **Skill behavior,** with `superpowers:writing-skills`:
   - without the config file, a session behaves as upstream in all three phases;
   - with it, the author announces the review at each phase end, including late in a long session;
+  - the real pointer text, in a linked worktree, with the config only in the main worktree (review runs), with an invalid local file (stop) and with no file (upstream behavior);
   - the reviewer writes only the review file;
   - the author stops on each stop condition and never treats an invalid review as approval;
   - on the small-change path the author asks once and follows the answer;
