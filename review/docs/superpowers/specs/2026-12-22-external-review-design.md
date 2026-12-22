@@ -100,7 +100,7 @@ Rules:
 - **Nothing to review.** When a phase is due but its artifact does not exist, for example no plan or no feature branch at the finishing step, the author says what is missing and asks Alex how to proceed. It never skips silently and never invents an artifact.
 - **Additional, not a replacement.** Superpowers' own reviews (builder check, plan self-review, task reviews, final whole-branch review) run as before. For the implementation, the external review starts after the final whole-branch review and before `finishing-a-development-branch` does anything.
 - **A phase set to `off`** is announced in one line ("External review is off for the plan") and the workflow carries on.
-- **Documents are committed before execution starts.** Upstream leaves the plan uncommitted in the main checkout, and an execution worktree then does not contain it. So when the implementation phase is not `off`, the author commits the plan Alex approved, and the spec if it is not committed yet, at the plan's phase end and before any execution branch or worktree is created. This holds also when the plan phase is `off`, and it uses up no plan review round. Before it asks for an implementation review, the author checks that the plan and its linked spec exist in the commit to be reviewed. If one is missing, it stops and asks Alex.
+- **Documents are committed before execution starts.** Upstream leaves the plan uncommitted in the main checkout, and an execution worktree then does not contain it. So when the implementation phase is not `off`, the author commits the plan Alex approved, and the spec if it is not committed yet, at the plan's phase end and before any execution branch or worktree is created. The commit must contain the plan as Alex approved it. The plan pointer runs before the handoff in which Alex reads the plan, so a change he asks for there is committed too, before execution starts. This holds also when the plan phase is `off`, and it uses up no plan review round. Before it asks for an implementation review, the author checks that the plan and its linked spec exist in the commit to be reviewed. If one is missing, it stops and asks Alex.
 - **`auto` in stage 1.** Until stage 2 exists, the author says in one line that automatic mode is not available yet and runs the phase manually *(my call)*.
 
 What Alex sees in the author session:
@@ -360,6 +360,7 @@ Stage 1 includes a short guide in `review/docs/` for running both CLIs from the 
   - the reviewer writes only the review file;
   - the author stops on each stop condition and never treats an invalid review as approval;
   - on the small-change path the author asks once and follows the answer;
+  - with the plan phase `off` and the implementation phase on, Alex asks for one change at the handoff and approves the revised plan: the execution worktree starts with that revision, and no plan review round was used;
   - a P2 fix that changes an approved spec reopens the spec phase.
 - **Pointer check:** fails when a pointer is removed.
 
