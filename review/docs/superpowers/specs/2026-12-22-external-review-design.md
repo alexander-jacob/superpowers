@@ -78,11 +78,11 @@ One round of a phase:
 2. Alex runs it. The reviewer writes review file N and nothing else.
 3. Alex tells the author session that the review is done.
 4. The author processes the review. This step is the same for every verdict:
-   1. validate the review file and check that the artifact has not changed since the reviewed commit (see [Stale reviews](#stale-reviews));
+   1. validate the review file and check that neither the artifact nor its reference documents have changed since the reviewed commit, in commits, in the index or in the working tree (see [Stale reviews](#stale-reviews));
    2. check the [stop conditions](#when-the-author-stops-and-asks);
    3. verify each finding, then fix, reject or decline it;
    4. append the response to the review file, also when there are no findings;
-   5. commit the review, the response and any fixes together in one commit.
+   5. read the diff that is about to be committed and confirm that every change to the artifact belongs to a decision recorded in the response, then commit the review, the response and the fixes together in one commit.
 5. If the verdict was `approved`, the phase is over once that commit exists, and only then does the author go on to Alex's approval or to finishing. Otherwise the next round starts at step 1 with that commit.
 
 Until the commit in step 4 exists, it is the author's turn and the phase is not approved. An approval that is only an untracked file would be lost when the work moves to a worktree.
@@ -173,7 +173,7 @@ commit: f427a0f
 base: 0ff1650            # implementation reviews only
 verdict: changes-required
 open: { P0: 0, P1: 0, P2: 2, P3: 1 }
-upheld: []
+upheld: []               # for example ["1.3", "1.10"]
 ---
 # … Zweites Review des Bauplans
 
@@ -191,13 +191,35 @@ upheld: []
 | `base` | implementation reviews only: the start of the reviewed range |
 | `verdict` | `approved` exactly when `open` has no P0 to P2 and `upheld` is empty, otherwise `changes-required`. A reviewer that cannot finish writes no file. |
 | `open` | number of numbered findings in this review per severity |
-| `upheld` | earlier findings the author rejected and this reviewer still holds at P2 or worse, as `<round>.<number>`, for example `[1.3]` *(my call)* |
+| `upheld` | earlier findings the author rejected and this reviewer still holds at P2 or worse, as quoted strings of the form `"<round>.<number>"`, for example `["1.3", "1.10"]`. They are strings so that `1.1` and `1.10` stay distinct *(my call)* |
 
 - Findings are numbered per review. Each has a heading of the form `### N. P<0-3> · <title>`, as in sonic, and carries evidence: a file and line, a reproduction or a counterexample.
 - Severities run from P0 (worst) to P3 (optional), as used in the sonic reviews. The reviewer instructions define the four levels in one line each; the builder derives the wording from the sonic examples.
-- From round 2 on, the review first states what became of each earlier finding, including the rejected ones, before it lists new findings. An earlier finding that is still not resolved, because the fix failed or because the reviewer upholds it against a rejection, also gets a numbered finding of its own in the new review, so that it counts in `open`. The recap alone never keeps a finding open.
-- A finding that Alex has ruled on is settled. The next reviewer may say in its prose that it disagrees, but it does not number the finding again or list it in `upheld`. Its verdict on everything else stays independent.
-- A review is **valid** when the header parses, `phase` and `round` are the expected ones, `commit` (and `base` for the implementation) is what the author asked to have reviewed, `open` matches the finding headings, and `verdict` follows the rule in the table.
+- From round 2 on, the review starts with a recheck of the previous round, before it lists new findings. The recheck is a table after a fixed marker line, with one row for every finding of the previous review *(the marker and the status words are my call)*:
+
+  ```
+  <!-- recheck -->
+  | Finding | Status | Result |
+  |---|---|---|
+  | 1.1 | resolved | … |
+  | 1.2 | open: 1 | The fix does not cover a rollback. |
+  | 1.3 | accepted | The author's reason for rejecting holds. |
+  | 1.4 | ruled | … |
+  ```
+
+  `Status` is one of:
+  - `resolved`: the fix works;
+  - `accepted`: the reviewer accepts the author's `rejected` or `declined`;
+  - `ruled`: Alex accepted the rejection;
+  - `open: N`: not resolved, because the fix failed or because the reviewer upholds the finding against a rejection. `N` is the number of the finding in this review that carries it on, so it counts in `open`.
+
+  The `Result` column and all other text are free prose. Scripts read only the first two columns, never the prose. A review whose recheck lacks a row, or whose `open: N` points to no finding heading, is invalid.
+- When Alex rules on an upheld finding, there are two outcomes:
+  - **Alex accepts the rejection.** The finding is settled. The next reviewer gives it the status `ruled`, may say in its prose that it disagrees, and does not number it again or list it in `upheld`.
+  - **Alex requires a fix.** The author fixes it, and the next reviewer checks the fix like any other. If the fix fails, the finding gets a new number and counts in `open`. It is not listed in `upheld`, because the dispute is over.
+
+  The reviewer's verdict on everything else stays independent.
+- A review is **valid** when the header parses, `phase` and `round` are the expected ones, `commit` (and `base` for the implementation) is what the author asked to have reviewed, `open` matches the finding headings, the recheck is complete from round 2 on, `upheld` lists exactly the rejected findings whose recheck status is `open: N` with a finding of P2 or worse, and `verdict` follows the rule in the table.
 
 **The author's response** is appended to the same review file, after a fixed marker line so that scripts can tell an answered review from an unanswered one *(the marker is my call)*:
 
@@ -214,9 +236,16 @@ upheld: []
 
 - `Decision` is one of `fixed`, `rejected`, `declined`. `declined` is for a P3 the author chooses not to act on.
 - A review without findings gets the marker and one line saying there was nothing to answer. The marker is what completes the round.
-- When Alex rules on an upheld finding, the author adds the ruling to that finding's row in the response to the upholding review: `rejected`, with "Ruling by Alex: …", or `fixed` if Alex sided with the reviewer.
+- When Alex rules on an upheld finding, the author adds the ruling to that finding's row in the response to the upholding review: `rejected` with "Ruling by Alex: rejection accepted, …", or `fixed` with "Ruling by Alex: fix required" and where the fix is.
 - The fix commit is not written into the response, because the response is part of that commit. The next review's `commit` field names it.
-- **Reopening.** When a fix changes an approved document of an earlier phase, the response carries one extra line below the table, `reopens: spec`, `reopens: plan` or `reopens: spec, plan`. The same line, in a response appended to that phase's latest review, records a round Alex asked for after his own changes. A reopening is settled by the next review of the reopened phase *(the marker is my call)*.
+- **Changes to approved phases.** When a fix changes the artifact or a reference document of a phase that is already approved, the response carries one record line per affected phase below the table *(the markers are my call)*:
+
+  ```
+  reopens: spec, plan
+  keeps: plan (wording only, the 5 MiB limit is unchanged)
+  ```
+
+  `reopens` is for a change that needs another round, which is every change made for a finding of P2 or worse. `keeps`, with a reason, is for a change that does not, such as a P3 wording fix. The same lines, in a response appended to a phase's latest review, record what Alex decided after his own changes. A reopening is settled by the next review of the reopened phase. [Stale reviews](#stale-reviews) says which phases a change affects.
 - Earlier review files, with their responses, are the whole history a fresh reviewer needs. The author never edits the reviewer's text above the marker.
 
 ### Working out the state
@@ -230,22 +259,31 @@ A script reports, as JSON, everything both sides need: the config, the feature's
 
 ### Stale reviews
 
-A verdict covers the artifact at the reviewed commit and nothing later.
+A verdict covers the artifact and its reference documents at the reviewed commit and nothing later.
 
-- **When the author takes a review:** the artifact must be unchanged between the review's `commit` and the current `HEAD`. For the spec and the plan, the artifact is the document. For the implementation, it is everything on the branch except this feature's spec, plan and review files. If it changed, the review is stale. The author says so and asks for the round again.
-- **After approval:** the approved state is the artifact in the commit that carries the approving review and its response, including the P3 fixes recorded there. A later change to an approved artifact needs a record in an author response:
-  - `reopens: <phase>` for a change that needs a new round, or
-  - `keeps: <phase>` with a reason, for a P3 fix, a wording change, or a change after which Alex said no further round is needed *(the marker is my call)*.
+| Phase | Artifact | Reference documents |
+|---|---|---|
+| `spec` | the spec | none |
+| `plan` | the plan | the spec |
+| `implementation` | everything on the branch except this feature's spec, plan and review files | the spec and the plan |
 
-  The commit with the record becomes the new approved state. For a change Alex asked for at his own approval, the record goes into the response of that phase's latest review.
-- **Implementation:** any code change after the approved state needs a new round. There is no `keeps` for code.
-- The comparison is always against the artifact, never against `HEAD` as a whole. A plan commit does not make the spec's approval stale.
-- An approved artifact that changed without a record stops the author, who asks Alex.
+The reference documents count whether or not their own phase is reviewed. A plan reviewed against a spec is stale when the spec changes, also when the spec phase is `off`.
+
+- **When the author takes a review,** before it changes anything:
+  - The artifact and the reference documents must be identical at the review's `commit` and at the current `HEAD`. If not, the review is stale.
+  - The artifact and the reference documents must have no staged and no unstaged changes. Comparing commits cannot see such edits, and committing a fix by path would carry them into the approved state. If there are any, the author leaves them untouched, stops and asks Alex.
+  - A stale review counts as invalid for [a retry](#retrying-an-invalid-review). The author asks for the same round again, at the new commit.
+  - A commit that touches neither the artifact nor a reference document does not make a review stale.
+- **The response commit** contains only the review file, the response and the changes the response records. The author checks this in the diff before it commits (step 4 of [the cycle](#the-cycle)).
+- **After approval:** the approved state is the artifact and its reference documents in the commit that carries the approving review and its response, including the P3 fixes recorded there. A later change to either needs a record line in an author response, `reopens: <phase>` or `keeps: <phase>` with a reason (see [The review file](#the-review-file)). The commit with the record becomes the new approved state. So a spec change made for an implementation finding needs a record for the spec, if its phase is reviewed, and one for the plan, whose reference changed.
+- **Code:** a change to the implementation after its approved state always needs a new round. `keeps: implementation` is only possible for a change to a reference document.
+- A plan commit does not make the spec's approval stale, because the plan is not a reference of the spec.
+- An approved phase whose artifact or reference changed without a record stops the author, who asks Alex.
 
 ### Retrying an invalid review
 
 - The author never commits an invalid review and never edits it.
-- On a retry, the reviewer finds a file at the round's path. It may replace that file only if the file is not committed and is invalid for the request. It refuses to touch a committed review, a file with an author response, or an uncommitted file that is valid. In that last case it is the author's turn.
+- On a retry, the reviewer finds a file at the round's path. It may replace that file only if the file is not committed and is invalid for the request, which includes a stale review that names an older commit. It refuses to touch a committed review, a file with an author response, or an uncommitted file that is valid. In that last case it is the author's turn.
 - A retry keeps the round number and does not use up another round.
 
 ### The reviewer side
@@ -294,13 +332,16 @@ Stage 1 includes a short guide in `review/docs/` for running both CLIs from the 
 - **Scripts:** tests with Node's built-in test runner under `tests/external-review/`, on fixture repositories:
   - config: none, each mode form, invalid, only in the main worktree, an invalid file in the linked worktree over a valid one in the main worktree;
   - turns: each phase, an `approved` review with one P3 that is not yet committed, the same after a switch to a new worktree (no extra round used);
-  - verdict rule: a `changes-required` review with only P3 findings is invalid, an unresolved earlier finding mentioned only in the recap does not keep the phase open;
+  - verdict rule: a `changes-required` review with only P3 findings is invalid;
+  - recheck: an `approved` review whose recheck says `open: N` without such a finding is invalid, as is one with a missing row, while a round whose fixes all worked and that has no new findings passes;
+  - identifiers: `"1.1"` and `"1.10"` in `upheld` each point to their own earlier finding;
+  - rulings: an accepted rejection is `ruled` and stays closed, a required fix that fails is numbered again and blocks approval without appearing in `upheld`;
   - range: an implementation review with the wrong `base` is invalid;
   - request: a reviewer on a branch that touches neither document, with a plan dated differently from its spec;
-  - stale: a code commit between the reviewed commit and the author's turn, a plan commit after spec approval (not stale), a recorded `keeps`, an unrecorded change to an approved spec;
+  - stale: a code commit between the reviewed commit and the author's turn, a staged and an unstaged edit to the reviewed document, a spec change while a plan review is pending with the spec phase `off`, an unrelated commit (not stale), a plan commit after spec approval (not stale), a recorded `keeps`, an unrecorded change to an approved spec;
   - reopening: one response that reopens spec and plan, a reopened phase with no rounds left, the order spec, plan, then implementation;
   - retry: a malformed file and a well-formed file naming the wrong commit can be replaced, a valid or committed one cannot;
-  - a ruling by Alex is not raised again, and a small-change opt-out is honored by a fresh author while the next feature follows the config;
+  - a small-change opt-out is honored by a fresh author while the next feature follows the config;
   - the cap and a missing artifact.
 - **Skill behavior,** with `superpowers:writing-skills`:
   - without the config file, a session behaves as upstream in all three phases;
