@@ -1,6 +1,6 @@
 # External review, stage 1 (manual mode): design
 
-Source brief: [`review/docs/prompts/2026-12-22-initial.md`](../../prompts/2026-12-22-initial.md).
+**Sources:** [`review/docs/prompts/2026-12-22-initial.md`](../../prompts/2026-12-22-initial.md)
 Items marked *(my call)* were decided by the design's author, not by Alex. Everything else Alex decided, in the brief or in the brainstorming conversation.
 
 ## Intent
@@ -70,7 +70,7 @@ Alex chose B. A missed review costs more than a three-line rebase, and the point
 | `plan` | `plans/<date>-<topic>.md` at a commit | the spec | `plans/<date>-<topic>.plan-review-N.md` |
 | `implementation` | the feature branch from its merge base to a commit | the spec and the plan | `plans/<date>-<topic>.implementation-review-N.md` |
 
-The reviewer never sees the brainstorming conversation. "The request" therefore means the spec's own intent section and the documents the spec links as its source. Before round 1, the author makes sure the spec links its source documents where they exist. Alex's own approval remains the check against what was said in the conversation *(my call, confirmed by Alex)*.
+The reviewer never sees the brainstorming conversation. "The request" therefore means the spec's own intent section and the documents the spec links as its source. Before round 1, the author makes sure the spec names its source documents, where they exist as files in the repository, on one line that starts with `**Sources:**` *(the line's form is my call)*. The files linked on that line are the spec's reference documents (see [Stale reviews](#stale-reviews)). A spec without that line has none. Alex's own approval remains the check against what was said in the conversation *(my call, confirmed by Alex)*.
 
 One round of a phase:
 
@@ -100,6 +100,7 @@ Rules:
 - **Nothing to review.** When a phase is due but its artifact does not exist, for example no plan or no feature branch at the finishing step, the author says what is missing and asks Alex how to proceed. It never skips silently and never invents an artifact.
 - **Additional, not a replacement.** Superpowers' own reviews (builder check, plan self-review, task reviews, final whole-branch review) run as before. For the implementation, the external review starts after the final whole-branch review and before `finishing-a-development-branch` does anything.
 - **A phase set to `off`** is announced in one line ("External review is off for the plan") and the workflow carries on.
+- **Documents are committed before execution starts.** Upstream leaves the plan uncommitted in the main checkout, and an execution worktree then does not contain it. So when the implementation phase is not `off`, the author commits the plan Alex approved, and the spec if it is not committed yet, at the plan's phase end and before any execution branch or worktree is created. This holds also when the plan phase is `off`, and it uses up no plan review round. Before it asks for an implementation review, the author checks that the plan and its linked spec exist in the commit to be reviewed. If one is missing, it stops and asks Alex.
 - **`auto` in stage 1.** Until stage 2 exists, the author says in one line that automatic mode is not available yet and runs the phase manually *(my call)*.
 
 What Alex sees in the author session:
@@ -133,7 +134,7 @@ $superpowers:external-review review implementation <plan> <base>..<head>
 - The word `review` fixes the role. `<document>` is the spec for the spec phase and the plan for the other two. Alex pastes the line and types nothing.
 - The reviewer finds the spec of a plan from the plan's `**Spec:**` header line, which `writing-plans` requires. It does not rely on which files the current branch touched, because the feature branch is often created after the spec and the plan were committed, and the two documents can carry different dates.
 - `<base>` is the commit the feature branch started from. The author takes the merge base that superpowers' own whole-branch review used. If it is not known or not unique, the author asks Alex before round 1. The base stays the same in all rounds of a feature.
-- The reviewer checks the request against the repository before it starts: the commits exist, `<head>` or `<commit>` is the current `HEAD`, the round is the expected one and the artifact has no uncommitted changes. If not, it refuses and says why.
+- The reviewer checks the request against the repository before it starts: the commits exist, `<head>` or `<commit>` is the current `HEAD`, the artifact and its reference documents exist in that commit, the round is the expected one and the artifact has no uncommitted changes. The reviewer reads the documents as they are in that commit, never a copy from another checkout. If not, it refuses and says why.
 
 ### When the author stops and asks
 
@@ -240,12 +241,19 @@ upheld: []               # for example ["1.3", "1.10"]
 - The fix commit is not written into the response, because the response is part of that commit. The next review's `commit` field names it.
 - **Changes to approved phases.** When a fix changes the artifact or a reference document of a phase that is already approved, the response carries one record line per affected phase below the table *(the markers are my call)*:
 
+  A fix for a P2 that changes the spec and the plan:
+
   ```
   reopens: spec, plan
-  keeps: plan (wording only, the 5 MiB limit is unchanged)
   ```
 
-  `reopens` is for a change that needs another round, which is every change made for a finding of P2 or worse. `keeps`, with a reason, is for a change that does not, such as a P3 wording fix. The same lines, in a response appended to a phase's latest review, record what Alex decided after his own changes. A reopening is settled by the next review of the reopened phase. [Stale reviews](#stale-reviews) says which phases a change affects.
+  A P3 wording fix in the spec, made during the plan review:
+
+  ```
+  keeps: spec (wording only, the 5 MiB limit is unchanged)
+  ```
+
+  `reopens` is for a change that needs another round, which is every change made for a finding of P2 or worse. `keeps`, with a reason, is for a change that does not, such as a P3 wording fix. Each affected phase gets exactly one decision per response. If several fixes affect the same phase, it is `reopens` as soon as one of them needs a new round. The same lines, in a response appended to a phase's latest review, record what Alex decided after his own changes. A reopening is settled by the next review of the reopened phase. [Stale reviews](#stale-reviews) says which phases a change affects.
 - Earlier review files, with their responses, are the whole history a fresh reviewer needs. The author never edits the reviewer's text above the marker.
 
 ### Working out the state
@@ -263,7 +271,7 @@ A verdict covers the artifact and its reference documents at the reviewed commit
 
 | Phase | Artifact | Reference documents |
 |---|---|---|
-| `spec` | the spec | none |
+| `spec` | the spec | the files on the spec's `**Sources:**` line |
 | `plan` | the plan | the spec |
 | `implementation` | everything on the branch except this feature's spec, plan and review files | the spec and the plan |
 
@@ -277,7 +285,7 @@ The reference documents count whether or not their own phase is reviewed. A plan
 - **The response commit** contains only the review file, the response and the changes the response records. The author checks this in the diff before it commits (step 4 of [the cycle](#the-cycle)).
 - **After approval:** the approved state is the artifact and its reference documents in the commit that carries the approving review and its response, including the P3 fixes recorded there. A later change to either needs a record line in an author response, `reopens: <phase>` or `keeps: <phase>` with a reason (see [The review file](#the-review-file)). The commit with the record becomes the new approved state. So a spec change made for an implementation finding needs a record for the spec, if its phase is reviewed, and one for the plan, whose reference changed.
 - **Code:** a change to the implementation after its approved state always needs a new round. `keeps: implementation` is only possible for a change to a reference document.
-- A plan commit does not make the spec's approval stale, because the plan is not a reference of the spec.
+- A plan commit does not make the spec's approval stale, because the plan is not a reference of the spec. Nor does a change to a file the spec does not name as a source.
 - An approved phase whose artifact or reference changed without a record stops the author, who asks Alex.
 
 ### Retrying an invalid review
@@ -338,6 +346,8 @@ Stage 1 includes a short guide in `review/docs/` for running both CLIs from the 
   - rulings: an accepted rejection is `ruled` and stays closed, a required fix that fails is numbered again and blocks approval without appearing in `upheld`;
   - range: an implementation review with the wrong `base` is invalid;
   - request: a reviewer on a branch that touches neither document, with a plan dated differently from its spec;
+  - plan `off` with implementation `manual`: the plan is committed at the handoff, is present in a linked worktree's commit and no plan round is used, and a request whose head lacks the plan or the spec is refused;
+  - sources: a change to a file on the spec's `**Sources:**` line while a spec review is pending makes it stale (same round again), a change to an unrelated note does not;
   - stale: a code commit between the reviewed commit and the author's turn, a staged and an unstaged edit to the reviewed document, a spec change while a plan review is pending with the spec phase `off`, an unrelated commit (not stale), a plan commit after spec approval (not stale), a recorded `keeps`, an unrecorded change to an approved spec;
   - reopening: one response that reopens spec and plan, a reopened phase with no rounds left, the order spec, plan, then implementation;
   - retry: a malformed file and a well-formed file naming the wrong commit can be replaced, a valid or committed one cannot;
