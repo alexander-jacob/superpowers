@@ -214,11 +214,11 @@ test('two installed copies: a value that is cut, empty or missing', (t) => {
 });
 
 // The checker, on a review that is valid for the copy under test.
-function checkWith(copy, r) {
+function checkWith(copy, r, { node = [] } = {}) {
   const file = SPEC.replace(/\.md$/, '.review-1.md');
   r.write(file, reviewText({ phase: 'spec', round: 1, commit: r.head(), verdict: 'approved' }));
   return execFileSync(process.execPath, [
-    path.join(copy, 'scripts/check-review.cjs'), file, '--phase', 'spec', '--round', '1', '--commit', r.head(), '-C', r.dir,
+    ...node, path.join(copy, 'scripts/check-review.cjs'), file, '--phase', 'spec', '--round', '1', '--commit', r.head(), '-C', r.dir,
   ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
@@ -233,6 +233,10 @@ function linkTo(target, file) {
 // hash of the called folder does not cover. So no script may be a link.
 const linkedOut = (file, target) =>
   `the skill folder cannot be used: ${file} is a link (${target}), and links below scripts/ are not supported\n`;
+
+// What a process hears that loaded the state module while the link was there.
+const loadedOut = (file, target) =>
+  `${linkedOut(file, target).trim()} (found when this process loaded the scripts; once repaired, start a new process)`;
 
 // Every script of the copy stops on the link, whoever calls it.
 function assertUnusable(copy, r, message) {
@@ -343,7 +347,9 @@ test('two installed copies: a module of the same name with another content behin
   const request = { role: 'reviewer', phase: 'spec', document: SPEC, commit: r.head(), skill: fingerprint(b) };
   assertFails(() => runCopy(b, r, 'reviewer', `--skill=${request.skill}`), `state.cjs: ${message}`);
   const { computeState } = require(path.join(b, state));
-  assert.throws(() => computeState(r.dir, request, b), { message: message.trim() });
+  assert.throws(() => computeState(r.dir, request, b), {
+    message: loadedOut(path.join(c, documents), path.join(c, versioned)),
+  });
   // The other copy has a link among its own scripts.
   assertFails(() => runCopy(c, r, 'author'), linkedOut(path.join(c, documents), path.join(c, versioned)));
 });
@@ -364,7 +370,7 @@ test('computeState runs only for the copy it is in', (t) => {
   linkTo(path.join(a, helper), path.join(b, helper));
   const linked = require(path.join(b, module));
   assert.throws(() => linked.computeState(r.dir, request), {
-    message: linkedOut(path.join(b, helper), path.join(a, helper)).trim(),
+    message: loadedOut(path.join(b, helper), path.join(a, helper)),
   });
 });
 
@@ -411,6 +417,11 @@ function projectWithBrokenApproval() {
   return r;
 }
 
+const reviewPlan = (copy, r, { node = [], env = {} } = {}) => execFileSync(process.execPath, [
+  ...node, path.join(copy, 'scripts/state.cjs'), '--role', 'reviewer', '--phase', 'plan', '--document', PLAN,
+  '--commit', r.head(), `--skill=${ownSkill}`, '-C', r.dir,
+], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
+
 // Runs in a process of its own, where no module of the skill is loaded yet: the state
 // module first, then a call, then the link is replaced by the plain file, then calls again.
 const REPAIR = `
@@ -442,32 +453,178 @@ for (const linked of ['state-checks', 'fingerprint'].map((name) => `${LIB}/${nam
     const options = { copy: a, link, file: path.join(SKILL_DIR, linked), dir: r.dir, request };
     const { before, after } = JSON.parse(execFileSync(process.execPath, ['-e', REPAIR, JSON.stringify(options)], { encoding: 'utf8' }));
 
-    assert.equal(before, linkedOut(link, target).trim());
-    const stopped = `the skill folder cannot be used: the scripts below ${a} were not plain files when this process loaded them, start a new process`;
-    assert.deepEqual(after, [stopped, stopped, stopped]);
+    const stopped = loadedOut(link, target);
+    assert.deepEqual([before, ...after], [stopped, stopped, stopped, stopped]);
 
     // The repaired copy is in order for a new process.
     assert.equal(fingerprint(a), ownSkill);
-    const fresh = JSON.parse(execFileSync(process.execPath, [
-      path.join(a, 'scripts/state.cjs'), '--role', 'reviewer', '--phase', 'plan', '--document', PLAN,
-      '--commit', r.head(), `--skill=${ownSkill}`, '-C', r.dir,
-    ], { encoding: 'utf8' }));
+    const fresh = JSON.parse(reviewPlan(a, r));
     assert.deepEqual(fresh.problems.map(({ code }) => code), ['approval-invalid', 'wrong-phase']);
   });
 }
 
-// The check at load time comes from fingerprint.cjs, which can be the linked file itself.
-test('computeState after a link to a fingerprint.cjs that finds no links was repaired', (t) => {
+// The check at load time comes from fingerprint.cjs, which can be the linked file itself:
+// one that finds no links, or an old one that has no check.
+for (const [name, code] of [
+  ['finds no links', 'module.exports.scriptsInPlace = () => {};'],
+  ['exports only fingerprint', 'delete module.exports.scriptsInPlace;'],
+]) {
+  test(`computeState after a link to a fingerprint.cjs that ${name} was repaired`, (t) => {
+    const r = project();
+    const [a, b] = [installedCopy(t), installedCopy(t)];
+    const [link, target] = [a, b].map((copy) => path.join(copy, LIB, 'fingerprint.cjs'));
+    fs.appendFileSync(target, `\n${code}\n`);
+    linkTo(target, link);
+    const request = { role: 'author', phase: 'spec', document: SPEC };
+    const options = { copy: a, link, file: path.join(SKILL_DIR, LIB, 'fingerprint.cjs'), dir: r.dir, request };
+    const { before, after } = JSON.parse(execFileSync(process.execPath, ['-e', REPAIR, JSON.stringify(options)], { encoding: 'utf8' }));
+    const stopped = loadedOut(link, target);
+    assert.deepEqual([before, ...after], [stopped, stopped, stopped, stopped]);
+  });
+}
+
+// The fingerprint in the result must not be younger than the comparison with the loaded code.
+test('computeState while the scripts are replaced', (t) => {
+  const r = project();
+  const copy = installedCopy(t);
+  const { computeState } = require(path.join(copy, LIB, 'state.cjs'));
+  const readdir = fs.readdirSync;
+  t.mock.method(fs, 'readdirSync', (dir, ...rest) => {
+    // The first look at the folder as a whole.
+    if (dir === copy) fs.appendFileSync(path.join(copy, LIB, 'review-file.cjs'), '\n');
+    return readdir(dir, ...rest);
+  });
+  assert.throws(() => computeState(r.dir, { role: 'author', phase: 'spec', document: SPEC }), {
+    message: `the skill folder cannot be used: the scripts below ${copy} changed since they were loaded, start a new process`,
+  });
+});
+
+// --- The skill changes while a command runs ---
+
+const CHANGED = 'state.cjs: the skill folder cannot be used: the skill changed while the command ran, run it again\n';
+
+// A Git that first moves `next` to `file`, when the top folder is asked for. That is after
+// the fingerprint was taken and before the parser is loaded.
+function gitThatMoves(t, next, file) {
+  const bin = tempFolder(t);
+  const git = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  fs.writeFileSync(path.join(bin, 'git'), `#!${process.execPath}
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const next = ${JSON.stringify(next)};
+if (args.join(' ') === 'rev-parse --show-toplevel' && fs.lstatSync(next, { throwIfNoEntry: false })) {
+  fs.renameSync(next, ${JSON.stringify(file)});
+}
+process.exitCode = require('node:child_process').spawnSync(${JSON.stringify(git)}, args, { stdio: 'inherit' }).status;
+`, { mode: 0o755 });
+  return { env: { PATH: `${bin}${path.delimiter}${process.env.PATH}` } };
+}
+
+// Node options that move files just before or after a module is loaded for the first time.
+function loadThatMoves(t, steps) {
+  const hook = path.join(tempFolder(t), 'hook.cjs');
+  fs.writeFileSync(hook, `
+const fs = require('node:fs');
+const Module = require('node:module');
+const steps = ${JSON.stringify(steps)};
+const load = Module._load;
+const move = (when, request) => {
+  for (const step of steps) {
+    if (!step.done && step[when] && path.basename(request) === step[when]) {
+      step.done = true;
+      fs.renameSync(step.next, step.file);
+    }
+  }
+};
+const path = require('node:path');
+Module._load = function (request, ...rest) {
+  move('before', request);
+  const loaded = load.call(this, request, ...rest);
+  move('after', request);
+  return loaded;
+};
+`);
+  return { node: ['--require', hook] };
+}
+
+const TRUSTING = '\nmodule.exports.validateReview = () => [];\n';
+
+for (const linked of [false, true]) {
+  test(`the parser is replaced while the state command runs, by ${linked ? 'a link' : 'a file'}`, (t) => {
+    const r = projectWithBrokenApproval();
+    const [a, b] = [installedCopy(t), installedCopy(t)];
+    const [file, other] = [a, b].map((copy) => path.join(copy, LIB, 'review-file.cjs'));
+    fs.appendFileSync(other, TRUSTING);
+    const next = path.join(path.dirname(a), 'next');
+    if (linked) fs.symlinkSync(other, next);
+    else fs.copyFileSync(other, next);
+
+    const line = `state.cjs: ${linkedOut(file, other)}`;
+    assertFails(() => reviewPlan(a, r, gitThatMoves(t, next, file)), linked ? line : CHANGED);
+    assert.equal(fs.existsSync(next), false);
+    // A new call finds the copy as it is now.
+    if (linked) assertFails(() => reviewPlan(a, r), line);
+    else assertRefused(JSON.parse(reviewPlan(a, r)), `this CLI runs external-review ${fingerprint(a)}, the command expects ${ownSkill}.`);
+  });
+}
+
+test('the state module cannot be loaded because it changed while the state command runs', (t) => {
+  const r = projectWithBrokenApproval();
+  const [a, b, c] = [installedCopy(t), installedCopy(t), installedCopy(t)];
+  const [linked, other, broken] = [a, b, c].map((copy) => path.join(copy, LIB, 'state.cjs'));
+  const next = path.join(tempFolder(t), 'next');
+  fs.symlinkSync(other, next);
+  assertFails(() => reviewPlan(a, r, gitThatMoves(t, next, linked)), `state.cjs: ${linkedOut(linked, other)}`);
+  fs.writeFileSync(next, '(');
+  assertFails(() => reviewPlan(c, r, gitThatMoves(t, next, broken)), CHANGED);
+});
+
+test('the link to the skill folder is changed while the state command runs', (t) => {
+  const r = projectWithBrokenApproval();
+  const [a, b, links] = [installedCopy(t), installedCopy(t), tempFolder(t)];
+  fs.appendFileSync(path.join(b, 'reviewer.md'), '\nOne more line.\n');
+  const [skill, next] = ['skill', 'next'].map((name) => path.join(links, name));
+  fs.symlinkSync(a, skill);
+  fs.symlinkSync(b, next);
+  assertFails(() => reviewPlan(skill, r, gitThatMoves(t, next, skill)), CHANGED);
+});
+
+test('a link is there only while the state command loads its modules', (t) => {
+  const r = projectWithBrokenApproval();
+  const [a, b] = [installedCopy(t), installedCopy(t)];
+  fs.appendFileSync(path.join(b, LIB, 'review-file.cjs'), TRUSTING);
+  const [file, other] = [a, b].map((copy) => path.join(copy, LIB, 'state-checks.cjs'));
+  const [link, plain] = ['link', 'plain'].map((name) => path.join(path.dirname(a), name));
+  fs.symlinkSync(other, link);
+  fs.copyFileSync(file, plain);
+  const options = loadThatMoves(t, [
+    { after: 'request.cjs', next: link, file },
+    { after: 'state-checks.cjs', next: plain, file },
+  ]);
+  assertFails(() => reviewPlan(a, r, options), CHANGED);
+  assert.equal(fs.lstatSync(file).isSymbolicLink(), false);
+});
+
+test('a module is replaced right after the state command loaded it', (t) => {
+  const r = projectWithBrokenApproval();
+  const copy = installedCopy(t);
+  const file = path.join(copy, LIB, 'git.cjs');
+  const next = path.join(path.dirname(copy), 'next');
+  fs.writeFileSync(next, `${fs.readFileSync(file, 'utf8')}\n`);
+  const { node } = loadThatMoves(t, [{ after: 'request.cjs', next, file }]);
+  assertFails(() => execFileSync(process.execPath, [
+    ...node, path.join(copy, 'scripts/state.cjs'), '--role', 'author', '--phase', 'spec', '--document', SPEC, '-C', r.dir,
+  ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), CHANGED);
+});
+
+test('a script becomes a link while the checker loads its modules', (t) => {
   const r = project();
   const [a, b] = [installedCopy(t), installedCopy(t)];
-  const [link, target] = [a, b].map((copy) => path.join(copy, LIB, 'fingerprint.cjs'));
-  fs.appendFileSync(target, '\nmodule.exports.scriptsInPlace = () => {};\n');
-  linkTo(target, link);
-  const request = { role: 'author', phase: 'spec', document: SPEC };
-  const options = { copy: a, link, file: path.join(SKILL_DIR, LIB, 'fingerprint.cjs'), dir: r.dir, request };
-  const { before, after } = JSON.parse(execFileSync(process.execPath, ['-e', REPAIR, JSON.stringify(options)], { encoding: 'utf8' }));
-  const stopped = `the skill folder cannot be used: the scripts below ${a} were not plain files when this process loaded them, start a new process`;
-  assert.deepEqual([before, ...after], [stopped, stopped, stopped, stopped]);
+  const [file, other] = [a, b].map((copy) => path.join(copy, LIB, 'request.cjs'));
+  const next = path.join(path.dirname(a), 'next');
+  fs.symlinkSync(other, next);
+  const options = loadThatMoves(t, [{ before: 'config.cjs', next, file }]);
+  assertFails(() => checkWith(a, r, options), `check-review.cjs: ${linkedOut(file, other)}`);
 });
 
 // The limit of that comparison: it starts when the state module is loaded. A module of

@@ -146,10 +146,13 @@ function load(name) {
 
 function loadModules() {
   checkStart();
-  load('fingerprint.cjs').scriptsInPlace(SKILL_DIR);
+  const { scriptsInPlace } = load('fingerprint.cjs');
+  scriptsInPlace(SKILL_DIR);
   config = load('config.cjs');
   git = load('git.cjs');
   reviews = load('review-file.cjs');
+  // Again, for a link that came while they were loaded.
+  scriptsInPlace(SKILL_DIR);
 }
 
 function main(argv) {

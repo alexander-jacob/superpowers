@@ -106,8 +106,24 @@ function run(argv) {
   const { fingerprint, scriptsInPlace } = load('fingerprint.cjs');
   scriptsInPlace(SKILL_DIR);
   const { dir, request } = readArguments(argv);
-  const opened = load('request.cjs').openRequest(dir, request, fingerprint(root));
-  return opened.refused ? opened.state : load('state.cjs').completeState(opened, request);
+  const own = fingerprint(root);
+  const opened = load('request.cjs').openRequest(dir, request, own);
+  if (opened.refused) return opened.state;
+
+  // Git ran since the hash was taken, so the skill is checked again before the rest of it is
+  // used. After this load every module is loaded. The hash before loading equals the hash
+  // after it, so what was loaded in between is what was hashed. When loading fails because
+  // of a change, the change is the better message.
+  let modules;
+  try {
+    modules = load('state.cjs');
+  } finally {
+    scriptsInPlace(SKILL_DIR);
+    if (modules?.LOADED_FAULT || fs.realpathSync.native(SKILL_DIR) !== root || fingerprint(root) !== own) {
+      throw new Error('the skill folder cannot be used: the skill changed while the command ran, run it again');
+    }
+  }
+  return modules.completeState(opened, request);
 }
 
 try {

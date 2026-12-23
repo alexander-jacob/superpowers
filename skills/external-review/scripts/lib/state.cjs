@@ -11,13 +11,15 @@ const { fingerprint, scriptsInPlace } = require('./fingerprint.cjs');
 // files, so computeState() needs two things from the moment of loading, both taken before
 // the other modules are loaded: whether the scripts were plain files, because a link loads
 // code from beside its target, which stays when the link is repaired; and their hash, to
-// notice a replacement. A fault is not thrown here: the call has the better message as
-// long as the link is there.
+// notice a replacement. A fault is not thrown here but by the call, and scripts/state.cjs
+// asks for it.
 const OWN_SKILL = path.resolve(__dirname, '../..');
 const LOADED_FAULT = faultOf(() => {
   // The one module that is loaded before this check, and the check is its code.
   const [file, real] = [path.join(__dirname, 'fingerprint.cjs'), require.resolve('./fingerprint.cjs')];
-  if (real !== file) throw new Error(`${file} is a link (${real})`);
+  if (real !== file) {
+    throw new Error(`the skill folder cannot be used: ${file} is a link (${real}), and links below scripts/ are not supported`);
+  }
   scriptsInPlace(OWN_SKILL);
 });
 const LOADED_SCRIPTS = fingerprint(path.join(OWN_SKILL, 'scripts'));
@@ -246,30 +248,34 @@ function checkUpheld(state, report) {
   }
 }
 
-// Throws unless the code of this process is that of the skill in `dir` as it is now.
-function checkOwnCode(dir) {
+// The fingerprint of the skill in `dir`. Throws unless the code of this process is that of
+// the skill as it is now.
+function ownFingerprint(dir) {
+  // First, because with a fault the functions of fingerprint.cjs can be those of another copy.
+  if (LOADED_FAULT) {
+    throw new Error(
+      `${LOADED_FAULT.message} (found when this process loaded the scripts; once repaired, start a new process)`,
+      { cause: LOADED_FAULT },
+    );
+  }
   scriptsInPlace(dir);
   const [file, own] = [path.resolve(dir, 'scripts/lib/state.cjs'), fs.realpathSync.native(__filename)];
   if (fs.realpathSync.native(file) !== own) {
     throw new Error(`the skill folder cannot be used: ${file} is not the file that runs (${own})`);
   }
-  if (LOADED_FAULT) {
-    throw new Error(
-      `the skill folder cannot be used: the scripts below ${dir} were not plain files when this process loaded them, start a new process`,
-      { cause: LOADED_FAULT },
-    );
-  }
+  // Taken before the comparison: a replacement in between is then noticed.
+  const value = fingerprint(fs.realpathSync.native(dir));
   if (fingerprint(path.resolve(dir, 'scripts')) !== LOADED_SCRIPTS) {
     throw new Error(`the skill folder cannot be used: the scripts below ${dir} changed since they were loaded, start a new process`);
   }
+  return value;
 }
 
 // For callers in the same process; the CLI does these steps itself. `skillDir` is the
 // skill this module was loaded from. A caller that went through a link has to name it,
 // because the default is the skill the link leads to.
 function computeState(cwd, request, skillDir = OWN_SKILL) {
-  checkOwnCode(skillDir);
-  const opened = openRequest(cwd, request, fingerprint(fs.realpathSync.native(skillDir)));
+  const opened = openRequest(cwd, request, ownFingerprint(skillDir));
   return opened.refused ? opened.state : completeState(opened, request);
 }
 
@@ -357,4 +363,4 @@ function completeState({ roots, file, state, report }, request) {
   return state;
 }
 
-module.exports = { computeState, completeState, RequestError };
+module.exports = { computeState, completeState, LOADED_FAULT, RequestError };
