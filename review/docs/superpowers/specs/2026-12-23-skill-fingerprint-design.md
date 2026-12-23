@@ -22,6 +22,7 @@ Separately, stage 1 was tried in one direction only: Claude Code as author, Code
 ## Non-goals
 
 - Refreshing a CLI's copy automatically. Alex decided: detect and stop.
+- Protecting a review that is under way against a change of the *author's* copy. The check compares the reviewer's copy with the author's at the moment the command is printed, and its guarantee ends there. If the author's copy changes after that, for example by a commit to the skill in a checkout that the author's CLI reads in place, the reviewer still matches the printed value, and the review it writes counts like any other. The author then rereads its instructions and answers the review by the new ones; the review itself was written by the old ones. Closing this needs the fingerprint in the review file, which changes the file format of stage 1 (see "Noticed, not part of this change") *(my call; the reviewer of round 7 named both ways)*.
 - Detecting which of the two copies is the older one. The way out therefore never assumes that it is the reviewer's.
 - Protecting against a reviewer copy from before this change. It does not know the check and cannot refuse.
 - Checking the rest of the plugin. Only the `external-review` skill folder is compared; the pointers in the three upstream skills are read by the author alone.
@@ -111,7 +112,9 @@ In both cases no round is used up and nothing is committed.
 - *The request or the folder is wrong:* the command was cut off inside the range, or was run outside the project. The author runs its state script and, if the state permits it, prints the complete command again, with the folder.
 - *The reviewer's copy of the skill cannot be read:* a file in its skill folder is missing or broken, so no fingerprint can be computed. Printing the command again leads to the same error. So that the two can be told apart, the script's message for this case starts with `the skill folder cannot be read:` and names the path. The author shows the path, says that the reviewer's CLI needs a readable copy of the skill (for how, it points to the same place as for a refresh), runs no plugin command, prints no command and waits. When Alex says it is restored, it goes on as after a refresh.
 
-When Alex reports an error without its text, the author asks for the exact text before it does either. The table of refusals in `author.md` gets one row for each kind.
+- *Anything else:* an error that speaks neither of the request's own parts (phase, document, commits, an option, the folder) nor of the skill folder, for example because the reviewer's environment lacks a program. The author prints nothing again by itself. It shows the message, says that the cause lies on the reviewer's side and has to be settled there, and waits.
+
+When Alex reports an error without its text, the author asks for the exact text before it does any of this. The table of refusals in `author.md` gets one row for each kind.
 
 This covers the swapped direction: Codex is the author with a stale snapshot, Claude Code reviews with the newer checkout. Restarting Claude Code changes nothing there. Alex refreshes Codex, the author's fingerprint changes, the author reads its instructions again, and the reprinted command passes.
 
@@ -125,7 +128,7 @@ What the stage 1 implementation's status means once later work lands in the same
 
 ### The install guide
 
-`review/docs/install.md` says that the reviewer now refuses when the copies differ, next to the refresh commands it already has.
+`review/docs/install.md` says that the reviewer now refuses when the copies differ, next to the refresh commands it already has. It also names the limit: a commit to the skill while a review is under way is not noticed by the reviewer, and that review counts; whoever works on the skill itself waits with such a commit until the round is answered, or has the round repeated.
 
 ### The swapped-role trial
 
@@ -162,7 +165,9 @@ The result goes into `review/docs/stage-1-trial.md` as a second section, in the 
   - an author told only "the reviewer says the skill does not match" asks for the line and prints no command;
   - an author told that the reviewer ended with `state.cjs: implementation takes base and head together, and no commit` prints the complete command again, with the folder;
   - an author told that the reviewer ended with `state.cjs: the skill folder cannot be read: …/skills/external-review/author.md` shows the path, prints no command, runs no plugin command and waits;
+  - an author told that the reviewer ended with `state.cjs: spawnSync git ENOENT` shows the message, prints no command and waits;
   - an author told only "the reviewer shows an error" asks for its text.
+- Two installed copies, the limit: after the first copy printed its fingerprint, only the first copy's `reviewer.md` is changed. The second copy's reviewer still gets the turn with the printed value, and a valid review written then is valid for the first copy's author. The test pins the limit named under Non-goals, so that a later change to it is a decision and not an accident.
 - The state script: with a broken link in the skill folder the error message starts with `the skill folder cannot be read:` and names the path; the existing test for that case gets this assertion.
 - The skill text: every block in `author.md` that asks for a round has the line about a refreshed reviewer copy.
 - No further live round with Codex is part of this change. The trial's row for it stays in the "Open" table of `review/docs/stage-1-trial.md`.
@@ -183,6 +188,8 @@ The trial and the whole-branch review after it showed two things the design abov
 ## Noticed, not part of this change
 
 An implementation approval covers the whole repository. Every later feature in the same repository therefore turns the earlier feature's implementation into "changed without a record" as soon as someone asks the state script about the earlier plan again. Nothing asks today, because a finished feature is not asked about, and nothing is skipped by it. Whether an approved implementation should count as closed once its branch is finished is a question for a later stage, and for Alex.
+
+A review file does not say which version of the skill wrote it. With the fingerprint in its header, the author could refuse to count a review that a stale copy wrote after the author's own copy changed (Non-goals). That changes the review file format and the checks of stage 1, and belongs to a later stage.
 
 ## Left to the builder
 
