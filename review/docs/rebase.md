@@ -38,7 +38,7 @@ git switch main && git merge --ff-only upstream/main
 git switch review && git rebase main
 ```
 
-Start no new Claude Code session in this checkout until the rebase is finished. Claude
+Start no new Claude Code session, in any project, until the rebase is finished. Claude
 Code reads the plugin from the checkout itself ([install.md](install.md)), so a session
 started while `main` is checked out or a conflict is open gets upstream's skills without
 `external-review`, or files with conflict markers.
@@ -95,7 +95,7 @@ Review files name commits by id.
   `approval-invalid` when the rebase changed something that approval covers.
   - A spec approval covers the spec and the files on its `**Sources:**` line.
   - A plan approval covers the plan and the spec.
-  - An implementation approval covers every file except review files. Any upstream
+  - An implementation approval covers every file except the feature's own review files. Any upstream
     change therefore invalidates it, also one that has nothing to do with the feature.
     After a new upstream release, count on it.
 - **The same feature once the old commits are missing**, in a fresh clone or after git
