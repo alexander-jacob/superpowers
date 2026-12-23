@@ -38,6 +38,11 @@ git switch main && git merge --ff-only upstream/main
 git switch review && git rebase main
 ```
 
+Start no new Claude Code session in this checkout until the rebase is finished. Claude
+Code reads the plugin from the checkout itself ([install.md](install.md)), so a session
+started while `main` is checked out or a conflict is open gets upstream's skills without
+`external-review`, or files with conflict markers.
+
 ### Conflicts
 
 `review` adds new files and changes only three upstream files, so expect a conflict only
@@ -73,18 +78,28 @@ node --test tests/external-review/*.test.cjs
 
 When the check says that an upstream line is gone, upstream has reworded the text around
 a pointer. [pointers.md](pointers.md#the-check) says how to choose the new position.
+Commit the changed table and the changed list in `check-pointers.cjs`.
+
+Codex works from its own copy of the plugin and still has the old one. Refresh it as
+[install.md](install.md) says.
 
 ## What a rebase does to approvals
 
 A rebase gives the commits of `review`, and of any branch you rebase with it, new ids.
 Review files name commits by id.
 
-- **Finished features.** The ids in their review files name nothing afterwards. The
-  tests allow for this.
-- **A feature still in progress**, where a source of an approved phase changed upstream:
-  that approval becomes `approval-invalid`.
-- **The same feature in a fresh clone**, where the old commits are missing: every
-  approval becomes `approval-unverifiable`.
+- **Finished features.** The ids in their review files name commits that are no longer
+  part of the branch, and nothing at all once git has pruned them or in a fresh clone.
+  The tests allow for this.
+- **A feature still in progress**, while the old commits still exist: an approval becomes
+  `approval-invalid` when the rebase changed something that approval covers.
+  - A spec approval covers the spec and the files on its `**Sources:**` line.
+  - A plan approval covers the plan and the spec.
+  - An implementation approval covers every file except review files. Any upstream
+    change therefore invalidates it, also one that has nothing to do with the feature.
+    After a new upstream release, count on it.
+- **The same feature once the old commits are missing**, in a fresh clone or after git
+  has pruned them: every approval becomes `approval-unverifiable`.
 
 Each failed approval is settled by a new review round. The author asks you first, then
 records `reopens: <phase>` in the response of that phase's latest review. The limit on
