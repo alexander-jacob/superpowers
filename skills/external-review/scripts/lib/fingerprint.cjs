@@ -18,6 +18,23 @@ function reading(file, read) {
   }
 }
 
+// Throws when anything below `scripts` is a link. Node loads what a script requires from
+// beside the script's real file, so a linked script would run code that the fingerprint
+// of `dir` does not cover. `dir` itself may be a link, and so may the texts of the skill.
+function scriptsInPlace(dir) {
+  const root = fs.realpathSync(dir);
+  const check = (name) => {
+    const file = path.resolve(dir, name);
+    const real = reading(file, (entry) => fs.realpathSync(entry));
+    if (real !== path.join(root, name)) {
+      throw new Error(`the skill folder cannot be used: ${file} is a link to a file outside it (${real})`);
+    }
+    if (!fs.statSync(file).isDirectory()) return;
+    for (const entry of reading(file, (folder) => fs.readdirSync(folder))) check(path.join(name, entry));
+  };
+  check('scripts');
+}
+
 // The relative paths of all regular files, with "/". Links are followed, and one
 // that leads nowhere throws.
 function filesBelow(dir, prefix = '') {
@@ -39,4 +56,4 @@ function fingerprint(dir) {
   return hash.digest('hex').slice(0, 12);
 }
 
-module.exports = { fingerprint };
+module.exports = { fingerprint, scriptsInPlace };

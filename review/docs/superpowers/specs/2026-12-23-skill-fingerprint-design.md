@@ -47,6 +47,7 @@ Alex chose B. A fails silently in exactly the situation it is for: a setup that 
 
 - A hash over every file in the skill's own folder (`skills/external-review/`, the folder that holds `SKILL.md`), as the files are on disk: each file's path relative to that folder and its bytes, in a fixed order. Shown as 12 lowercase hex characters.
 - Each side computes it over the copy its own scripts run from. The scripts find that folder from their own location, never from the working directory.
+- The scripts run only from that folder. A script file that is a link to a file outside it is refused with an error that names the file, because what it imports would not be the files the fingerprint covers. The skill folder as a whole may be a link.
 - An uncommitted edit to the skill in the author's checkout changes the author's fingerprint. That is intended: the reviewer cannot have that edit.
 
 ### The command

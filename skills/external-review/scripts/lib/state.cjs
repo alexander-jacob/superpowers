@@ -11,7 +11,7 @@ const { isAnswered, parseReview, validateReview } = require('./review-file.cjs')
 const {
   reviewPath, readAt, specOfPlan, sourcesOfSpec, hasOptOut, plansOfSpec,
 } = require('./documents.cjs');
-const { fingerprint } = require('./fingerprint.cjs');
+const { fingerprint, scriptsInPlace } = require('./fingerprint.cjs');
 const { RequestError, outside, relativeTo, openRequest } = require('./request.cjs');
 const { changedInputs, uncommittedInputs, missingInputs } = require('./inputs.cjs');
 const {
@@ -221,9 +221,20 @@ function checkUpheld(state, report) {
   }
 }
 
-// For callers in the same process; the CLI does these steps itself. `skillDir` is only
-// needed when this module is a link: the default is the skill its target is in.
+// Throws unless this module is the one of the skill in `dir`.
+function checkOwnPlace(dir) {
+  scriptsInPlace(dir);
+  const [file, own] = [path.resolve(dir, 'scripts/lib/state.cjs'), fs.realpathSync(__filename)];
+  if (fs.realpathSync(file) !== own) {
+    throw new Error(`the skill folder cannot be used: ${file} is not the file that runs (${own})`);
+  }
+}
+
+// For callers in the same process; the CLI does these steps itself. `skillDir` is the
+// skill this module was loaded from. A caller that went through a link has to name it,
+// because the default is the skill the link leads to.
 function computeState(cwd, request, skillDir = path.resolve(__dirname, '../..')) {
+  checkOwnPlace(skillDir);
   const opened = openRequest(cwd, request, fingerprint(skillDir));
   return opened.refused ? opened.state : completeState(opened, request);
 }

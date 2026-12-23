@@ -125,7 +125,7 @@ function assertFails(call, ...parts) {
   assert.throws(call, ({ status, stdout, stderr }) => {
     assert.equal(status, 2);
     assert.equal(stdout, '');
-    assert.match(stderr, /^state\.cjs: [^\n]+\n$/);
+    assert.match(stderr, /^(?:state|check-review)\.cjs: [^\n]+\n$/);
     for (const part of parts) assert.ok(stderr.includes(part), stderr);
     return true;
   });
@@ -212,6 +212,15 @@ test('two installed copies: a value that is cut, empty or missing', (t) => {
   assertRefused(stateOf(copy, r, 'reviewer'), `${own} names no fingerprint.`);
 });
 
+// The checker, on a review that is valid for the copy under test.
+function checkWith(copy, r) {
+  const file = SPEC.replace(/\.md$/, '.review-1.md');
+  r.write(file, reviewText({ phase: 'spec', round: 1, commit: r.head(), verdict: 'approved' }));
+  return execFileSync(process.execPath, [
+    path.join(copy, 'scripts/check-review.cjs'), file, '--phase', 'spec', '--round', '1', '--commit', r.head(), '-C', r.dir,
+  ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
 // --- A copy with links ---
 
 function linkTo(target, file) {
@@ -219,100 +228,138 @@ function linkTo(target, file) {
   fs.symlinkSync(target, file);
 }
 
-for (const linked of ['scripts/lib/fingerprint.cjs', 'scripts']) {
-  test(`two installed copies: ${linked} of one leads to the other`, (t) => {
-    const r = project();
-    const [a, b] = [installedCopy(t), installedCopy(t)];
-    fs.appendFileSync(path.join(b, 'reviewer.md'), '\nDifferent local rule.\n');
-    linkTo(path.join(a, linked), path.join(b, linked));
-    const changed = fingerprint(b);
-    assert.notEqual(changed, ownSkill);
-    assert.equal(stateOf(a, r, 'author').skill.fingerprint, ownSkill);
-    assert.equal(stateOf(b, r, 'author').skill.fingerprint, changed);
-    assertRefused(stateOf(b, r, 'reviewer', `--skill=${ownSkill}`),
-      `this CLI runs external-review ${changed}, the command expects ${ownSkill}.`);
-  });
+// Node loads what a linked script requires from beside the script's target, which the
+// hash of the called folder does not cover. So no script may be a link.
+const linkedOut = (file, target) => `the skill folder cannot be used: ${file} is a link to a file outside it (${target})\n`;
+
+// Every script of the copy stops on the link, whoever calls it.
+function assertUnusable(copy, r, message) {
+  for (const args of [['author'], ['reviewer', `--skill=${ownSkill}`], ['reviewer', '--skill=0123456789ab']]) {
+    assertFails(() => runCopy(copy, r, ...args), `state.cjs: ${message}`);
+  }
+  assertFails(() => checkWith(copy, r), `check-review.cjs: ${message}`);
 }
 
-// Node loads what a linked script requires from beside the script's target. The hash
-// reads the called folder, so the two have to be the same code.
-const notTheOneThatRuns = (file, runs) =>
-  `state.cjs: the skill folder cannot be used: ${file} is not the file that runs (${runs})\n`;
-const DOCUMENTS = 'scripts/lib/documents.cjs';
+const LIB = 'scripts/lib';
 
-for (const linked of ['scripts/state.cjs', 'scripts/lib/state.cjs']) {
-  test(`${linked} leads to a copy with another module beside it`, (t) => {
+for (const linked of ['fingerprint', 'state', 'request', 'review-file'].map((name) => `${LIB}/${name}.cjs`)) {
+  test(`two installed copies: ${linked} of one leads to the other`, (t) => {
     const r = project();
     const [b, c] = [installedCopy(t), installedCopy(t)];
     linkTo(path.join(c, linked), path.join(b, linked));
-    for (const args of [['author'], ['reviewer', `--skill=${ownSkill}`]]) {
-      const state = stateOf(b, r, ...args);
-      assert.deepEqual(state, stateOf(c, r, ...args));
-      assert.equal(state.turn, 'reviewer');
-      assert.deepEqual(state.problems, []);
-    }
-
-    const text = fs.readFileSync(path.join(c, DOCUMENTS), 'utf8');
-    const other = text.replace("spec: 'review'", "spec: 'spec-review'");
-    assert.notEqual(other, text);
-    fs.writeFileSync(path.join(c, DOCUMENTS), other);
-    assert.equal(fingerprint(b), ownSkill);
-    const message = notTheOneThatRuns(path.join(b, DOCUMENTS), path.join(c, DOCUMENTS));
-    assertFails(() => runCopy(b, r, 'reviewer', `--skill=${ownSkill}`), message);
-    assertFails(() => runCopy(b, r, 'author'), message);
-
-    // The refusal is made before the other module is loaded.
-    assertRefused(stateOf(b, r, 'reviewer', '--skill=0123456789ab'),
-      `this CLI runs external-review ${ownSkill}, the command expects 0123456789ab.`);
+    assertUnusable(b, r, linkedOut(path.join(b, linked), path.join(c, linked)));
   });
 }
 
-test('scripts/state.cjs leads to a copy whose hash or request check is another one', (t) => {
+test('two installed copies: a folder of scripts of one leads to the other', (t) => {
   const r = project();
-  for (const name of ['fingerprint', 'request', 'git']) {
+  for (const linked of ['scripts', LIB]) {
     const [b, c] = [installedCopy(t), installedCopy(t)];
-    const module = `scripts/lib/${name}.cjs`;
-    linkTo(path.join(c, 'scripts/state.cjs'), path.join(b, 'scripts/state.cjs'));
-    fs.appendFileSync(path.join(c, module), '\n// Another version.\n');
-    const message = notTheOneThatRuns(path.join(b, module), path.join(c, module));
-    for (const value of [ownSkill, '0123456789ab']) {
-      assertFails(() => runCopy(b, r, 'reviewer', `--skill=${value}`), message);
-    }
+    linkTo(path.join(c, linked), path.join(b, linked));
+    // The first file that is found out of place is named.
+    const file = linked === LIB ? `${LIB}/fingerprint.cjs` : 'scripts/state.cjs';
+    assertFails(() => runCopy(b, r, 'author'), linkedOut(path.join(b, file), path.join(c, file)));
+    assertFails(() => runCopy(b, r, 'reviewer', `--skill=${ownSkill}`), linkedOut(path.join(b, file), path.join(c, file)));
+    const checker = linked === LIB ? file : 'scripts/check-review.cjs';
+    assertFails(() => checkWith(b, r), linkedOut(path.join(b, checker), path.join(c, checker)));
   }
+});
+
+test('two installed copies: a script that is called leads to the other', (t) => {
+  const r = project();
+  for (const linked of ['scripts/state.cjs', 'scripts/check-review.cjs']) {
+    const [b, c] = [installedCopy(t), installedCopy(t)];
+    linkTo(path.join(c, linked), path.join(b, linked));
+    assertUnusable(b, r, linkedOut(path.join(b, linked), path.join(c, linked)));
+  }
+});
+
+// The checker loads its parser from beside the link's target. Here that one takes anything.
+test('two installed copies: the checker leads to a copy with another parser', (t) => {
+  const r = project();
+  const [b, c] = [installedCopy(t), installedCopy(t)];
+  fs.appendFileSync(path.join(c, LIB, 'review-file.cjs'), '\nmodule.exports.validateReview = () => [];\n');
+  const checker = 'scripts/check-review.cjs';
+  linkTo(path.join(c, checker), path.join(b, checker));
+  assert.equal(fingerprint(b), ownSkill);
+  assertUnusable(b, r, linkedOut(path.join(b, checker), path.join(c, checker)));
+});
+
+test('two installed copies: a module of the same name with another content behind the link', (t) => {
+  const r = project();
+  const [b, c] = [installedCopy(t), installedCopy(t)];
+  const [documents, versioned, state] = ['documents', 'documents-v1', 'state'].map((name) => `${LIB}/${name}.cjs`);
+  const text = fs.readFileSync(path.join(c, documents), 'utf8');
+  const other = text.replace("spec: 'review'", "spec: 'spec-review'");
+  assert.notEqual(other, text);
+  for (const copy of [b, c]) fs.writeFileSync(path.join(copy, versioned), other);
+  linkTo(path.join(c, state), path.join(b, state));
+  linkTo('documents-v1.cjs', path.join(c, documents));
+
+  const message = linkedOut(path.join(b, state), path.join(c, state));
+  const request = { role: 'reviewer', phase: 'spec', document: SPEC, commit: r.head(), skill: fingerprint(b) };
+  assertFails(() => runCopy(b, r, 'reviewer', `--skill=${request.skill}`), `state.cjs: ${message}`);
+  const { computeState } = require(path.join(b, state));
+  assert.throws(() => computeState(r.dir, request, b), { message: message.trim() });
+  // The other copy has a link among its own scripts.
+  assertFails(() => runCopy(c, r, 'author'), linkedOut(path.join(c, documents), path.join(c, versioned)));
+});
+
+test('computeState runs only for the copy it is in', (t) => {
+  const r = project();
+  const [a, b] = [installedCopy(t), installedCopy(t)];
+  const request = { role: 'author', phase: 'spec', document: SPEC, commit: r.head() };
+  const module = `${LIB}/state.cjs`;
+  const { computeState } = require(path.join(a, module));
+  assert.equal(computeState(r.dir, request).skill.fingerprint, ownSkill);
+  assert.equal(computeState(r.dir, request, a).skill.fingerprint, ownSkill);
+  assert.throws(() => computeState(r.dir, request, b), {
+    message: `the skill folder cannot be used: ${path.join(b, module)} is not the file that runs (${path.join(a, module)})`,
+  });
+
+  const helper = `${LIB}/fingerprint.cjs`;
+  linkTo(path.join(a, helper), path.join(b, helper));
+  const linked = require(path.join(b, module));
+  assert.throws(() => linked.computeState(r.dir, request), {
+    message: linkedOut(path.join(b, helper), path.join(a, helper)).trim(),
+  });
 });
 
 test('scripts/state.cjs is called through a link outside of any skill', (t) => {
   const r = project();
   const [copy, folder] = [installedCopy(t), tempFolder(t)];
-  fs.mkdirSync(path.join(folder, 'scripts'));
-  linkTo(path.join(copy, 'scripts/state.cjs'), path.join(folder, 'scripts/state.cjs'));
-  const module = 'scripts/lib/fingerprint.cjs';
-  assertFails(() => runCopy(folder, r, 'author'), notTheOneThatRuns(path.join(folder, module), path.join(copy, module)));
+  const link = path.join(folder, 'scripts/state.cjs');
+  fs.mkdirSync(path.dirname(link));
+  linkTo(path.join(copy, 'scripts/state.cjs'), link);
+  assertFails(() => runCopy(folder, r, 'author'), linkedOut(link, path.join(copy, 'scripts/state.cjs')));
 });
 
-test('a module that is a link to a file with another name', (t) => {
+test('the skill folder is reached through a link', (t) => {
+  const r = project();
+  const b = installedCopy(t);
+  fs.appendFileSync(path.join(b, 'reviewer.md'), '\nDifferent local rule.\n');
+  const link = path.join(tempFolder(t), 'linked');
+  linkTo(b, link);
+  const value = fingerprint(b);
+  assert.notEqual(value, ownSkill);
+  assert.equal(stateOf(link, r, 'author').skill.fingerprint, value);
+  assert.equal(stateOf(link, r, 'reviewer', `--skill=${value}`).turn, 'reviewer');
+  assertRefused(stateOf(link, r, 'reviewer', `--skill=${ownSkill}`),
+    `this CLI runs external-review ${value}, the command expects ${ownSkill}.`);
+  assert.equal(JSON.parse(checkWith(link, r)).valid, true);
+});
+
+test('a text of the skill may be a link', (t) => {
   const r = project();
   const copy = installedCopy(t);
-  const store = path.join(tempFolder(t), 'git-1a2b.cjs');
-  fs.copyFileSync(path.join(copy, 'scripts/lib/git.cjs'), store);
-  linkTo(store, path.join(copy, 'scripts/lib/git.cjs'));
+  const store = path.join(tempFolder(t), 'text.md');
+  fs.copyFileSync(path.join(copy, 'reviewer.md'), store);
+  linkTo(store, path.join(copy, 'reviewer.md'));
   assert.equal(stateOf(copy, r, 'reviewer', `--skill=${ownSkill}`).turn, 'reviewer');
-});
-
-test('computeState in a copy with links', (t) => {
-  const r = project();
-  const asked = (role, extra) => ({ role, phase: 'spec', document: SPEC, commit: r.head(), ...extra });
-  for (const [linked, folder] of [['fingerprint', () => []], ['state', (b) => [b]]]) {
-    const [a, b] = [installedCopy(t), installedCopy(t)];
-    fs.appendFileSync(path.join(b, 'reviewer.md'), '\nDifferent local rule.\n');
-    const module = `scripts/lib/${linked}.cjs`;
-    linkTo(path.join(a, module), path.join(b, module));
-    const { computeState } = require(path.join(b, 'scripts/lib/state.cjs'));
-    const changed = fingerprint(b);
-    assert.equal(computeState(r.dir, asked('author'), ...folder(b)).skill.fingerprint, changed, linked);
-    assertRefused(computeState(r.dir, asked('reviewer', { skill: ownSkill }), ...folder(b)),
-      `this CLI runs external-review ${changed}, the command expects ${ownSkill}.`);
-  }
+  fs.appendFileSync(store, '\nOne more line.\n');
+  const { fingerprint: changed } = stateOf(copy, r, 'author').skill;
+  assert.notEqual(changed, ownSkill);
+  assert.equal(changed, fingerprint(copy));
 });
 
 // --- A copy whose own modules are damaged ---
@@ -384,16 +431,30 @@ test('a missing module that a matching request needs', (t) => {
   }
 });
 
-test('a missing module in a copy with links', (t) => {
+test('a missing module in a skill folder reached through a link', (t) => {
   const r = project();
-  const [a, b, c] = [installedCopy(t), installedCopy(t), installedCopy(t)];
-  const git = 'scripts/lib/git.cjs';
-  fs.rmSync(path.join(a, git));
-  linkTo(path.join(a, 'scripts'), path.join(b, 'scripts'));
-  assertFails(() => runCopy(b, r, 'author'), missing(path.join(b, git)));
-  // This copy has the file. The one that is missing is beside the module the link leads to.
-  linkTo(path.join(a, 'scripts/lib/request.cjs'), path.join(c, 'scripts/lib/request.cjs'));
-  assertFails(() => runCopy(c, r, 'author'), missing(path.join(a, git)));
+  const copy = installedCopy(t);
+  fs.rmSync(path.join(copy, 'scripts/lib/git.cjs'));
+  const link = path.join(tempFolder(t), 'linked');
+  linkTo(copy, link);
+  assertFails(() => runCopy(link, r, 'author'), missing(path.join(link, 'scripts/lib/git.cjs')));
+});
+
+test('the checker with a module that is missing, unreadable or a link leading nowhere', (t) => {
+  const r = project();
+  const damages = [
+    [(file) => fs.rmSync(file), 'MODULE_NOT_FOUND'],
+    [(file) => linkTo('nowhere', file)],
+  ];
+  if (!isRoot) damages.push([(file) => fs.chmodSync(file, 0o000), 'EACCES']);
+  for (const [damage, code = ''] of damages) {
+    for (const name of ['fingerprint', 'config', 'request', 'git', 'review-file']) {
+      const copy = installedCopy(t);
+      const file = path.join(copy, `scripts/lib/${name}.cjs`);
+      damage(file);
+      assertFails(() => checkWith(copy, r), `check-review.cjs: ${UNREADABLE}${file} (${code}`);
+    }
+  }
 });
 
 test('an error that is not about reading a module keeps its own message', (t) => {
