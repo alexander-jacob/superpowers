@@ -1,0 +1,215 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { makeRepo, reviewText } = require('./helpers/repo.cjs');
+const {
+  reviewPath, listReviews, readAt, specOfPlan, sourcesOfSpec, OPT_OUT_LINE, hasOptOut, plansOfSpec,
+} = require('../../skills/external-review/scripts/lib/documents.cjs');
+
+const SPEC = 'docs/superpowers/specs/2026-12-22-foo-design.md';
+const PLAN = 'docs/superpowers/plans/2026-12-23-foo.md';
+const SPEC_LINK = '**Spec:** [x](../specs/2026-12-22-foo-design.md)';
+
+const review = (round, extra = {}) =>
+  reviewText({ phase: 'spec', round, commit: 'abc1234', verdict: 'approved', ...extra });
+
+// A repository with one committed, answered spec review.
+function answeredReview() {
+  const repo = makeRepo();
+  const file = reviewPath('spec', SPEC, 1);
+  repo.write(file, review(1, { response: true }));
+  repo.commit('review');
+  return { repo, file };
+}
+
+test('review paths', () => {
+  assert.equal(reviewPath('spec', SPEC, 2), 'docs/superpowers/specs/2026-12-22-foo-design.review-2.md');
+  assert.equal(reviewPath('plan', PLAN, 1), 'docs/superpowers/plans/2026-12-23-foo.plan-review-1.md');
+  assert.equal(reviewPath('implementation', PLAN, 1),
+    'docs/superpowers/plans/2026-12-23-foo.implementation-review-1.md');
+});
+
+test('spec of a plan, link form', () => {
+  assert.equal(specOfPlan(`# Plan\n\n${SPEC_LINK}\n`, PLAN), SPEC);
+});
+
+test('spec of a plan, plain and backtick form', () => {
+  const spec = 'docs/superpowers/specs/a-design.md';
+  assert.equal(specOfPlan(`**Spec:** ${spec}\n`, PLAN), spec);
+  assert.equal(specOfPlan(`**Spec:** \`${spec}\`\r\n`, PLAN), spec);
+});
+
+test('plan dated differently from its spec', () => {
+  const repo = makeRepo();
+  repo.write(SPEC, '# Spec\n');
+  repo.write(PLAN, `# Plan\n\n${SPEC_LINK}\n`);
+  repo.commit('documents');
+  assert.deepEqual(plansOfSpec(repo.dir, SPEC), [PLAN]);
+});
+
+test('no Spec line', () => {
+  assert.equal(specOfPlan('# Plan\n\nThe **Spec:** is elsewhere.\n', PLAN), null);
+});
+
+test('sources', () => {
+  const text = '# Spec\n\n**Sources:** [a](../../prompts/a.md), [`b`](notes/b.md#L3)\n';
+  assert.deepEqual(sourcesOfSpec(text, SPEC),
+    ['docs/prompts/a.md', 'docs/superpowers/specs/notes/b.md']);
+});
+
+test('no Sources line', () => {
+  assert.deepEqual(sourcesOfSpec('# Spec\n\n[a](a.md)\n', SPEC), []);
+});
+
+test('opt-out line', () => {
+  assert.equal(OPT_OUT_LINE, 'External review: off for this change. <!-- external-review: off -->');
+  assert.equal(hasOptOut(`# Spec\n\n${OPT_OUT_LINE}\n`), true);
+  assert.equal(hasOptOut(`# Spec\n\n   ${OPT_OUT_LINE}\n`), true);
+  assert.equal(hasOptOut('# Spec\n'), false);
+});
+
+test('opt-out marker only quoted', () => {
+  assert.equal(hasOptOut('Write `<!-- external-review: off -->` to opt out.\n'), false);
+  assert.equal(hasOptOut(`\`\`\`\n${OPT_OUT_LINE}\n\`\`\`\n`), false);
+  assert.equal(hasOptOut(`\`\`\`\`\n\`\`\`\n${OPT_OUT_LINE}\n\`\`\`\n\`\`\`\`\n`), false);
+});
+
+test('the design of this feature does not opt out', () => {
+  const design = path.join(__dirname,
+    '../../review/docs/superpowers/specs/2026-12-22-external-review-design.md');
+  const text = fs.readFileSync(design, 'utf8');
+  assert.match(text, /external-review: off/);
+  assert.equal(hasOptOut(text), false);
+});
+
+test('plans of a spec', () => {
+  const repo = makeRepo();
+  const second = 'docs/superpowers/plans/2026-12-22-foo-second.md';
+  repo.write(PLAN, `${SPEC_LINK}\n`);
+  repo.write(second, `**Spec:** \`${SPEC}\`\n`);
+  repo.write('docs/superpowers/plans/2026-12-23-bar.md', '**Spec:** [y](../specs/bar-design.md)\n');
+  repo.write(reviewPath('plan', PLAN, 1), `${SPEC_LINK}\n`);
+  repo.commit('documents');
+  repo.write('docs/superpowers/plans/uncommitted.md', `${SPEC_LINK}\n`);
+  assert.deepEqual(plansOfSpec(repo.dir, SPEC), [second, PLAN]);
+});
+
+test('plans of a spec, none', () => {
+  const repo = makeRepo();
+  assert.deepEqual(plansOfSpec(repo.dir, SPEC), []);
+});
+
+test('plans of a spec, non-ASCII name', () => {
+  const repo = makeRepo();
+  const plan = 'docs/superpowers/plans/über.md';
+  const text = `# Über\n\n${SPEC_LINK}\n`;
+  repo.write(plan, text);
+  repo.commit('plan');
+  assert.deepEqual(plansOfSpec(repo.dir, SPEC), [plan]);
+  assert.equal(readAt(repo.dir, 'HEAD', plan), text);
+});
+
+test('readAt reads a commit or the working tree, and null for a missing file', () => {
+  const repo = makeRepo();
+  repo.write('docs/a.md', 'old');
+  repo.commit('a');
+  repo.write('docs/a.md', 'new\n\n');
+  assert.equal(readAt(repo.dir, 'HEAD', 'docs/a.md'), 'old');
+  assert.equal(readAt(repo.dir, null, 'docs/a.md'), 'new\n\n');
+  assert.equal(readAt(repo.dir, 'HEAD', 'docs/b.md'), null);
+  assert.equal(readAt(repo.dir, null, 'docs/b.md'), null);
+  assert.equal(readAt(repo.dir, 'HEAD', 'docs'), null);
+  assert.equal(readAt(repo.dir, null, 'docs'), null);
+});
+
+test('listReviews', () => {
+  const repo = makeRepo();
+  for (const round of [1, 2]) repo.write(reviewPath('spec', SPEC, round), review(round, { response: true }));
+  repo.commit('reviews');
+  repo.write(reviewPath('spec', SPEC, 3), review(3));
+  const entry = (round, committed) => ({
+    round,
+    path: reviewPath('spec', SPEC, round),
+    inHead: committed,
+    answeredInHead: committed,
+    dirty: !committed,
+  });
+  assert.deepEqual(listReviews(repo.dir, 'spec', SPEC), [entry(1, true), entry(2, true), entry(3, false)]);
+});
+
+test('listReviews sorts rounds as numbers and finds a file deleted from the working tree', () => {
+  const repo = makeRepo();
+  for (const round of [10, 2]) repo.write(reviewPath('spec', SPEC, round), review(round));
+  repo.commit('reviews');
+  fs.rmSync(path.join(repo.dir, reviewPath('spec', SPEC, 2)));
+  assert.deepEqual(listReviews(repo.dir, 'spec', SPEC).map((r) => [r.round, r.inHead, r.dirty]),
+    [[2, true, true], [10, true, false]]);
+});
+
+test('listReviews without the folder of the document', () => {
+  const repo = makeRepo();
+  assert.deepEqual(listReviews(repo.dir, 'spec', SPEC), []);
+});
+
+test('listReviews, staged edit taken back', () => {
+  const { repo, file } = answeredReview();
+  repo.write(file, `${review(1, { response: true })}more\n`);
+  repo.git('add', '--', file);
+  repo.write(file, review(1, { response: true }));
+  assert.equal(listReviews(repo.dir, 'spec', SPEC)[0].dirty, true);
+});
+
+test('listReviews, unstaged edit', () => {
+  const { repo, file } = answeredReview();
+  repo.write(file, `${review(1, { response: true })}more\n`);
+  assert.equal(listReviews(repo.dir, 'spec', SPEC)[0].dirty, true);
+});
+
+test('listReviews, quoted marker', () => {
+  const repo = makeRepo();
+  repo.write(reviewPath('spec', SPEC, 1), `${review(1)}\n\`\`\`\n<!-- author-response -->\n\`\`\`\n`);
+  repo.commit('review');
+  assert.equal(listReviews(repo.dir, 'spec', SPEC)[0].answeredInHead, false);
+});
+
+test('listReviews, response after a closed example', () => {
+  const repo = makeRepo();
+  repo.write(reviewPath('spec', SPEC, 1),
+    `${review(1)}\n\`\`\`\`\n\`\`\`\nexample\n\`\`\`\n\`\`\`\`\n\n<!-- author-response -->\nDone.\n`);
+  repo.commit('review');
+  assert.equal(listReviews(repo.dir, 'spec', SPEC)[0].answeredInHead, true);
+});
+
+test('listReviews ignores other phases', () => {
+  const repo = makeRepo();
+  repo.write(reviewPath('plan', PLAN, 1), review(1));
+  repo.commit('review');
+  assert.deepEqual(listReviews(repo.dir, 'implementation', PLAN), []);
+  assert.deepEqual(listReviews(repo.dir, 'spec', PLAN), []);
+  assert.equal(listReviews(repo.dir, 'plan', PLAN).length, 1);
+});
+
+test('a path with a space', () => {
+  const repo = makeRepo();
+  const spec = 'docs/my specs/a-design.md';
+  const file = reviewPath('spec', spec, 1);
+  assert.equal(file, 'docs/my specs/a-design.review-1.md');
+  repo.write(file, review(1));
+  repo.commit('review');
+  assert.deepEqual(listReviews(repo.dir, 'spec', spec),
+    [{ round: 1, path: file, inHead: true, answeredInHead: false, dirty: false }]);
+  assert.equal(readAt(repo.dir, 'HEAD', file), review(1));
+});
+
+test('a name with pattern characters is taken literally', () => {
+  const repo = makeRepo();
+  const spec = 'docs/[a]-design.md';
+  repo.write(reviewPath('spec', spec, 1), review(1));
+  repo.write('docs/a-design.review-1.md', review(1));
+  repo.commit('reviews');
+  repo.write('docs/a-design.review-1.md', 'changed\n');
+  assert.equal(listReviews(repo.dir, 'spec', spec)[0].dirty, false);
+});
