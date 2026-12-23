@@ -1,0 +1,116 @@
+# Installing the fork
+
+The fork is used from the local checkout on branch `review`. Its marketplace is named `superpowers-dev`, and the plugin is `superpowers@superpowers-dev`.
+
+The fork and the official plugin are both called `superpowers`, and both can show version 7.1.0. Tell them apart by the part after the `@`, and by the skill `external-review`, which only the fork has.
+
+Only one `superpowers` plugin may be active in a CLI. With two active, a session can load either one's skills, and then the pointers or the `external-review` skill may be missing without any message.
+
+Everything under "Install" and "Which one is active" was run on 2026-12-23 with Claude Code 2.1.357 and codex-cli 0.179.0. The sections "Switching back" were not run; they are built from each CLI's help text.
+
+## Claude Code
+
+### Install
+
+```bash
+claude plugin disable superpowers@claude-plugins-official --scope user
+claude plugin marketplace add /home/alex/projects/alex/superpowers
+claude plugin install superpowers@superpowers-dev
+```
+
+The first command keeps the official plugin installed but inactive. Sessions that are already open keep the plugin they started with; start a new session.
+
+Claude Code reads the fork in place (`Read from:` in the listing below), not from a copy.
+
+### Which one is active
+
+```bash
+claude plugin list
+```
+
+After the install it shows:
+
+```
+  ❯ superpowers@claude-plugins-official
+    Version: 7.0.2
+    Scope: user
+    Status: ✘ disabled
+
+  ❯ superpowers@superpowers-dev
+    Version: 7.1.0
+    Read from: /home/alex/projects/alex/superpowers
+    Scope: user
+    Status: ✔ enabled
+```
+
+`claude plugin details superpowers@superpowers-dev` lists 16 skills, `external-review` among them. A new session answers yes when asked whether `superpowers:external-review` is in its list of skills.
+
+### Switching back (not run)
+
+```bash
+claude plugin uninstall superpowers@superpowers-dev
+claude plugin enable superpowers@claude-plugins-official --scope user
+claude plugin marketplace remove superpowers-dev
+```
+
+Afterwards `claude plugin list` should show `superpowers@claude-plugins-official` as `✔ enabled` and no `superpowers-dev` entry.
+
+### For one session only
+
+`claude --plugin-dir /home/alex/projects/alex/superpowers` loads the checkout for that session without installing anything. The scenario runs of this feature used it. With the official plugin enabled at the same time, check in the session which `superpowers` it loaded.
+
+## Codex
+
+Codex has no command to disable a plugin. An official `superpowers` plugin is taken out of the way with `remove`.
+
+### Install
+
+Before the install, two official plugins were installed and enabled: `superpowers@claude-plugins-official` 7.0.2 and `superpowers@openai-curated-remote` 7.1.0.
+
+```bash
+codex plugin remove superpowers@claude-plugins-official
+codex plugin remove superpowers@openai-curated-remote
+codex plugin marketplace add /home/alex/projects/alex/superpowers
+codex plugin add superpowers@superpowers-dev
+```
+
+Output of the last two:
+
+```
+Added marketplace `superpowers-dev` from /home/alex/projects/alex/superpowers.
+Installed marketplace root: /home/alex/projects/alex/superpowers
+Added plugin `superpowers` from marketplace `superpowers-dev`.
+Installed plugin root: /home/alex/.codex/plugins/cache/superpowers-dev/superpowers/7.1.0
+```
+
+Codex works from a **copy** under `~/.codex/plugins/cache/`. Right after the install the copy of `skills/external-review` was identical to the checkout. Later commits on `review` do not reach Codex by themselves. How to refresh was not tried; the likely way is `codex plugin remove superpowers@superpowers-dev` followed by `codex plugin add superpowers@superpowers-dev`. Compare the two folders with `diff -rq` when in doubt.
+
+### Which one is active
+
+`codex plugin list` is slow and prints hundreds of lines. Shorter:
+
+```bash
+codex plugin list --json | jq -r '.installed[] | select(.name=="superpowers") | "\(.pluginId) \(.version) enabled=\(.enabled)"'
+```
+
+After the install it prints exactly one line:
+
+```
+superpowers@superpowers-dev 7.1.0 enabled=true
+```
+
+A new `codex exec` session answers yes when asked whether the skill `external-review` of the superpowers plugin is available.
+
+### Switching back (not run)
+
+```bash
+codex plugin remove superpowers@superpowers-dev
+codex plugin marketplace remove superpowers-dev
+codex plugin add superpowers@openai-curated-remote
+```
+
+One official plugin is enough; `openai-curated-remote` is Codex's own channel and had the newer version. Not known: whether `add` works for a remote plugin after it was removed, and whether removing it had any effect beyond this machine. If the `add` fails, `codex plugin add superpowers@claude-plugins-official` is the other source.
+
+## Repository scripts that are not for this
+
+`scripts/package-codex-plugin.sh` and `scripts/sync-to-codex-plugin.sh` belong to upstream's release process. The second one pushes a branch and opens a pull request in another repository. Neither is needed to install the fork, and neither should be run for it.
