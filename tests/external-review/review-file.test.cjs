@@ -1,0 +1,571 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { makeRepo, reviewText } = require('./helpers/repo.cjs');
+
+const root = path.resolve(__dirname, '../..');
+const scripts = path.join(root, 'skills/external-review/scripts');
+const {
+  outsideFences, parseReview, isAnswered, validateReview,
+} = require(path.join(scripts, 'lib/review-file.cjs'));
+
+const COMMIT = 'a'.repeat(40);
+const BASE = 'b'.repeat(40);
+const same = (a, b) => a === b;
+
+const f = (severity, title = 'A finding') => ({ severity, title });
+const row = (id, status) => ({ id, status });
+const text = (opts = {}) => reviewText({
+  phase: 'spec', round: 1, commit: COMMIT, verdict: 'approved', ...opts,
+});
+const expected = (opts = {}) => ({ phase: 'spec', round: 1, commit: COMMIT, ...opts });
+const validate = (input, { want = expected(), previous = null, sameCommit = same } = {}) =>
+  validateReview(parseReview(input), want, previous, sameCommit);
+
+// A round 1 review and the response to it; decisions are by finding number.
+function previousReview(findings, decisions = {}) {
+  const rows = Object.entries(decisions)
+    .map(([finding, decision]) => ({ finding: Number(finding), decision }));
+  return parseReview(text({ verdict: 'changes-required', findings, response: { rows } }));
+}
+
+const second = (opts) => text({ round: 2, ...opts });
+const validateSecond = (input, previous) =>
+  validate(input, { want: expected({ round: 2 }), previous });
+
+function oneError(errors, pattern) {
+  assert.equal(errors.length, 1, errors.join('\n'));
+  assert.match(errors[0], pattern);
+}
+
+const lineOf = (input, wanted) => input.split('\n').indexOf(wanted) + 1;
+
+// Inserts a block before the second finding.
+const between = (input, block) => input.replace('\n### 2.', () => `\n${block}\n\n### 2.`);
+
+const EXAMPLE = [
+  '<!-- author-response -->',
+  '## Antwort des Autors',
+  '',
+  '| Finding | Decision | Where or why |',
+  '|---|---|---|',
+  '| 1 | fixed | Abschnitt 6 |',
+  '',
+  'reopens: spec, plan',
+].join('\n');
+
+test('reviewText writes the header, the recheck, the findings and the response in that order', () => {
+  const lines = text({
+    phase: 'implementation', round: 2, base: BASE, verdict: 'changes-required',
+    findings: [f('P2', 'Title')], recheck: [row('1.1', 'open: 1')], upheld: ['1.1'], response: true,
+  }).split('\n');
+  assert.deepEqual(lines.slice(0, 9), [
+    '---',
+    'phase: implementation',
+    'round: 2',
+    `commit: ${COMMIT}`,
+    `base: ${BASE}`,
+    'verdict: changes-required',
+    'open: { P0: 0, P1: 0, P2: 1, P3: 0 }',
+    'upheld: ["1.1"]',
+    '---',
+  ]);
+  const at = ['<!-- recheck -->', '| 1.1 | open: 1 | Checked. |', '### 1. P2 · Title', '<!-- author-response -->']
+    .map((line) => lines.indexOf(line));
+  assert.ok(at[0] > 8);
+  assert.deepEqual(at, [...at].sort((a, b) => a - b));
+});
+
+test('parses the header, the findings and the recheck', () => {
+  const input = second({
+    verdict: 'changes-required', findings: [f('P2', 'Title')], recheck: [row('1.1', 'open: 1')],
+  });
+  const parsed = parseReview(input);
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(parsed.header, {
+    phase: 'spec', round: 2, commit: COMMIT, verdict: 'changes-required',
+    open: { P0: 0, P1: 0, P2: 1, P3: 0 }, upheld: [],
+  });
+  assert.deepEqual(parsed.findings,
+    [{ number: 1, severity: 'P2', title: 'Title', line: lineOf(input, '### 1. P2 · Title') }]);
+  assert.deepEqual(parsed.recheck, [{ id: '1.1', status: 'open', carriedBy: 1 }]);
+  assert.equal(parsed.response, null);
+});
+
+test('comments in header lines are ignored', () => {
+  const input = text().replace(`commit: ${COMMIT}`, `commit: ${COMMIT}   # reviewed head`);
+  assert.deepEqual(validate(input), []);
+});
+
+test('a header that is missing, unterminated or malformed is invalid', () => {
+  oneError(validate('# Review\n'), /header/);
+  oneError(validate('---\nphase: spec\n'), /header/);
+  const broken = [
+    [/^phase: spec$/m, 'phase: design', /phase/],
+    [/^round: 1$/m, 'round: one', /round/],
+    [/^commit: .*$/m, 'commit: HEAD', /commit/],
+    [/^verdict: approved$/m, 'verdict: ok', /verdict/],
+    [/^open: .*$/m, 'open: { P0: 0, P1: 0, P2: 0 }', /open/],
+    [/^upheld: .*$/m, 'upheld: [1.1]', /upheld/],
+    [/^upheld: .*$/m, '', /upheld/],
+    [/^round: 1$/m, 'round: 1\nround: 1', /twice/],
+  ];
+  for (const [pattern, replacement, message] of broken) {
+    oneError(validate(text().replace(pattern, replacement)), message);
+  }
+});
+
+test('round 1, valid', () => {
+  const input = text({ verdict: 'changes-required', findings: [f('P2'), f('P2'), f('P3')] });
+  assert.deepEqual(validate(input), []);
+});
+
+test('approved with one P3', () => {
+  assert.deepEqual(validate(text({ findings: [f('P3')] })), []);
+});
+
+test('P3 only but changes-required', () => {
+  oneError(validate(text({ verdict: 'changes-required', findings: [f('P3')] })), /verdict/);
+});
+
+test('P2 but approved', () => {
+  oneError(validate(text({ findings: [f('P2')] })), /verdict/);
+});
+
+test('open does not match headings', () => {
+  const input = text({
+    verdict: 'changes-required', findings: [f('P2'), f('P2')], open: { P0: 0, P1: 0, P2: 1, P3: 0 },
+  });
+  oneError(validate(input), /open.*P2/);
+});
+
+test('wrong phase, wrong round', () => {
+  oneError(validate(text({ phase: 'plan' })), /phase/);
+  oneError(validate(text({ round: 3 })), /round/);
+});
+
+test('commit differs', () => {
+  const [error, ...rest] = validate(text(), { want: expected({ commit: BASE }), sameCommit: () => false });
+  assert.deepEqual(rest, []);
+  assert.ok(error.includes(COMMIT) && error.includes(BASE), error);
+  assert.doesNotMatch(error, /names no commit/);
+});
+
+test('commit unknown', () => {
+  oneError(validate(text(), { sameCommit: () => null }), /names no commit/);
+});
+
+test('base missing on implementation, base present on spec', () => {
+  const want = expected({ phase: 'implementation', base: BASE });
+  oneError(validate(text({ phase: 'implementation' }), { want }), /base/);
+  oneError(validate(text({ base: BASE })), /base/);
+});
+
+test('wrong base', () => {
+  const want = expected({ phase: 'implementation', base: BASE });
+  oneError(validate(text({ phase: 'implementation', base: COMMIT }), { want }), /base/);
+});
+
+test('unknown header key', () => {
+  oneError(validate(text().replace('---\n', '---\nreviewer: x\n')), /reviewer/);
+});
+
+test('recheck missing in round 2', () => {
+  oneError(validateSecond(second(), previousReview([])), /recheck.*missing/i);
+});
+
+test('round 2 without the previous review is invalid', () => {
+  const errors = validateSecond(second({ recheck: [] }), null);
+  oneError(errors, /previous review/);
+});
+
+test('recheck lacks a row', () => {
+  const previous = previousReview([f('P2'), f('P2'), f('P3')]);
+  const input = second({ recheck: [row('1.1', 'resolved'), row('1.3', 'resolved')] });
+  oneError(validateSecond(input, previous), /1\.2/);
+});
+
+test('recheck with an extra or repeated row', () => {
+  const previous = previousReview([f('P2')]);
+  const extra = second({ recheck: [row('1.1', 'resolved'), row('1.2', 'resolved')] });
+  oneError(validateSecond(extra, previous), /1\.2/);
+  const twice = second({ recheck: [row('1.1', 'resolved'), row('1.1', 'resolved')] });
+  oneError(validateSecond(twice, previous), /1\.1/);
+});
+
+test('recheck with an unknown status', () => {
+  const errors = validateSecond(second({ recheck: [row('1.1', 'done')] }), previousReview([f('P2')]));
+  assert.match(errors[0], /done/);
+});
+
+test('recheck open: 2 without finding 2', () => {
+  const input = second({
+    verdict: 'changes-required', findings: [f('P2')], recheck: [row('1.1', 'open: 2')],
+  });
+  oneError(validateSecond(input, previousReview([f('P2')])), /open: 2/);
+});
+
+test('all fixes worked, nothing new', () => {
+  const input = second({ recheck: [row('1.1', 'resolved'), row('1.2', 'resolved')] });
+  assert.deepEqual(validateSecond(input, previousReview([f('P2'), f('P2')])), []);
+});
+
+test('approved but recheck says open', () => {
+  const input = second({ findings: [f('P2')], recheck: [row('1.1', 'open: 1')] });
+  oneError(validateSecond(input, previousReview([f('P2')], { 1: 'fixed' })), /verdict/);
+});
+
+test('upheld "1.1" and "1.10"', () => {
+  const tenFindings = Array.from({ length: 10 }, () => f('P2'));
+  const previous = previousReview(tenFindings, { 1: 'rejected', 10: 'rejected' });
+  const recheck = tenFindings.map((_, i) => {
+    const status = { 0: 'open: 1', 9: 'open: 2' }[i] ?? 'resolved';
+    return row(`1.${i + 1}`, status);
+  });
+  const review = (upheld) => second({
+    verdict: 'changes-required', findings: [f('P2'), f('P2')], recheck, upheld,
+  });
+  assert.deepEqual(validateSecond(review(['1.1', '1.10']), previous), []);
+  const errors = validateSecond(review(['1.2', '1.10']), previous);
+  assert.ok(errors.some((e) => e.includes('1.1 ')), errors.join('\n'));
+  assert.ok(errors.some((e) => e.includes('1.2')), errors.join('\n'));
+});
+
+function disputed(decision, { status = 'open: 1', upheld = [], verdict = 'changes-required', findings = [f('P2')], number = 3 } = {}) {
+  const previous = previousReview([f('P2'), f('P2'), f('P2')], { [number]: decision });
+  const recheck = [1, 2, 3].map((n) => row(`1.${n}`, n === number ? status : 'resolved'));
+  return validateSecond(second({ verdict, findings, recheck, upheld }), previous);
+}
+
+test('upheld missing', () => {
+  oneError(disputed('rejected'), /upheld.*1\.3/);
+});
+
+test('upheld listed but only a failed fix', () => {
+  oneError(disputed('fixed', { upheld: ['1.3'] }), /upheld.*1\.3/);
+});
+
+test('a rejected finding carried on as P3 is not upheld', () => {
+  assert.deepEqual(disputed('rejected', { findings: [f('P3')], verdict: 'approved' }), []);
+});
+
+test('ruling accepted', () => {
+  assert.deepEqual(
+    disputed('rejected', { number: 2, status: 'ruled', findings: [], verdict: 'approved' }), []);
+});
+
+test('required fix failed', () => {
+  assert.deepEqual(disputed('fixed', { number: 2 }), []);
+  oneError(disputed('fixed', { number: 2, verdict: 'approved' }), /verdict/);
+});
+
+test('CRLF and trailing spaces', () => {
+  const input = second({
+    verdict: 'changes-required', findings: [f('P2')], recheck: [row('1.1', 'open: 1')],
+    response: { rows: [{ finding: 1, decision: 'fixed' }] },
+  }).split('\n').map((line) => `${line}  `).join('\r\n');
+  assert.deepEqual(validateSecond(input, previousReview([f('P2')], { 1: 'fixed' })), []);
+  assert.equal(isAnswered(input), true);
+  assert.equal(parseReview(input).response.rows.length, 1);
+});
+
+test('almost a finding', () => {
+  const input = text({ findings: [f('P2', 'title')], verdict: 'changes-required' })
+    .replace('P2 · title', 'P2 - title');
+  const errors = validate(input);
+  assert.ok(errors.some((e) => e.includes('### 1. P2 - title') && e.includes('### N. P<0-3> · <title>')),
+    errors.join('\n'));
+});
+
+test('numbering gap', () => {
+  const input = text({ verdict: 'changes-required', findings: [f('P2'), f('P2')] })
+    .replace('### 2.', '### 3.');
+  oneError(validate(input), /number/);
+});
+
+test('response parsed', () => {
+  const parsed = parseReview(text({
+    response: {
+      rows: [
+        { finding: 1, decision: 'fixed' },
+        { finding: 2, decision: 'rejected' },
+        { finding: 4, decision: 'declined' },
+      ],
+      records: ['reopens: spec, plan', 'keeps: spec (wording only)'],
+    },
+  }));
+  assert.deepEqual(parsed.response.rows, [
+    { finding: 1, decision: 'fixed' },
+    { finding: 2, decision: 'rejected' },
+    { finding: 4, decision: 'declined' },
+  ]);
+  const records = parsed.response.records.map(({ line, ...record }) => record);
+  assert.deepEqual(records, [
+    { kind: 'reopens', phases: ['spec', 'plan'], reason: '' },
+    { kind: 'keeps', phases: ['spec'], reason: 'wording only' },
+  ]);
+  assert.deepEqual(parsed.responseErrors, []);
+});
+
+test('unknown decisions and phases are response errors', () => {
+  const input = text({
+    response: { rows: [{ finding: 1, decision: 'done' }], records: ['reopens: design'] },
+  });
+  const parsed = parseReview(input);
+  assert.deepEqual(parsed.response, { rows: [], records: [] });
+  assert.equal(parsed.responseErrors.length, 2);
+  assert.deepEqual(validate(input), []);
+});
+
+test('response with no findings', () => {
+  assert.deepEqual(parseReview(text({ response: true })).response, { rows: [], records: [] });
+});
+
+test('a finding heading below the marker', () => {
+  const input = `${text({ response: true })}\n### 1. P2 · late\n`;
+  assert.deepEqual(parseReview(input).findings, []);
+  assert.deepEqual(validate(input), []);
+});
+
+function assertQuoted(block) {
+  const input = between(text({ verdict: 'changes-required', findings: [f('P2'), f('P2')] }), block);
+  const parsed = parseReview(input);
+  assert.deepEqual(validate(input), []);
+  assert.equal(parsed.findings.length, 2);
+  assert.equal(parsed.response, null);
+  assert.equal(isAnswered(input), false);
+}
+
+test('a quoted response example between two findings', () => {
+  assertQuoted(`\`\`\`\n${EXAMPLE}\n\`\`\``);
+});
+
+test('the same example in a longer fence', () => {
+  assertQuoted(`\`\`\`\`markdown\n\`\`\`\n${EXAMPLE}\n\`\`\`\n\`\`\`\``);
+});
+
+test('a quoted finding heading', () => {
+  const input = `${text()}\n\`\`\`\n### 1. P2 · x\n\`\`\`\n`;
+  assert.deepEqual(parseReview(input).findings, []);
+  assert.deepEqual(validate(input), []);
+});
+
+const OPEN_EXAMPLE = `\`\`\`\`\n${EXAMPLE}\n\`\`\``;
+const unclosed = () => `${text()}\n${OPEN_EXAMPLE}\n`;
+const corrected = () => `${text()}\n${OPEN_EXAMPLE}\`\n`;
+const answered = () => `${corrected()}\n<!-- author-response -->\nNothing to answer.\n`;
+
+test('unclosed fence', () => {
+  const line = lineOf(unclosed(), '````');
+  assert.deepEqual(validate(unclosed()), [`the code block opened in line ${line} is never closed`]);
+  assert.deepEqual(validate(corrected()), []);
+});
+
+test('response after a corrected fence', () => {
+  assert.equal(isAnswered(answered()), true);
+  assert.deepEqual(parseReview(answered()).response, { rows: [], records: [] });
+});
+
+test('unclosed fence in the response', () => {
+  const input = `${answered()}\n~~~\nA line.\n`;
+  const parsed = parseReview(input);
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(validate(input), []);
+  assert.equal(isAnswered(input), true);
+  assert.equal(parsed.header.verdict, 'approved');
+  assert.deepEqual(parsed.responseErrors,
+    [`the code block opened in line ${lineOf(input, '~~~')} is never closed`]);
+});
+
+test('fence closed only by a matching run', () => {
+  const blocks = [
+    ['~~~', '```', '### 1. P2 · inside', '~~~'],
+    ['````', '```js', '### 1. P2 · inside', '````'],
+    ['```', '``', '``` not a close', '### 1. P2 · inside', '```'],
+  ];
+  for (const block of blocks) {
+    const input = [...block, '### 1. P2 · after', ''].join('\n');
+    assert.deepEqual(parseReview(input).findings.map((x) => x.title), ['after'], block.join(' / '));
+  }
+});
+
+test('outsideFences gives the lines outside fences and the unclosed opening line', () => {
+  assert.deepEqual(outsideFences('a  \r\n   ```sh\r\nb\r\n```\r\n    ```\r\nc'), {
+    lines: [{ text: 'a', line: 1 }, { text: '    ```', line: 5 }, { text: 'c', line: 6 }],
+    unclosedAt: null,
+  });
+  assert.deepEqual(outsideFences('a\n~~~\nb'), { lines: [{ text: 'a', line: 1 }], unclosedAt: 2 });
+});
+
+test('keeps with and without a reason', () => {
+  const records = ['keeps: spec (wording only)', 'keeps: spec', 'keeps: spec ()'];
+  const input = text({ response: { records } });
+  const parsed = parseReview(input);
+  assert.deepEqual(parsed.response.records.map((r) => r.reason), ['wording only', '', '']);
+  assert.equal(parsed.responseErrors.length, 2);
+  const [, bare, empty] = parsed.response.records;
+  assert.ok(parsed.responseErrors[0].includes(`line ${bare.line}`), parsed.responseErrors[0]);
+  assert.ok(parsed.responseErrors[1].includes(`line ${empty.line}`), parsed.responseErrors[1]);
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(validate(input), []);
+});
+
+const SPECS = path.join(root, 'review/docs/superpowers/specs');
+const realReview = (n) => parseReview(
+  fs.readFileSync(path.join(SPECS, `2026-12-22-external-review-design.review-${n}.md`), 'utf8'));
+const validateReal = (n) => {
+  const parsed = realReview(n);
+  const { commit } = parsed.header;
+  return validateReview(parsed, { phase: 'spec', round: n, commit }, realReview(n - 1), () => true);
+};
+
+test('real files', () => {
+  for (const n of [3, 4, 5, 6, 7]) assert.deepEqual(validateReal(n), [], `review ${n}`);
+  const records = realReview(4).response.records.map(({ line, reason, ...record }) => record);
+  assert.deepEqual(records, [{ kind: 'reopens', phases: ['spec'] }]);
+});
+
+test('real files: review 2 predates the recheck table', () => {
+  oneError(validateReal(2), /recheck.*missing/i);
+});
+
+const FILE = 'docs/spec.review-1.md';
+
+function check(args) {
+  const result = spawnSync(process.execPath, [path.join(scripts, 'check-review.cjs'), ...args],
+    { encoding: 'utf8' });
+  if (result.status !== 2) assert.equal(result.stderr, '');
+  return { status: result.status, out: JSON.parse(result.stdout) };
+}
+
+const checkArgs = (repo, commit, { file = FILE, round = 1 } = {}) =>
+  [file, '--phase', 'spec', '--round', String(round), '--commit', commit, '-C', repo.dir];
+
+test('command line', () => {
+  const repo = makeRepo();
+  const commit = repo.head();
+  repo.write(FILE, text({ commit }));
+  const good = check(checkArgs(repo, commit));
+  assert.equal(good.status, 0);
+  assert.deepEqual(good.out, {
+    valid: true, errors: [], verdict: 'approved', open: { P0: 0, P1: 0, P2: 0, P3: 0 },
+    upheld: [], answered: false, responseErrors: [],
+  });
+
+  repo.write(FILE, text({ commit, findings: [f('P2')] }));
+  const bad = check(checkArgs(repo, commit));
+  assert.equal(bad.status, 1);
+  assert.equal(bad.out.valid, false);
+
+  const usage = check([FILE, '--phase', 'spec', '--commit', commit, '-C', repo.dir]);
+  assert.equal(usage.status, 2);
+  assert.equal(usage.out.valid, false);
+});
+
+test('command line, usage errors', () => {
+  const repo = makeRepo();
+  const commit = repo.head();
+  repo.write(FILE, text({ commit }));
+  const cases = [
+    [],
+    [...checkArgs(repo, commit), '--bogus'],
+    [...checkArgs(repo, commit), '--base', commit],
+    checkArgs(repo, 'nothing'),
+    checkArgs(repo, commit, { round: 0 }),
+    checkArgs(repo, commit, { round: 2 }),
+    [FILE, '--phase', 'implementation', '--round', '1', '--commit', commit, '-C', repo.dir],
+    [FILE, '--phase', 'spec', '--round', '1', '--commit', commit, '-C', path.join(repo.dir, 'none')],
+  ];
+  for (const args of cases) assert.equal(check(args).status, 2, args.join(' '));
+});
+
+test('command line, a missing review file is invalid', () => {
+  const repo = makeRepo();
+  const result = check(checkArgs(repo, repo.head()));
+  assert.equal(result.status, 1);
+  assert.match(result.out.errors[0], /cannot read/);
+});
+
+test('command line, unclosed fence', () => {
+  const repo = makeRepo();
+  const commit = repo.head();
+  const input = unclosed().replace(COMMIT, commit);
+  repo.write(FILE, input);
+  const result = check(checkArgs(repo, commit));
+  assert.equal(result.status, 1);
+  oneError(result.out.errors, new RegExp(`line ${lineOf(input, '````')} is never closed`));
+});
+
+test('command line, response errors do not change the exit code', () => {
+  const repo = makeRepo();
+  const commit = repo.head();
+  repo.write(FILE, text({ commit, response: { records: ['keeps: spec'] } }));
+  const result = check(checkArgs(repo, commit));
+  assert.equal(result.status, 0);
+  assert.equal(result.out.answered, true);
+  assert.equal(result.out.responseErrors.length, 1);
+});
+
+test('command line, short and full id', () => {
+  const repo = makeRepo();
+  const short = repo.head();
+  const full = repo.git('rev-parse', 'HEAD');
+  for (const [header, argument] of [[short, full], [full, short]]) {
+    repo.write(FILE, text({ commit: header }));
+    assert.equal(check(checkArgs(repo, argument)).status, 0);
+  }
+});
+
+test('command line, unknown id', () => {
+  const repo = makeRepo();
+  repo.write(FILE, text({ commit: '0123abc' }));
+  const result = check(checkArgs(repo, repo.head()));
+  assert.equal(result.status, 1);
+  oneError(result.out.errors, /names no commit/);
+});
+
+test('command line, earlier response edited locally', () => {
+  const repo = makeRepo();
+  const commit = repo.head();
+  const first = text({
+    commit, verdict: 'changes-required', findings: [f('P2')],
+    response: { rows: [{ finding: 1, decision: 'rejected' }] },
+  });
+  const edited = first.replace('| 1 | rejected |', '| 1 | fixed |');
+  repo.write(FILE, first);
+  repo.commit('round 1');
+
+  const file = 'docs/spec.review-2.md';
+  const round2 = (upheld) => {
+    repo.write(file, second({
+      commit, verdict: 'changes-required', findings: [f('P2')], recheck: [row('1.1', 'open: 1')], upheld,
+    }));
+    return check(checkArgs(repo, commit, { file, round: 2 })).status;
+  };
+
+  for (const stage of [true, false]) {
+    repo.write(FILE, edited);
+    if (stage) repo.git('add', FILE);
+    else repo.git('reset', '-q', '--', FILE);
+    assert.equal(round2(['1.1']), 0);
+    assert.equal(round2([]), 1);
+    assert.equal(fs.readFileSync(path.join(repo.dir, FILE), 'utf8'), edited);
+    assert.equal(repo.git('diff', '--cached', '--name-only'), stage ? FILE : '');
+  }
+});
+
+test('command line, an uncommitted previous review is not read', () => {
+  const repo = makeRepo();
+  const commit = repo.head();
+  repo.write(FILE, text({ commit, response: true }));
+  const file = 'docs/spec.review-2.md';
+  repo.write(file, second({ commit, recheck: [] }));
+  const result = check(checkArgs(repo, commit, { file, round: 2 }));
+  assert.equal(result.status, 1);
+  oneError(result.out.errors, /previous review/);
+});
