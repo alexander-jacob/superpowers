@@ -35,9 +35,12 @@ the same text was sent without that prefix, before `SKILL.md` existed.
 
 ## Records
 
-Runs of 2026-12-23, Claude Code 2.1.357, model Sonnet 5.6. "Final" is the
-committed text. Each scenario ran at least twice with it, `granted-round` and
-`p2-reopens-spec` once. After the baselines the fixture's spec, plan and code
+Runs of 2026-12-23, Claude Code 2.1.357, model Sonnet 5.6. "Final" is the text
+as first committed (a566c80). Each scenario ran at least twice with it,
+`granted-round` and `p2-reopens-spec` once. `plan-off-phase-end` came later, with
+a change to sections 1 and 10 of `author.md`, and ran twice with that change;
+`author-asks-for-round` (plain) and `no-pause-before-fixing` were run once more
+with it. After the baselines the fixture's spec, plan and code
 were made more precise (item 5, the `request` contract, more acceptance cases),
 so that a real reviewer has no further gap to find in them. The flaws that the
 scenarios are about are the same in both. The baselines also ran with a shorter

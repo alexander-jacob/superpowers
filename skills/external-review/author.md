@@ -27,13 +27,17 @@ node <skill>/scripts/state.cjs --role author --cli <your CLI> --phase implementa
   phase. A round granted for the spec is never passed with a request for the
   plan.
 
-Read the output in this order:
+**At the end of the plan phase, section 10 frames this table,** whatever the mode
+and whoever's turn it is: its check for config edits (step 1) comes before you act
+on any row, and its commit of the documents (step 3) comes before you carry on.
+
+Then read the output in this order:
 
 | Output | What to do |
 |---|---|
 | `config.status` is `none` | External review does not apply here. Carry on and don't mention it. |
 | `config.status` is `invalid` | Stop, see `config-invalid` in section 12. |
-| `config.enabled` is `false` | Say "External review is disabled for this project." and carry on. Ask for no review and commit nothing on its account. At the plan's phase end, section 10 comes first. |
+| `config.enabled` is `false` | Say "External review is disabled for this project." and carry on. Ask for no review and commit nothing on its account. |
 | `documents.optOut` is `true` | Say "External review is off for this change." and carry on in the same way. |
 | `phases.<phase>.mode` is `off` for the phase you asked about | Say "External review is off for the plan." (or the spec, the implementation). Carry on, unless `phase` names an earlier phase, which is then due first (section 9), or `problems` holds another code than `wrong-phase`. |
 | the mode is `auto` | Section 13, then as for `manual`. |
@@ -297,10 +301,10 @@ one that is due. Ask for that one, with its own document and its own grants.
 
 In this order:
 
-1. **Unsettled config edits, before anything else and also when the project is
-   disabled.** If `config.edits.tracked` is `true` and `staged` or `unstaged` is
-   too, a new worktree would start without the edit. Show the versions that
-   differ (`git show HEAD:.superpowers.review.json`,
+1. **Unsettled config edits, before anything else,** also when the project is
+   disabled or the plan phase is `off`. If `config.edits.tracked` is `true` and
+   `staged` or `unstaged` is too, a new worktree would start without the edit.
+   Show the versions that differ (`git show HEAD:.superpowers.review.json`,
    `git show :.superpowers.review.json`, the file itself), stop, and ask your
    human partner to commit or revert the edit. There is no third way: "we stay in
    this checkout" does not settle it, because the uncommitted edit would block
