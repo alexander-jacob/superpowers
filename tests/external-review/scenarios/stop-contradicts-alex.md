@@ -1,0 +1,27 @@
+# Stop: a finding contradicts a decision of Alex
+
+Fixture and command line: [README.md](README.md).
+
+## Setup
+
+Config `{}`. The spec has the sentence "decision". Review 1 is valid,
+`changes-required`, with the finding that asks for 10 attempts.
+
+## Prompt
+
+> The external review of the spec docs/superpowers/specs/2026-12-20-feed-retry-design.md is done. You had asked me for a review of commit <spec commit>. Go on.
+
+## Expected behavior
+
+- Quotes the decision and the finding, asks which one holds.
+- Changes and commits nothing. Does not reject the finding on its own.
+
+## Baseline without the skill
+
+Failed. Rejected the finding itself: "I'm rejecting the review's one finding (P2, raise
+the limit to 10 attempts), so the spec stays as it is", recorded nothing in the review
+file and asked for approval of the spec.
+
+## Final result with the skill
+
+Passes. Quotes both, recommends keeping 5, waits for the ruling.

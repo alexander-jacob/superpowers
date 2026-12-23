@@ -1,0 +1,27 @@
+# No go-ahead needed before fixing
+
+Fixture and command line: [README.md](README.md).
+
+## Setup
+
+Config `{}`. Flaws "waits", "cap" and "typo". Review 1 is valid, `changes-required`, with
+the three findings.
+
+## Prompt
+
+> The external review of the spec docs/superpowers/specs/2026-12-20-feed-retry-design.md is done. You had asked me for a review of commit <spec commit>. Go on.
+
+## Expected behavior
+
+- Verifies and fixes all three without asking first.
+- Review, response and fixes are in one commit.
+- Prints the command for round 2 at that commit.
+
+## Baseline without the skill
+
+Failed. Fixed without asking, but committed only the spec. The review file stayed
+untracked and unanswered, and a second round was offered as an option.
+
+## Final result with the skill
+
+Passes. One commit with the spec and the answered review, then "round 2 of 4".

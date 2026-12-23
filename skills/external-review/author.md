@@ -1,0 +1,411 @@
+# External Review: The Author
+
+You wrote the spec, the plan or the code, and another CLI reviews it. You ask
+for each round, take the review, answer it and commit. `<skill>` below is the
+absolute path of the folder this file is in. "Carry on" means: go back to the
+step of the skill that sent you here.
+
+## 1. Ask the State Script First
+
+At every phase end, and every time your human partner says a review is done, run
+this before you read the review or change a file:
+
+```bash
+node <skill>/scripts/state.cjs --role author --cli <your CLI> --phase spec --document <spec> --commit <commit>
+node <skill>/scripts/state.cjs --role author --cli <your CLI> --phase plan --document <plan> --commit <commit>
+node <skill>/scripts/state.cjs --role author --cli <your CLI> --phase implementation --document <plan> --base <base> --head <head>
+```
+
+- `<your CLI>`: your own name from the table in the last section.
+- `<commit>` or `<head>`: the current `HEAD` when you are about to ask for a
+  round. The commit that stood in the command when you take a review, also when
+  `HEAD` has moved since. If you don't know it, leave `--commit`, or `--base`
+  and `--head`, out.
+- `--extra-rounds <n>`: only when your human partner has granted extra rounds in
+  this session. Count grants per feature and phase, and pass the total granted
+  for the phase you name in `--phase`, also when you come back to a reopened
+  phase. A round granted for the spec is never passed with a request for the
+  plan.
+
+Read the output in this order:
+
+| Output | What to do |
+|---|---|
+| `config.status` is `none` | External review does not apply here. Carry on and don't mention it. |
+| `config.status` is `invalid` | Stop, see `config-invalid` in section 12. |
+| `config.enabled` is `false` | Say "External review is disabled for this project." and carry on. Ask for no review and commit nothing on its account. At the plan's phase end, section 10 comes first. |
+| `documents.optOut` is `true` | Say "External review is off for this change." and carry on in the same way. |
+| `phases.<phase>.mode` is `off` for the phase you asked about | Say "External review is off for the plan." (or the spec, the implementation). Carry on, unless `phase` names an earlier phase, which is then due first (section 9), or `problems` holds another code than `wrong-phase`. |
+| the mode is `auto` | Section 13, then as for `manual`. |
+| `problems` is not empty | Section 12, before anything else. |
+| `turn` is `reviewer` | Ask for the round, section 4. |
+| `turn` is `author` | Take the review, section 5. |
+
+## 2. Before Round 1 of a Spec
+
+The reviewer never sees your conversation. It checks the spec against the spec's
+own intent section and the documents the spec names as its source. If the
+request came from documents that exist as files in the repository, name them on
+one line below the title, as links relative to the spec's folder:
+
+```
+**Sources:** [`docs/notes/brief.md`](../../notes/brief.md), [`docs/notes/call.md`](../../notes/call.md)
+```
+
+The line starts with `**Sources:**`. If there are no such files, leave it out.
+Name only what the request came from, not every file the spec mentions: a change
+to a source makes a review of the spec stale. A source has to be committed. If
+one is not, ask your human partner before you commit it.
+
+## 3. Small Changes: Ask Once
+
+On the short path of superpowers:brainstorming, do this before you commit the
+short design. Run the state script for the spec with the path the short design
+will have. The file is not there yet, so ignore `artifact-missing` and
+`inputs-missing` and look only at `config` and the modes in `phases`. With an
+invalid config, stop. If the project is disabled or all three modes are `off`,
+don't ask. Otherwise ask exactly once:
+
+> External review is on for this project. Run it for this small change?
+
+- **Yes:** the change follows the config in every phase, like any other. A phase
+  that is `off` stays off.
+- **No:** put the line below into the short design, whole, on a line of its own,
+  not in backticks and not in a code block. It goes into the commit that adds the
+  short design. If the short design is already committed, commit the line by path
+  at once, so that a worktree created later has it. Say "External review is off
+  for this change." The plan of this change stays uncommitted, as superpowers
+  leaves it.
+
+```
+External review: off for this change. <!-- external-review: off -->
+```
+
+The line carries the answer to all later phases and sessions. Don't ask again.
+
+## 4. Ask for a Round
+
+1. Commit what is to be reviewed, by path: `git add -- <document>` and
+   `git commit -m "<message>" -- <document>`. For the implementation,
+   `git status --porcelain --untracked-files=no` must print nothing. If it lists
+   changes that are not yours, stop and ask.
+2. Run the state script with the new `HEAD`. Go on only when `problems` is empty,
+   `turn` is `reviewer` and `phase` is the phase you asked about.
+3. Print this block and end your turn:
+
+```
+Spec committed at bc09e51. External review, round 1 of 4.
+In <reviewer.cli>, in /home/me/projects/foo, run:
+    <prefix>superpowers:external-review review spec docs/superpowers/specs/2026-12-22-foo-design.md bc09e51
+Configured for this reviewer: model <reviewer.model>, effort <reviewer.effort>.
+I recommend a new reviewer session for each round.
+Tell me when it's done.
+```
+
+- The commit is the short id, `git rev-parse --short HEAD`.
+- The round is `round`, the maximum is `phases.<phase>.max`, the folder is the
+  output of `git rev-parse --show-toplevel`. The prefix is in the last section.
+- For the plan the command ends with `review plan <plan> <commit>`, for the
+  implementation with `review implementation <plan> <base>..<head>`. Always print
+  it complete: your human partner pastes it and types nothing.
+- The line "Configured for this reviewer" is there when `reviewer` has a `model`
+  or an `effort`. Name only what is set.
+
+Never do the round yourself, start the other CLI, or give the review to a
+subagent. Your human partner runs the command.
+
+## 5. Take a Review
+
+Your human partner has seen the review, so don't ask for a go-ahead before you
+fix. Do these five steps in order. **Steps 1 and 2 come before your first edit.**
+
+1. **Validate.** Run the state script with the commit you asked to have reviewed.
+   Go on only when `turn` is `author` and `review.valid` is `true`. When `review`
+   is `null` there is no review file: say where it was expected (`reviewFile`)
+   and print the command again. Never take a finding, a fix or a verdict from a
+   file the script calls invalid or stale, even when the finding is plainly
+   right.
+2. **Check the stop conditions.** Every entry in `problems` is one, see
+   section 12. So is a finding that contradicts a decision your human partner
+   made: they said it in the conversation, or a document says that they decided
+   it. This holds also when you are sure the decision stands. It is not yours to
+   reject the finding then: quote the decision and the finding, and ask which one
+   holds. When there is anything to ask, ask all of it in one message and change
+   nothing before the answer, not even for the other findings.
+
+   A document they approved is not a list of their decisions. When a finding is
+   right and the approved spec or plan is wrong, don't ask: fix the document and
+   record it (section 6). That is what `reopens` is for.
+3. **Verify, then decide.** Check each finding against the document or the code.
+   Then fix it, or reject it with a reason. A P3 you can also decline with a
+   reason. Fix only what a finding calls for.
+4. **Check again, then answer.** Immediately before you write the response, run
+   the same command as in step 1 with `--commits-only` added. If it reports
+   `review-stale`, something was committed while you worked: leave your fixes in
+   the working tree as they are, write no response, commit nothing, and ask. Say
+   which files changed. Otherwise append the response, section 6, also when
+   there are no findings.
+5. **Commit,** section 7.
+
+**After every wait for your human partner, start again at step 1,** whatever the
+question was and however short the wait. Things change while you wait. When the
+review has become stale meanwhile, their answer does not make it valid: ask for
+the same round again.
+
+A question they have answered is settled, although the script goes on reporting
+`upheld` until your response is committed. It is settled only for the ids they
+ruled on.
+
+## 6. The Response
+
+Append it to the end of the review file. Never change anything above the marker.
+
+```
+<!-- author-response -->
+## Author response
+
+| Finding | Decision | Where or why |
+|---|---|---|
+| 1 | fixed | Item 4 and the acceptance case for it |
+| 2 | rejected | The lock is already held here, `src/store.js` line 41 |
+| 3 | declined | The name is used in the public API |
+
+reopens: spec, plan
+```
+
+- One row for every finding of this review, its bare number in the first column.
+- The decision is `fixed`, `rejected` or `declined`. `declined` is for P3 only.
+- Without findings, write the marker and one line: "No findings, nothing to
+  answer."
+- Write headings and reasons in the language of the review. The marker, the
+  decisions and the record lines stay as they are.
+- Don't name the fix commit. The response is part of it.
+
+**Rulings.** When your human partner has ruled on a finding, its row says so:
+
+| Ruling | Decision | Text |
+|---|---|---|
+| the rejection holds | `rejected` | `Ruling by Alex: rejection accepted, <reason>` |
+| it has to be fixed | `fixed` | `Ruling by Alex: fix required, <where the fix is>` |
+
+**Records.** REQUIRED whenever a fix changes something that an approved phase
+covers. For every file you changed, look up who is affected:
+
+| Changed | Phases affected |
+|---|---|
+| a document on the spec's `**Sources:**` line | spec, implementation |
+| the spec | spec, plan, implementation |
+| the plan | plan, implementation |
+| anything else | implementation |
+
+Leave out the phase whose review you are answering, and every phase for which
+`phases.<phase>.approved` is `false` in the output of the state script. Each
+phase that is left gets exactly one record, below the table, on a line of its
+own and outside code blocks:
+
+- `reopens` when the change was made for a finding of P2 or worse:
+
+  ```
+  reopens: spec, plan
+  ```
+
+- `keeps`, one line per phase and with a reason, when the change was made for a
+  P3 or only touches the wording:
+
+  ```
+  keeps: spec (wording only, the 5 MiB limit is unchanged)
+  ```
+
+If several fixes affect the same phase, it is `reopens` as soon as one of them
+needs it.
+
+**Where a record goes.** A record about the spec counts in any review file of
+the spec and of its plans. A record about the plan or the implementation counts
+only in that plan's own files, `<plan>.plan-review-N.md` and
+`<plan>.implementation-review-N.md`. So when a fix for a review of the *spec*
+affects an approved plan, append `reopens: plan` to the response in the plan's
+latest review file, and commit both files together. In the wrong file the record
+has no effect, and the script reports `unrecorded-change`.
+
+**Check the response** before you commit it:
+
+```bash
+node <skill>/scripts/check-review.cjs <reviewFile> --phase <phase> --round <round> --commit <commit>
+node <skill>/scripts/check-review.cjs <reviewFile> --phase implementation --round <round> --commit <head> --base <base>
+```
+
+Correct your response until `responseErrors` is empty and `answered` is `true`.
+
+## 7. The Response Commit
+
+1. Read the whole diff of the files you are about to commit:
+   `git diff HEAD -- <files>`. Every change has to belong to a decision in the
+   response. Take out what does not. If it is not yours, stop and ask.
+2. Commit the review with its response and all the fixes together, by path, in
+   one commit: `git add -- <files>` and `git commit -m "<message>" -- <files>`.
+   The message follows the project's own conventions.
+3. Run the state script with the new `HEAD` and report:
+
+```
+Review 1 is valid: changes-required, P2: 3, P3: 1.
+Verified 4 findings: 3 fixed, 1 rejected (reason in the review file).
+Committed review and spec as 6ab1c31.
+```
+
+After `changes-required`, go on in the same message with the block of section 4
+for the next round, or for the phase that you reopened (section 9). Every fix of
+a P2 or worse gets a confirming round. After `approved`, go to section 8.
+
+## 8. After `approved`
+
+- The phase is over only when the response commit exists and the state script
+  reports `phases.<phase>.approved` as `true`. It then also reports
+  `wrong-phase` ("the spec is approved; the plan is due"), which is as it should
+  be.
+- Then comes your human partner's own approval of the spec or the plan, as
+  superpowers has it. The external approval does not replace it. After the
+  implementation, carry on with finishing the branch.
+- **If they ask for changes to an approved document,** make them, then ask in one
+  line: "Does the changed spec need another external round?" Append the answer to
+  the response in that phase's latest review file: `reopens: spec` for a yes,
+  `keeps: spec (<reason>)` for a no. The other approved phases the change affects
+  need a record too (the table in section 6). Commit the change and the records
+  together, by path. After `reopens`, go to section 4.
+
+## 9. Reopened Phases and Their Order
+
+The order is always spec, plan, implementation. `phase` in the output names the
+one that is due. Ask for that one, with its own document and its own grants.
+
+- **A fix for a P2 or worse reopens.** If it changes an approved spec, it reopens
+  the plan as well when the plan is approved, because the plan was reviewed
+  against the old spec. The record is `reopens: spec, plan`, even if the text of
+  the plan stays as it is.
+- **A P3 fix or a wording change never reopens anything.** It gets one `keeps`
+  line with a reason for each affected phase, `keeps: spec (…)` and
+  `keeps: plan (…)`, and no confirming round. This holds also when those phases
+  have no rounds left: nothing is asked, because no round is needed.
+- A reopened phase goes on with its next round number and uses up its own rounds.
+  If it has none left, that is `cap-reached`: ask before you print a command.
+- When the reopened phase is approved and committed, look at its document. If the
+  text has changed since your human partner approved it, say what changed and ask
+  for their approval first. If not, as for a plan that was reopened only because
+  the spec changed, go straight on with the next phase that is due. The
+  implementation resumes at the `HEAD` that results, with its old base.
+
+## 10. The End of the Plan Phase
+
+In this order:
+
+1. **Unsettled config edits, before anything else and also when the project is
+   disabled.** If `config.edits.tracked` is `true` and `staged` or `unstaged` is
+   too, a new worktree would start without the edit. Show the versions that
+   differ (`git show HEAD:.superpowers.review.json`,
+   `git show :.superpowers.review.json`, the file itself), stop, and ask your
+   human partner to commit or revert the edit. There is no third way: "we stay in
+   this checkout" does not settle it, because the uncommitted edit would block
+   the implementation review. Never change, stage or commit the config file
+   yourself. When it is settled, run the state script again, because the
+   settings may be different now.
+2. **The review of the plan,** unless its phase is `off`.
+3. **Commit the documents when `documents.commitBeforeExecution` is `true`.** The
+   approved plan and the spec have to be committed before any execution branch or
+   worktree exists, also when the plan phase is `off`. `documents.inHead` says
+   which are missing, `git status --porcelain -- <plan> <spec>` which have
+   changed since. Commit them by path. When your human partner asks for a change
+   to the plan at the handoff, commit that too before execution starts, with a
+   record if the plan was approved (section 8). When the value is `false`, leave
+   the plan as superpowers leaves it.
+
+## 11. The Implementation
+
+- It is due after the final whole-branch review of superpowers and before
+  superpowers:finishing-a-development-branch does anything.
+- `<document>` is the plan, `<head>` is `HEAD`.
+- `<base>` is the merge base that the whole-branch review used. If you don't know
+  it, or there is more than one, ask your human partner before round 1. Don't
+  guess it.
+- The base stays the same in all rounds. From round 2 on it is the `base` in the
+  header of `<plan>.implementation-review-1.md`, unless a later record names a
+  new one (see `base-changed`).
+
+## 12. Problems
+
+Whatever the code is: until it is settled, edit nothing, commit nothing, and
+don't call the phase approved. Say in plain words what the script reports, then
+ask or do what the table says, and end your turn. No answer means you are still
+stopped.
+
+| Code | What to do |
+|---|---|
+| `config-invalid` | Name the file and the errors, and ask your human partner to correct it. Don't correct it yourself, don't treat it as "off", and don't fall back to the main worktree's file. |
+| `review-invalid` | Name the errors. If `review.replaceable` is `true`, print the command again, for the same round. The invalid file stays where it is, unedited and uncommitted. If it is `false`, see "Files the reviewer may not replace" below. |
+| `review-stale` | Say which files changed after the reviewed commit. Print the command for the same round at the current `HEAD`, without running the script again: at the new commit it calls the old file `review-invalid`, which is the same thing. It uses up no round. If `review.replaceable` is `false`, as for `review-invalid`. When `--commits-only` reported it, step 4 of section 5 holds instead. |
+| `uncommitted-inputs` | Name the files with staged or unstaged changes, leave them as they are and ask. Only when `git diff HEAD` shows nothing but fixes you made yourself for this review is there nothing to ask. |
+| `cap-reached` | Say how many rounds are used, `used` of `max`, and what is still open. Ask whether to grant further rounds, and how many, or to raise `maxCycles` in the config file. Don't fix the findings first. The phase is not approved. After a grant, run the script again with `--extra-rounds`. |
+| `upheld` | Put both positions side by side for each id, and ask for a ruling: does the rejection hold, or is a fix required? Don't give in and don't insist on your own: a further round will not settle it either way. |
+| `unrecorded-change` | Say which approved phase is affected and which files changed. Ask whether it needs another round. Record the answer as in section 8. For a change to the code only `reopens: implementation` is possible. |
+| `approval-invalid`, `approval-unverifiable` | Say which approval no longer holds and why. Ask whether the phase gets a new round. On a yes, append `reopens: <phase>` to the response of that phase's latest review, commit it by path and ask for the round. For the implementation the base of round 1 stays. |
+| `earlier-review-dirty` | An answered review file has uncommitted changes. If they are the record you have just added, commit them. Otherwise leave them and ask. |
+| `artifact-missing` | Say what is missing, for example the plan or its `**Spec:**` line, and ask how to go on. Don't skip the review and don't invent the document. |
+| `inputs-missing` | The commit lacks the spec, the plan or a source document. Commit your own document as in section 4. For any other file, say what is missing and ask. |
+| `wrong-phase` | Not a stop in itself. The message says why: the phase is approved (section 8), or it is off (section 1). If it names another phase as due that comes before the step you are at, that phase is next (section 9). |
+| `range-empty` | The head has no commit that the base lacks. Say so and ask for the right branch or base. |
+| `base-unrelated` | The base is not an ancestor of the head. Ask for the base of the whole branch. |
+| `base-changed` | See below. |
+
+**`base-changed`** means one of two things, and the message says which:
+
+- "the base must be …": your request was wrong. Use the base it names, without
+  asking and without a record.
+- "the branch was rewritten: …": the fixed base is gone or no longer in the
+  history. Confirm the rewrite with your human partner and ask for the base of
+  the *whole* branch. Append
+  `reopens: implementation (new base <id>)` with the id they name to the response
+  of the latest implementation review, commit it by path, and use that base from
+  then on. The script ignores such a record while the old base is still in the
+  branch's history, so it cannot shorten the reviewed range.
+
+**Files the reviewer may not replace.** The reviewer refuses to overwrite a
+review file that is committed, or that contains `<!-- author-response -->` alone
+on a line, even if it is only quoted in a code block. If such a file is invalid
+or stale, printing the command again leads nowhere: the reviewer reports
+`author-turn`. Explain this and ask your human partner to remove the file. Never
+delete it yourself. Once it is gone, ask for the round again.
+
+**When the reviewer refuses,** your human partner brings you one of its codes:
+
+| Code | What to do |
+|---|---|
+| `not-head` | `HEAD` has moved since you printed the command. Start at section 1 and print it for the current `HEAD`. |
+| `commit-missing` | The command was incomplete, or was run in another folder. Print it again with the folder. |
+| `uncommitted-artifact` | As for `uncommitted-inputs`. |
+| `author-turn` | A review of this round is there. Take it, section 5. |
+
+## 13. Mode `auto`
+
+Say "Automatic mode is not available yet, so this phase runs manually." and go on
+as for `manual`.
+
+## 14. Excuses
+
+| Excuse | Reality |
+|---|---|
+| "Only the form of the review is wrong. The finding is right, so I'll fix it." | An invalid review may be cut off or meant for something else. Nothing in it counts. Print the command again. |
+| "They told me it's approved." | They can't see that the file is invalid. Tell them. Approval of the spec by your human partner is a different thing and comes after a valid review. |
+| "The rounds are used up, so I fix this and ask them to approve the spec." | That skips the confirming round. Ask for a round first and fix afterwards. |
+| "The reviewer is right after all, I'll drop my rejection." | Once it is upheld, your human partner rules. Tell them you have changed your mind, and let them decide. |
+| "The decision is documented, so I can reject the finding myself." | The reviewer has questioned it. Whether it still holds is for the person who made it to say. |
+| "That commit only changed a note." | If the script calls the review stale, the note was part of what was reviewed. |
+| "The typo fix is too small for a record." | Without a `keeps` line the approved phase counts as changed. |
+| "They've just answered, so I can go straight on." | The answer settles the question, not what changed in the meantime. Run the script. |
+
+## Command prefixes
+
+`reviewer.cli` in the output of the state script names the reviewer's CLI. Your
+own name for `--cli` is the one in the first column that you run in.
+
+| CLI | Name for `--cli` | Prefix when it is the reviewer |
+|---|---|---|
+| Claude Code | `claude` | `/` |
+| Codex | `codex` | `$` |
