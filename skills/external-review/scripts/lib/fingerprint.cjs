@@ -27,7 +27,7 @@ function scriptsInPlace(dir) {
     const file = path.resolve(dir, name);
     const real = reading(file, (entry) => fs.realpathSync(entry));
     if (real !== path.join(root, name)) {
-      throw new Error(`the skill folder cannot be used: ${file} is a link to a file outside it (${real})`);
+      throw new Error(`the skill folder cannot be used: ${file} is a link (${real}), and links below scripts/ are not supported`);
     }
     if (!fs.statSync(file).isDirectory()) return;
     for (const entry of reading(file, (folder) => fs.readdirSync(folder))) check(path.join(name, entry));

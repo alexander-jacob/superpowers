@@ -5,13 +5,20 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { fingerprint, scriptsInPlace } = require('./fingerprint.cjs');
+
+// The code of this process. A process keeps the modules it loaded when the files are
+// replaced, so computeState() compares. Taken before the other modules are loaded: a
+// replacement from here on is noticed.
+const OWN_SKILL = path.resolve(__dirname, '../..');
+const LOADED_SCRIPTS = fingerprint(path.join(OWN_SKILL, 'scripts'));
+
 const { resolveCommit } = require('./git.cjs');
 const { PHASES, loadConfig, effectiveMode, reviewerFor, configEdits } = require('./config.cjs');
 const { isAnswered, parseReview, validateReview } = require('./review-file.cjs');
 const {
   reviewPath, readAt, specOfPlan, sourcesOfSpec, hasOptOut, plansOfSpec,
 } = require('./documents.cjs');
-const { fingerprint, scriptsInPlace } = require('./fingerprint.cjs');
 const { RequestError, outside, relativeTo, openRequest } = require('./request.cjs');
 const { changedInputs, uncommittedInputs, missingInputs } = require('./inputs.cjs');
 const {
@@ -221,20 +228,23 @@ function checkUpheld(state, report) {
   }
 }
 
-// Throws unless this module is the one of the skill in `dir`.
-function checkOwnPlace(dir) {
+// Throws unless the code of this process is that of the skill in `dir` as it is now.
+function checkOwnCode(dir) {
   scriptsInPlace(dir);
   const [file, own] = [path.resolve(dir, 'scripts/lib/state.cjs'), fs.realpathSync(__filename)];
   if (fs.realpathSync(file) !== own) {
     throw new Error(`the skill folder cannot be used: ${file} is not the file that runs (${own})`);
+  }
+  if (fingerprint(path.resolve(dir, 'scripts')) !== LOADED_SCRIPTS) {
+    throw new Error(`the skill folder cannot be used: the scripts below ${dir} changed since they were loaded, start a new process`);
   }
 }
 
 // For callers in the same process; the CLI does these steps itself. `skillDir` is the
 // skill this module was loaded from. A caller that went through a link has to name it,
 // because the default is the skill the link leads to.
-function computeState(cwd, request, skillDir = path.resolve(__dirname, '../..')) {
-  checkOwnPlace(skillDir);
+function computeState(cwd, request, skillDir = OWN_SKILL) {
+  checkOwnCode(skillDir);
   const opened = openRequest(cwd, request, fingerprint(skillDir));
   return opened.refused ? opened.state : completeState(opened, request);
 }

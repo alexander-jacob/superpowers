@@ -51,7 +51,7 @@ What remains, in this order:
 
 4. Task 5, after the reopened spec and plan are approved again, with its own task review.
 5. Alex refreshes Codex's copy, and the folders are compared.
-6. The external implementation review of this feature, with the base `98d6a10` and the head as it is after Task 5. It covers Tasks 1 to 5. Nothing of this plan is committed after that approval.
+6. The external implementation review of this feature, with the base `98d6a10` and the head as it is after Task 5. It covers Tasks 1 to 5 and what the review itself changed (see "After the implementation review"). Its round 4 reopened the spec and the plan for the rule that scripts are plain files; the implementation review goes on with the same base once both are approved again. Nothing of this plan is committed after that approval.
 
 ## File Structure
 
@@ -92,7 +92,7 @@ What remains, in this order:
   - `ownSkill: string` exported by `tests/external-review/helpers/repo.cjs`: `fingerprint(SKILL_DIR)` of the checkout under test.
 
 **Decisions:**
-- The hash is SHA-256, cut to its first 12 hex characters. Input, for every regular file below `dir` at any depth, sorted by its relative path with `/` as separator and compared by code unit (not by locale): the path as UTF-8, one `0x00` byte, the file's length in bytes as a decimal string, one `0x00` byte, the bytes. Symbolic links are followed. Files named `.DS_Store`, `Thumbs.db` or `desktop.ini` are left out at any depth. Empty folders do not count.
+- The hash is SHA-256, cut to its first 12 hex characters. Input, for every regular file below `dir` at any depth, sorted by its relative path with `/` as separator and compared by code unit (not by locale): the path as UTF-8, one `0x00` byte, the file's length in bytes as a decimal string, one `0x00` byte, the bytes. Symbolic links are followed by the hash; below `scripts/` a link is an error before any hash is taken (see "After the implementation review" below). Files named `.DS_Store`, `Thumbs.db` or `desktop.ini` are left out at any depth. Empty folders do not count.
 - The check applies to the role `reviewer` only and comes first in `computeState`, before the config is read. With `skill-mismatch` the function returns at once: `turn` is `'none'`, `phase`, `round` and `reviewFile` are `null`, `config` is `null`, and `problems` holds only this entry.
 - A reviewer request without `skill` gets the second message. A value that is not exactly 12 characters of `0-9a-f` gets the third, with the value as given between the quotes.
 - `--skill` with the role `author` is a `RequestError` ("--skill is only for the reviewer"), so that a mixed-up call does not pass unnoticed.
@@ -389,6 +389,18 @@ git commit -m "external-review: the reviewer rereads its file for every command,
 After this commit Codex's copy is behind. Alex refreshes it, and the folders are compared, before the command for the implementation review is printed. The trial steps of Task 4 are not repeated: Step 6 of Task 4 asks for that after a fix to the skill, and here the scenario of Step 2 stands in for it, because a live repeat needs Codex as reviewer with a probe and two more refreshes. The design says so under "For the rules added after the trial".
 
 ---
+
+## After the implementation review
+
+The external implementation review (rounds 1 to 4, base `98d6a10`) changed the scripts beyond Tasks 1 to 5. This section records what was built, so that the plan and the code agree; the work is done and committed with the answered reviews, and there is no task left to execute here.
+
+- **The skill root follows the call.** `scripts/state.cjs` and `scripts/check-review.cjs` take the skill folder from the path they were called with (`process.argv[1]`), not from a module's resolved location.
+- **Scripts are plain files.** Before either script loads a module of the skill it checks that it and `lib/fingerprint.cjs` are at their place in that folder; `scriptsInPlace(dir)` in `lib/fingerprint.cjs` then refuses anything below `scripts/` that is a link: exit code 2, empty stdout, one line `the skill folder cannot be used: <file> is a link (<target>), and links below scripts/ are not supported`. The folder itself and the `*.md` files may be links.
+- **Module failures are one line.** A module that is missing or cannot be read gives `the skill folder cannot be read: <path> (<code>)` with exit code 2 in both scripts. The modules are loaded in order: the hash, then `lib/request.cjs` with the comparison, then `lib/state.cjs` only for a request that was not refused.
+- **The in-process entry.** `computeState(cwd, request, skillDir)` makes the same checks for its folder, requires that its own module belongs to it, and refuses when the scripts below it changed since they were loaded.
+- **The refusal is one line.** A malformed value is shown as a JSON string, with U+0085, U+2028 and U+2029 escaped; `reviewer.md` says how to pass a value with apostrophes through a shell.
+- **The reread check.** `tests/external-review/scenarios/read-order.cjs` replaces the jq filter of Task 5.
+- **Tests** for all of these are in `tests/external-review/fingerprint.test.cjs`, `state-turns.test.cjs` and `read-order.test.cjs`.
 
 ## Spec coverage
 

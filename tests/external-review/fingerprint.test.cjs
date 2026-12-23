@@ -230,7 +230,8 @@ function linkTo(target, file) {
 
 // Node loads what a linked script requires from beside the script's target, which the
 // hash of the called folder does not cover. So no script may be a link.
-const linkedOut = (file, target) => `the skill folder cannot be used: ${file} is a link to a file outside it (${target})\n`;
+const linkedOut = (file, target) =>
+  `the skill folder cannot be used: ${file} is a link (${target}), and links below scripts/ are not supported\n`;
 
 // Every script of the copy stops on the link, whoever calls it.
 function assertUnusable(copy, r, message) {
@@ -325,6 +326,50 @@ test('computeState runs only for the copy it is in', (t) => {
   });
 });
 
+// A process keeps the modules it loaded, also when the folder at the same path is another
+// copy by now. The hash would then be that of code which does not run.
+test('computeState after the scripts were replaced', (t) => {
+  const r = project();
+  const copy = installedCopy(t);
+  fs.appendFileSync(path.join(copy, LIB, 'review-file.cjs'), '\nmodule.exports.validateReview = () => [];\n');
+  const { computeState } = require(path.join(copy, LIB, 'state.cjs'));
+  const request = { role: 'author', phase: 'spec', document: SPEC, commit: r.head() };
+  assert.equal(computeState(r.dir, request).skill.fingerprint, fingerprint(copy));
+
+  fs.rmSync(copy, { recursive: true });
+  fs.cpSync(SKILL_DIR, copy, { recursive: true });
+  const changed = {
+    message: `the skill folder cannot be used: the scripts below ${copy} changed since they were loaded, start a new process`,
+  };
+  const reviewer = { ...request, role: 'reviewer', skill: ownSkill };
+  for (const asked of [request, reviewer, { ...reviewer, skill: undefined }]) {
+    assert.throws(() => computeState(r.dir, asked), changed);
+    assert.throws(() => computeState(r.dir, asked, copy), changed);
+  }
+  assert.equal(stateOf(copy, r, 'author').skill.fingerprint, ownSkill);
+  assert.equal(stateOf(copy, r, 'reviewer', `--skill=${ownSkill}`).turn, 'reviewer');
+});
+
+test('computeState after a text of the skill changed', (t) => {
+  const r = project();
+  const copy = installedCopy(t);
+  const { computeState } = require(path.join(copy, LIB, 'state.cjs'));
+  const request = { role: 'author', phase: 'spec', document: SPEC, commit: r.head() };
+  assert.equal(computeState(r.dir, request).skill.fingerprint, ownSkill);
+  fs.appendFileSync(path.join(copy, 'reviewer.md'), '\nOne more line.\n');
+  const { fingerprint: changed } = computeState(r.dir, request).skill;
+  assert.notEqual(changed, ownSkill);
+  assert.equal(changed, fingerprint(copy));
+});
+
+// lib/state.cjs reads the scripts when it is loaded, before any call.
+test('lib/state.cjs is loaded from a copy with a script that cannot be read', (t) => {
+  const copy = installedCopy(t);
+  const file = path.join(copy, 'scripts/check-review.cjs');
+  linkTo('nowhere', file);
+  assert.throws(() => require(path.join(copy, LIB, 'state.cjs')), { message: `${UNREADABLE}${file} (ENOENT)` });
+});
+
 test('scripts/state.cjs is called through a link outside of any skill', (t) => {
   const r = project();
   const [copy, folder] = [installedCopy(t), tempFolder(t)];
@@ -364,7 +409,9 @@ test('a text of the skill may be a link', (t) => {
 
 // --- A copy whose own modules are damaged ---
 
-const MODULES = ['config', 'fingerprint', 'git', 'request', 'state'].map((name) => `scripts/lib/${name}.cjs`);
+const MODULES = [
+  ...['config', 'fingerprint', 'git', 'request', 'state'].map((name) => `scripts/lib/${name}.cjs`), 'scripts/check-review.cjs',
+];
 
 function assertUnreadable(t, damage) {
   const r = project();

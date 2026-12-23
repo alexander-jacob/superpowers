@@ -96,17 +96,16 @@ function report(errors, parsed, answered = false) {
 }
 
 // Whether this script and the module with the check for all others are where they were
-// called, and not links to files outside the skill. That has to be known before anything
-// is loaded: what a linked script requires comes from beside its target. After this,
-// scriptsInPlace() comes from the called skill and can vouch for the rest. A missing
-// module is left to load().
+// called, and not links. That has to be known before anything is loaded: what a linked
+// script requires comes from beside its target. After this, scriptsInPlace() comes from
+// the called skill and can vouch for the rest. A missing module is left to load().
 function checkStart() {
   const root = fs.realpathSync(SKILL_DIR);
   const start = { 'check-review.cjs': process.argv[1], 'lib/fingerprint.cjs': path.join(LIB, 'fingerprint.cjs') };
   for (const [name, file] of Object.entries(start)) {
     const real = fs.existsSync(file) ? fs.realpathSync(file) : null;
     if (real !== null && real !== path.join(root, 'scripts', name)) {
-      throw new Error(`the skill folder cannot be used: ${file} is a link to a file outside it (${real})`);
+      throw new Error(`the skill folder cannot be used: ${file} is a link (${real}), and links below scripts/ are not supported`);
     }
   }
 }
