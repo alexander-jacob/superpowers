@@ -43,3 +43,16 @@ The finding was verified against the design at `d6512c1` and `writing-plans`: th
 | Finding | Decision | Where or why |
 |---|---|---|
 | 1 | fixed | "The cycle", rule "Documents are committed before execution starts": the commit must contain the plan as Alex approved it, including changes from the handoff. "Testing": the session test is added. |
+
+### Changes after approval, asked for by Alex (2026-12-23)
+
+Before giving his own approval, Alex asked for two changes to the config file. Both are in "The config file", with matching lines in "The cycle", "Testing" and "Carried forward to later stages":
+
+- A new `enabled` switch turns external review off for a project and keeps the other settings.
+- The `reviewer` block now holds one entry per reviewer CLI (`codex`, `claude`), so the file covers both directions.
+
+The brief (`review/docs/prompts/2026-12-22-initial.md`) was updated to show the same config file, and its questions 3 and 4 are marked as answered.
+
+Alex decided that the changed design gets another external round and granted round 5, one over the cap of 4.
+
+reopens: spec

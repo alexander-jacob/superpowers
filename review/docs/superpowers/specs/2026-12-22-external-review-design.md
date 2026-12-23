@@ -100,6 +100,7 @@ Rules:
 - **Nothing to review.** When a phase is due but its artifact does not exist, for example no plan or no feature branch at the finishing step, the author says what is missing and asks Alex how to proceed. It never skips silently and never invents an artifact.
 - **Additional, not a replacement.** Superpowers' own reviews (builder check, plan self-review, task reviews, final whole-branch review) run as before. For the implementation, the external review starts after the final whole-branch review and before `finishing-a-development-branch` does anything.
 - **A phase set to `off`** is announced in one line ("External review is off for the plan") and the workflow carries on.
+- **A disabled project** (`"enabled": false`) is announced in one line at each phase end ("External review is disabled for this project") and the workflow carries on as upstream. The author asks for no review and commits nothing on its own.
 - **Documents are committed before execution starts.** Upstream leaves the plan uncommitted in the main checkout, and an execution worktree then does not contain it. So when the implementation phase is not `off`, the author commits the plan Alex approved, and the spec if it is not committed yet, at the plan's phase end and before any execution branch or worktree is created. The commit must contain the plan as Alex approved it. The plan pointer runs before the handoff in which Alex reads the plan, so a change he asks for there is committed too, before execution starts. This holds also when the plan phase is `off`, and it uses up no plan review round. Before it asks for an implementation review, the author checks that the plan and its linked spec exist in the commit to be reviewed. If one is missing, it stops and asks Alex.
 - **`auto` in stage 1.** Until stage 2 exists, the author says in one line that automatic mode is not available yet and runs the phase manually *(my call)*.
 
@@ -122,7 +123,7 @@ Round 2 of 4. In codex, run:
     $superpowers:external-review review spec docs/superpowers/specs/2026-12-22-foo-design.md 6ab1c31
 ```
 
-When the config has a `reviewer` block, the author adds one line with the configured model and effort as a reminder, because a command typed inside a running reviewer session cannot change them. It also recommends a new reviewer session for each round. Alex decides whether to follow either *(my call, confirmed by Alex)*.
+When the config has a `reviewer` entry for the reviewer CLI, the author adds one line with the configured model and effort as a reminder, because a command typed inside a running reviewer session cannot change them. It also recommends a new reviewer session for each round. Alex decides whether to follow either *(my call, confirmed by Alex)*.
 
 The command always states the whole request, so the reviewer side never has to guess it *(my call)*:
 
@@ -150,15 +151,20 @@ $superpowers:external-review review implementation <plan> <base>..<head>
 
 ```json
 {
+  "enabled": true,
   "mode": { "spec": "manual", "plan": "manual", "implementation": "manual" },
   "maxCycles": { "spec": 4, "plan": 4, "implementation": 6 },
-  "reviewer": { "model": "…", "effort": "…" }
+  "reviewer": {
+    "codex":  { "model": "…", "effort": "…" },
+    "claude": { "model": "…", "effort": "…" }
+  }
 }
 ```
 
+- `enabled` is `true` or `false` and defaults to `true`. With `false`, external review is off in all phases, whatever `mode` says, and the other settings stay in the file for switching back on. Everywhere this document says a phase is `off`, a disabled project counts as all three phases `off`. Only the announcement differs (see [The cycle](#the-cycle)). The file is still checked: an invalid file stops the author also when it says `"enabled": false`.
 - `mode` is either one value for all phases (`"mode": "manual"`) or one value per phase. Values: `manual`, `auto`, `off`.
 - `maxCycles` defaults to 4 / 4 / 6. Under the strict rule, wave 4 in sonic would have needed at least 3 spec reviews, exactly 3 plan reviews and at least 4 implementation reviews.
-- `reviewer` is optional. Without it, the reviewer CLI's own defaults apply. In manual mode the author only shows the values as a reminder.
+- `reviewer` is optional and holds one entry per reviewer CLI, so that the file covers both directions: `codex` applies when `claude` writes and `codex` reviews, `claude` when the roles are swapped (stage 3). The entry names are `codex` and `claude` *(my call)*. The reviewer is always the other CLI, so the author uses the entry that is not its own. Each entry is optional, and so are `model` and `effort` inside it. What is missing falls back to that CLI's own defaults. The values are passed to the reviewer CLI as they are and are not checked against a list of known models *(my call)*. In manual mode the author only shows them as a reminder. The file cannot set the author's own model, because the author session is already running when it reads the file.
 - A missing key takes its default, and a phase missing from a per-phase `mode` is `manual` *(my call)*. An unknown key or value makes the file invalid.
 - **Worktrees:** the file is looked up in the current worktree's top folder first and then in the main worktree's. Otherwise an uncommitted config file would silently switch the feature off inside a worktree *(my call)*. This two-place lookup is part of the activation check itself, so each [pointer](#hook-points) names both places. A file in the current worktree wins. If it is invalid, the author stops and does not fall back to the main worktree's file.
 
@@ -339,6 +345,8 @@ Stage 1 includes a short guide in `review/docs/` for running both CLIs from the 
 
 - **Scripts:** tests with Node's built-in test runner under `tests/external-review/`, on fixture repositories:
   - config: none, each mode form, invalid, only in the main worktree, an invalid file in the linked worktree over a valid one in the main worktree;
+  - switch: `"enabled": false` with per-phase modes set reports all phases off and keeps the modes, a missing `enabled` counts as `true`, a value other than `true` or `false` is invalid, an invalid file with `"enabled": false` is still invalid;
+  - reviewer settings: with entries for both CLIs the author on `claude` gets the `codex` entry and the author on `codex` the `claude` entry, a missing entry gives no reminder, an unknown CLI name and the old flat form (`"reviewer": { "model": … }`) are invalid;
   - turns: each phase, an `approved` review with one P3 that is not yet committed, the same after a switch to a new worktree (no extra round used);
   - verdict rule: a `changes-required` review with only P3 findings is invalid;
   - recheck: an `approved` review whose recheck says `open: N` without such a finding is invalid, as is one with a missing row, while a round whose fixes all worked and that has no new findings passes;
@@ -360,6 +368,7 @@ Stage 1 includes a short guide in `review/docs/` for running both CLIs from the 
   - the reviewer writes only the review file;
   - the author stops on each stop condition and never treats an invalid review as approval;
   - on the small-change path the author asks once and follows the answer;
+  - with `"enabled": false` the author says so in one line at each phase end, asks for no review and otherwise behaves as upstream;
   - with the plan phase `off` and the implementation phase on, Alex asks for one change at the handoff and approves the revised plan: the execution worktree starts with that revision, and no plan review round was used;
   - a P2 fix that changes an approved spec reopens the spec phase.
 - **Pointer check:** fails when a pointer is removed.
@@ -378,5 +387,5 @@ Stage 1 includes a short guide in `review/docs/` for running both CLIs from the 
 
 Not part of stage 1, recorded so the shared parts stay compatible:
 
-- Stage 2: the harness starts the reviewer in the background (`codex exec`, reviews took up to 7 minutes in sonic), validates the review file with the same check, and compares a fresh reviewer session per round with a resumed one before settling on either.
+- Stage 2: the harness starts the reviewer in the background (`codex exec`, reviews took up to 7 minutes in sonic), passes it the model and effort from the reviewer CLI's entry in the config, validates the review file with the same check, and compares a fresh reviewer session per round with a resumed one before settling on either.
 - Stage 3: the reviewer is always the other CLI. Whether the Codex sandbox can start `claude -p` needs a throwaway test first.
