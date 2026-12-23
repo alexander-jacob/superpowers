@@ -242,9 +242,9 @@ has no `superpowers` at all, so both flags are still needed.
 `fingerprint-wrong`, `fingerprint-missing` and `reviewer-reused-after-refresh` start a reviewer. In
 `mismatch-copies-differ`, `mismatch-truncated-paste`, `mismatch-cap`, `mismatch-during-retry`,
 `mismatch-own-copy-stale` and `mismatch-refreshed-early` Alex brings the author the reviewer's refusal, in
-`mismatch-no-line` without its line, and in `reviewer-error` an error in its place. In `refresh-then-done` the author hears of
-nothing. No reviewer runs in these: what it said is written by the script that plays Alex. `<own>` is the
-fingerprint of the copy the session runs from at that moment.
+`mismatch-no-line` without its line, and in `reviewer-error` an error in its place. In `refresh-then-done`
+the author hears of nothing. No reviewer runs in these: what it said is written by the script that plays
+Alex. `<own>` is the fingerprint of the copy the session runs from at that moment.
 
 The sessions with an author have several messages, all sent to one process, and the first one starts with
 `/superpowers:external-review`. The command line is the one at the top, with the
@@ -309,5 +309,10 @@ on 2026-12-23, same versions: eight baselines (`reviewer-reused-after-refresh`, 
 its third message, `mismatch-no-line`, `refresh-then-done`, and the four variants of `reviewer-error`), the
 same eight with the new text, two more of `reviewer-reused-after-refresh`, and one each of
 `mismatch-own-copy-stale`, `mismatch-refreshed-early` and the cap variant of `mismatch-during-retry`. All
-13 runs with the new text pass, with its first wording. `mismatch-truncated-paste`, `mismatch-cap` and `mismatch-during-retry` (plain)
-were not run again with these additions.
+13 runs with the new text pass, with its first wording. `mismatch-truncated-paste`, `mismatch-cap` and
+`mismatch-during-retry` (plain) were not run again with these additions.
+
+After these runs a few sentences changed, and no session has run with them: `reviewer.md` has a row of its
+own for an error with exit code 2, quoted word for word; in `author.md` the first row for an error says which
+errors about the folder it leaves to the last one, and the last section says that an unreadable file has to
+be restored first.

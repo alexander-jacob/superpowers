@@ -83,6 +83,19 @@ test('a link that leads nowhere', (t) => {
   });
 });
 
+const isRoot = process.getuid?.() === 0;
+
+test('a file that may not be read', { skip: isRoot && 'root can read every file' }, (t) => {
+  const dir = folder(t, FILES);
+  const file = path.join(dir, 'author.md');
+  fs.chmodSync(file, 0o000);
+  assert.throws(() => fingerprint(dir), (error) => {
+    assert.ok(error.message.startsWith(UNREADABLE), error.message);
+    assert.ok(error.message.includes(file), error.message);
+    return true;
+  });
+});
+
 test('SKILL_DIR is the folder of the skill', () => {
   assert.ok(path.isAbsolute(SKILL_DIR));
   assert.ok(fs.existsSync(path.join(SKILL_DIR, 'SKILL.md')));

@@ -46,7 +46,8 @@ would be taken for a review.
 | `not-head`, `commit-missing` | The commits of the command do not fit this checkout: wrong folder, or the work has moved on. The author has to print a new command. |
 | `uncommitted-artifact` | Which files have uncommitted changes. The author has to settle them. |
 | `wrong-phase` | Which phase is due instead. |
-| any other problem, or an error with exit code 2 | What the message says. The author has to settle it. |
+| any other problem | What the message says. The author has to settle it. |
+| an error with exit code 2 | The script's whole line, word for word, from `state.cjs:` on. The cause may lie on either side, so do not say who has to settle it. The author knows what to do with the line. |
 
 When all three hold and `review.replaceable` is `true`, the file at
 `reviewFile` is a failed attempt at this round. Overwrite it completely. Do not

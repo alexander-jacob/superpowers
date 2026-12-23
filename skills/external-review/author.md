@@ -472,7 +472,7 @@ and print no command: what to do depends on it.
 | `uncommitted-artifact` | As for `uncommitted-inputs`. Your own fixes have to be committed before the reviewer can start: step 4 of section 5. |
 | `author-turn` | A review of this round is there. Take it, section 5. |
 | `skill-mismatch` | No review took place and no round is used up. See below. |
-| an error about a part of the request (phase, document, commits, base or head, an option) or about the project folder (not a folder, not a repository, no commit yet) | The command was cut short, or was run in another folder. Run the state script and ask for the round again, with the folder, as at the end of this section. |
+| an error about a part of the request (phase, document, commits, base or head, an option) or about the project folder (not a folder, not a repository, no commit yet; any other error from Git about the folder, such as `fatal: detected dubious ownership in repository`, belongs to the last row) | The command was cut short, or was run in another folder. Run the state script and ask for the round again, with the folder, as at the end of this section. |
 | an error that starts, after `state.cjs: `, with `the skill folder cannot be read:` | The reviewer's copy of the skill is damaged, and the same command would end the same way. Show the path and say that the reviewer's CLI needs a readable copy of the skill. How it gets one is in the last section, and your human partner does it. Print no review command and end your turn. When they say it is restored, go on as after a refresh, below. |
 | any other error, such as `state.cjs: spawnSync git ENOENT` | Show the message and say that the cause lies on the reviewer's side and has to be settled there. Print no review command, not even for later, and end your turn. When they say it is settled, run the state script and ask for the round again, as at the end of this section. |
 
@@ -546,4 +546,5 @@ the copy that is behind is your own. Tell them:
   `codex plugin remove <plugin>@<marketplace>`, then
   `codex plugin add <plugin>@<marketplace>`.
 - **Claude Code** needs a new session, once its installed plugin or the checkout it
-  reads is up to date.
+  reads is up to date. When its copy could not be read, the file at the reported path
+  has to be restored there first.

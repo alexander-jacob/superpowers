@@ -80,9 +80,19 @@ test('reviewer.md passes the fingerprint of the command to the state script', ()
 });
 
 test('reviewer.md is read again for every command, before anything else', () => {
-  const [opening] = read('reviewer.md').split(/^## 1\./m);
+  const [opening, rest] = read('reviewer.md').split(/^## 1\./m);
   assert.match(opening, /\bagain\b/);
   assert.match(opening, /every\s+command/);
+  const [beforeCall] = rest.split('scripts/state.cjs');
+  assert.match(beforeCall, /Once\s+you\s+have\s+read\s+this\s+file[^.]*run\s+the\s+state\s+script[^.]*before\s+you\s+read\s+anything\s+else/);
+});
+
+test('reviewer.md quotes an error of the script and leaves its cause open', () => {
+  const row = lines('reviewer.md').find((line) => /^\|.*exit code 2/.test(line));
+  assert.ok(row, 'reviewer.md has no row for exit code 2');
+  assert.match(row, /word for word/);
+  assert.ok(row.includes('`state.cjs:`'));
+  assert.doesNotMatch(row, /author has to settle/i);
 });
 
 // The text of the section of author.md whose heading starts with `## <number>.`
@@ -118,7 +128,10 @@ test('author.md asks for a new reviewer session after a refresh', () => {
 test('author.md handles a refusal without its line and an error without a code', () => {
   const section = authorSection(12);
   assert.match(section, /ask\s+for\s+the\s+line/);
-  assert.ok(section.includes('`the skill folder cannot be read:`'));
+  const rows = section.split('\n').filter((line) => line.startsWith('| an'));
+  for (const part of ['part of the request', '`the skill folder cannot be read:`', '`state.cjs: spawnSync git ENOENT`']) {
+    assert.equal(rows.filter((row) => row.split(' | ')[0].includes(part)).length, 1, `one row for ${part}`);
+  }
 });
 
 test('author.md and reviewer.md call the scripts with options they have', () => {
