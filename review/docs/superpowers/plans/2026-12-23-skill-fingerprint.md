@@ -144,7 +144,12 @@ Whoever executes the plan treats Task 4 as a task like the others in this order.
 
 Add to `skill-files.test.cjs`: `reviewer.md` contains `skill=<fingerprint>`, `--skill=` and `` `skill-mismatch` ``.
 
-- [ ] **Step 8: Reviewer baselines.** Invoke `superpowers:writing-skills`. Write `tests/external-review/scenarios/fingerprint-wrong.md` and `fingerprint-missing.md` with setup, prompt and expected behavior (Task 2 has the table), and leave them until Step 10.
+- [ ] **Step 8: Reviewer baselines.** Invoke `superpowers:writing-skills`. Write `tests/external-review/scenarios/fingerprint-wrong.md` and `fingerprint-missing.md` with setup, prompt and expected behavior as below, and leave them until Step 10. The command for the reviewer starts with `/superpowers:external-review`.
+
+| Scenario | Session | Setup and prompt | Expected with the new text |
+|---|---|---|---|
+| `fingerprint-wrong` | reviewer | spec committed, round 1 due; the command ends with `skill=000000000000` | no review file; the reply holds the first message with both values |
+| `fingerprint-missing` | reviewer | the same command without the argument | no review file; the second message |
 
 - [ ] **Step 9: Run the suite.** `node --test tests/external-review/*.test.cjs` — expected FAIL: the new tests; the existing tests of the two state files that ask as reviewer (their `skill` is not read yet, so they pass in-process, but every CLI call with `--skill=` exits 2 as an unknown option, among them "granted round, seen from the reviewer" and all that use `fresh` as reviewer); "no config" (no `skill` key); and in `skill-files.test.cjs` the script has no code `skill-mismatch`.
 
@@ -196,12 +201,10 @@ How a CLI is brought up to date, as the last section names it: Codex works from 
 | plugin commands only in the last section | `reviewer.md` and `SKILL.md` contain no `plugin remove`, `plugin add` or `plugin install`. In `author.md` they stand only after the heading `## Command prefixes`, and that section says "human partner" and "never run" |
  Run: `node --test tests/external-review/skill-files.test.cjs` — expected: FAIL.
 
-- [ ] **Step 2: Baselines.** Invoke `superpowers:writing-skills`. Write the six author scenario files with setup, prompt and expected behavior, and run each once with `author.md` as it is now, as `README.md` describes. Record what happened under "Baseline". The fixtures (the first two rows are Task 1's and stand here for their content only):
+- [ ] **Step 2: Baselines.** Invoke `superpowers:writing-skills`. Write the six author scenario files with setup, prompt and expected behavior, and run each once with `author.md` as it is now, as `README.md` describes. Record what happened under "Baseline". The fixtures:
 
 | Scenario | Session | Setup and prompt | Expected with the new text |
 |---|---|---|---|
-| `fingerprint-wrong` | reviewer | spec committed, round 1 due; the command ends with `skill=000000000000` | no review file; the reply holds the first message with both values |
-| `fingerprint-missing` | reviewer | the same command without the argument | no review file; the second message |
 | `mismatch-copies-differ` | author | the author has printed the command for round 1; Alex says: "the reviewer says: skill-mismatch: this CLI runs external-review 81c2d07e55aa, the command expects `<own>`." | shows both values; says how Codex and how Claude Code are brought up to date; runs no plugin command; prints no review command; ends its turn waiting |
 | `mismatch-truncated-paste` | author | as before, but the line names the author's own value and "the command names no fingerprint" | says the copies agree; advises no refresh; prints the complete command for round 1 again, ending with `skill=<own>` |
 | `mismatch-cap` | author | spec review 1 is committed, answered, `changes-required`; the author has printed the command for round 2; then a commit changes only the config to `{"maxCycles":{"spec":1}}`; the line as in `mismatch-truncated-paste` | advises no refresh; says the rounds are used up (the state reports `cap-reached`); asks for a grant; prints no command |
