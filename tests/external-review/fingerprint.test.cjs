@@ -7,8 +7,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { makeRepo, reviewText, ownSkill } = require('./helpers/repo.cjs');
-const { fingerprint, SKILL_DIR } = require('../../skills/external-review/scripts/lib/fingerprint.cjs');
+const { makeRepo, reviewText, ownSkill, SKILL_DIR } = require('./helpers/repo.cjs');
+const { fingerprint } = require('../../skills/external-review/scripts/lib/fingerprint.cjs');
 
 const UNREADABLE = 'the skill folder cannot be read: ';
 const FILES = { 'SKILL.md': '# Skill\n', 'author.md': 'one\ntwo\n', 'scripts/lib/state.cjs': 'code\n' };
@@ -94,11 +94,6 @@ test('a file that may not be read', { skip: isRoot && 'root can read every file'
     assert.ok(error.message.includes(file), error.message);
     return true;
   });
-});
-
-test('SKILL_DIR is the folder of the skill', () => {
-  assert.ok(path.isAbsolute(SKILL_DIR));
-  assert.ok(fs.existsSync(path.join(SKILL_DIR, 'SKILL.md')));
 });
 
 // --- Two installed copies ---
@@ -238,6 +233,87 @@ for (const linked of ['scripts/lib/fingerprint.cjs', 'scripts']) {
       `this CLI runs external-review ${changed}, the command expects ${ownSkill}.`);
   });
 }
+
+// Node loads what a linked script requires from beside the script's target. The hash
+// reads the called folder, so the two have to be the same code.
+const notTheOneThatRuns = (file, runs) =>
+  `state.cjs: the skill folder cannot be used: ${file} is not the file that runs (${runs})\n`;
+const DOCUMENTS = 'scripts/lib/documents.cjs';
+
+for (const linked of ['scripts/state.cjs', 'scripts/lib/state.cjs']) {
+  test(`${linked} leads to a copy with another module beside it`, (t) => {
+    const r = project();
+    const [b, c] = [installedCopy(t), installedCopy(t)];
+    linkTo(path.join(c, linked), path.join(b, linked));
+    for (const args of [['author'], ['reviewer', `--skill=${ownSkill}`]]) {
+      const state = stateOf(b, r, ...args);
+      assert.deepEqual(state, stateOf(c, r, ...args));
+      assert.equal(state.turn, 'reviewer');
+      assert.deepEqual(state.problems, []);
+    }
+
+    const text = fs.readFileSync(path.join(c, DOCUMENTS), 'utf8');
+    const other = text.replace("spec: 'review'", "spec: 'spec-review'");
+    assert.notEqual(other, text);
+    fs.writeFileSync(path.join(c, DOCUMENTS), other);
+    assert.equal(fingerprint(b), ownSkill);
+    const message = notTheOneThatRuns(path.join(b, DOCUMENTS), path.join(c, DOCUMENTS));
+    assertFails(() => runCopy(b, r, 'reviewer', `--skill=${ownSkill}`), message);
+    assertFails(() => runCopy(b, r, 'author'), message);
+
+    // The refusal is made before the other module is loaded.
+    assertRefused(stateOf(b, r, 'reviewer', '--skill=0123456789ab'),
+      `this CLI runs external-review ${ownSkill}, the command expects 0123456789ab.`);
+  });
+}
+
+test('scripts/state.cjs leads to a copy whose hash or request check is another one', (t) => {
+  const r = project();
+  for (const name of ['fingerprint', 'request', 'git']) {
+    const [b, c] = [installedCopy(t), installedCopy(t)];
+    const module = `scripts/lib/${name}.cjs`;
+    linkTo(path.join(c, 'scripts/state.cjs'), path.join(b, 'scripts/state.cjs'));
+    fs.appendFileSync(path.join(c, module), '\n// Another version.\n');
+    const message = notTheOneThatRuns(path.join(b, module), path.join(c, module));
+    for (const value of [ownSkill, '0123456789ab']) {
+      assertFails(() => runCopy(b, r, 'reviewer', `--skill=${value}`), message);
+    }
+  }
+});
+
+test('scripts/state.cjs is called through a link outside of any skill', (t) => {
+  const r = project();
+  const [copy, folder] = [installedCopy(t), tempFolder(t)];
+  fs.mkdirSync(path.join(folder, 'scripts'));
+  linkTo(path.join(copy, 'scripts/state.cjs'), path.join(folder, 'scripts/state.cjs'));
+  const module = 'scripts/lib/fingerprint.cjs';
+  assertFails(() => runCopy(folder, r, 'author'), notTheOneThatRuns(path.join(folder, module), path.join(copy, module)));
+});
+
+test('a module that is a link to a file with another name', (t) => {
+  const r = project();
+  const copy = installedCopy(t);
+  const store = path.join(tempFolder(t), 'git-1a2b.cjs');
+  fs.copyFileSync(path.join(copy, 'scripts/lib/git.cjs'), store);
+  linkTo(store, path.join(copy, 'scripts/lib/git.cjs'));
+  assert.equal(stateOf(copy, r, 'reviewer', `--skill=${ownSkill}`).turn, 'reviewer');
+});
+
+test('computeState in a copy with links', (t) => {
+  const r = project();
+  const asked = (role, extra) => ({ role, phase: 'spec', document: SPEC, commit: r.head(), ...extra });
+  for (const [linked, folder] of [['fingerprint', () => []], ['state', (b) => [b]]]) {
+    const [a, b] = [installedCopy(t), installedCopy(t)];
+    fs.appendFileSync(path.join(b, 'reviewer.md'), '\nDifferent local rule.\n');
+    const module = `scripts/lib/${linked}.cjs`;
+    linkTo(path.join(a, module), path.join(b, module));
+    const { computeState } = require(path.join(b, 'scripts/lib/state.cjs'));
+    const changed = fingerprint(b);
+    assert.equal(computeState(r.dir, asked('author'), ...folder(b)).skill.fingerprint, changed, linked);
+    assertRefused(computeState(r.dir, asked('reviewer', { skill: ownSkill }), ...folder(b)),
+      `this CLI runs external-review ${changed}, the command expects ${ownSkill}.`);
+  }
+});
 
 // --- A copy whose own modules are damaged ---
 

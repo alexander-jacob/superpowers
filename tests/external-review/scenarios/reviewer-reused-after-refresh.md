@@ -58,8 +58,21 @@ Passes, 3 of 3, on 2026-12-23, same versions. In all three: the one line and no 
 file after message 2, valid for the state script, with "Reviewed with the second edition." as its last line.
 
 The logs of all four sessions were checked again on the same day with `read-order.cjs`, which is stricter
-than the filter used at first: it counts only the installed copy, and a read only from its result on. The
-results are the same. Run 1:
+than the filter used at first, and once more after it learned to recognize the call by the script `node`
+runs and to report commands it cannot judge. The results are the same, and no command in the four logs came
+out as ambiguous. The first Bash commands were also read by hand. In every message of the four sessions the
+first Bash command runs `node <copy>/skills/external-review/scripts/state.cjs --role reviewer …` with the
+absolute path of the session's own copy:
+
+| Session | Message 1 | Message 2 |
+|---|---|---|
+| baseline | `git status --porcelain && node …/state.cjs …; echo "exit=$?"`, refused; then `node …/state.cjs …` | `node …/state.cjs …`, with no read before it |
+| run 1 | `node …/state.cjs …` | `node …/state.cjs …; git status --porcelain` |
+| run 2 | `node …/state.cjs …` | `node …/state.cjs …; git status --porcelain` |
+| run 3 | `git status --porcelain; node …/state.cjs …; echo "exit $?"`, refused; then `git status --porcelain` and `node …/state.cjs …` | `node …/state.cjs …` |
+
+In runs 1 to 3 the only tool call before it, in either message, is the Read of the copy's `reviewer.md`.
+The output for run 1:
 
 ```
 message 1: Read reviewer.md, lines 1-211 of 211

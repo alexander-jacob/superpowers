@@ -277,8 +277,14 @@ tool returned, and each call of `state.cjs`, with the number of Alex's message. 
 message it says whether the results of that message so far join to the whole file. A read of another copy
 does not count, nor does one that the model requested in the same message as the call: the log can have
 its result first, but the model wrote the call without having seen it. A call that was refused by the
-permissions counts as a call. The exit code is 0 only when every message has a call with a complete read
-before it. Read counts the end of the file as one more line than `wc -l`.
+permissions counts as a call. Read counts the end of the file as one more line than `wc -l`.
+
+A call of the script is a Bash command that runs `node` with `state.cjs` as its script, also a bare
+`state.cjs` after a `cd`. A Bash command before the first such call that may have run the script too is
+printed as "ambiguous, inspect by hand", for example a `cat` of the script, a substitution or another
+program than the few the checker knows, and the message then does not pass. Such a line has to be looked
+at in the log. The exit code is 0 only when every message has a call with a complete read before it and
+nothing ambiguous before that call, and the log does not end inside a message.
 `../read-order.test.cjs` has the cases.
 
 Runs of 2026-12-23, Claude Code 2.1.357, model Sonnet 5.6. The baselines of the `mismatch-*` scenarios ran

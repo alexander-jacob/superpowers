@@ -38,13 +38,18 @@ function checkRequest({ role, phase, document, commit, base, head, skill, cli, e
 
 // --- The two copies of the skill ---
 
+// A value as a JSON string without a line break. JSON leaves in U+0085, U+2028 and
+// U+2029, which some readers take for one.
+const quoted = (value) => JSON.stringify(value)
+  .replace(/[\u0085\u2028\u2029]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
 // What is wrong with the fingerprint the command gave the reviewer, or null. The
-// reviewer passes this on as one line, so a malformed value is shown as a JSON string.
+// reviewer passes this on as one line.
 function skillFault(own, given) {
   if (given === own) return null;
   const said = given === undefined ? 'names no fingerprint'
     : /^[0-9a-f]{12}$/.test(given) ? `expects ${given}`
-      : `names ${JSON.stringify(given)}, which is not a fingerprint`;
+      : `names ${quoted(given)}, which is not a fingerprint`;
   return `this CLI runs external-review ${own}, the command ${said}.`;
 }
 

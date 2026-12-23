@@ -6,10 +6,6 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-// The skill this module belongs to. Links are resolved in this path, so the state
-// script does not use it: a linked module would name the copy it leads to.
-const SKILL_DIR = path.resolve(__dirname, '../..');
-
 // Files the operating system leaves behind in a folder.
 const SYSTEM_FILES = ['.DS_Store', 'Thumbs.db', 'desktop.ini'];
 
@@ -43,4 +39,4 @@ function fingerprint(dir) {
   return hash.digest('hex').slice(0, 12);
 }
 
-module.exports = { fingerprint, SKILL_DIR };
+module.exports = { fingerprint };

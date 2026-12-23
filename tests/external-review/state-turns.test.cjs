@@ -706,14 +706,17 @@ test('skill fingerprint: malformed values', () => {
   }
 });
 
-// The reviewer passes the message on as one line.
+// The reviewer passes the message on as one line, also to a reader for whom U+0085,
+// U+2028 and U+2029 end a line.
 test('skill fingerprint: a value with line breaks or quotes', () => {
   const r = project();
-  const shown = { [`${ownSkill}\n`]: `"${ownSkill}\\n"`, [`${ownSkill}\r\n`]: `"${ownSkill}\\r\\n"`, 'a"b': '"a\\"b"' };
-  for (const [skill, text] of Object.entries(shown)) {
-    const state = askAsReviewer(r, { skill });
-    assertMismatch(state, `names ${text}, which is not a fingerprint`);
-    assert.doesNotMatch(state.problems[0].message, /[\r\n]/);
+  const shown = {
+    '\n': '\\n', '\r\n': '\\r\\n', '\u0085': '\\u0085', '\u2028': '\\u2028', '\u2029': '\\u2029', '"': '\\"',
+  };
+  for (const [added, text] of Object.entries(shown)) {
+    const state = askAsReviewer(r, { skill: `${ownSkill}${added}` });
+    assertMismatch(state, `names "${ownSkill}${text}", which is not a fingerprint`);
+    assert.doesNotMatch(state.problems[0].message, /[\r\n\u0085\u2028\u2029]/);
   }
 });
 
