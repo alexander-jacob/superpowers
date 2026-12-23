@@ -26,7 +26,8 @@ function outsideFences(text) {
       if (close && close[1][0] === fence.run[0] && close[1].length >= fence.run.length) fence = null;
       return;
     }
-    const open = /^ {0,3}(`{3,}|~{3,})/.exec(content);
+    // As in CommonMark, a backtick in the rest of the line makes it inline code.
+    const open = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(content);
     if (open) fence = { run: open[1], line };
     else lines.push({ text: content, line });
   });

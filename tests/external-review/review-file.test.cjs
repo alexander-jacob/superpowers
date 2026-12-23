@@ -394,6 +394,14 @@ test('fence closed only by a matching run', () => {
   }
 });
 
+test('triple-backticked inline code at the start of a line opens no block', () => {
+  const input = ['```x``` is inline code.', '### 1. P2 · after', ''].join('\n');
+  const parsed = parseReview(`${text({ verdict: 'changes-required' })}\n${input}`);
+  assert.deepEqual(parsed.findings.map((x) => x.title), ['after']);
+  assert.ok(!parsed.errors.some((e) => e.includes('never closed')), parsed.errors.join('\n'));
+  assert.equal(outsideFences('~~~ a `b`\nc').unclosedAt, 1);
+});
+
 test('outsideFences gives the lines outside fences and the unclosed opening line', () => {
   assert.deepEqual(outsideFences('a  \r\n   ```sh\r\nb\r\n```\r\n    ```\r\nc'), {
     lines: [{ text: 'a', line: 1 }, { text: '    ```', line: 5 }, { text: 'c', line: 6 }],
