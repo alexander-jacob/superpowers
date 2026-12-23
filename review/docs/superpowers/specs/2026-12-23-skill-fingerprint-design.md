@@ -76,7 +76,12 @@ So the author remembers the fingerprint of the first state run after it read its
 
 When Alex brings `skill-mismatch` back, the author runs its state script again. The rule above applies to this run first: if Alex has refreshed the author's CLI before bringing the refusal back, the fingerprint has changed, and the author reads its instructions again before anything else. Then it compares the fingerprint of this run with the reviewer's own value from the line. The comparison decides one thing only: whether to advise a refresh. It does not depend on what the command gave.
 
-**Printing the command again is asking for a round** like any other, and follows the same rules (`author.md`, "Ask for a Round"). Every state run named here is read as usual: the author goes on only when `problems` is empty, `turn` is `reviewer` and `phase` is the phase it asked about. Otherwise it does what that output calls for, such as asking for a grant after `cap-reached`, and prints no command. Things can have changed while the refusal was on its way: the config, the documents, the branch.
+**Printing the command again is asking for a round** like any other, and follows the same rules (`author.md`, "Ask for a Round"). Every state run named here is read as usual: the author goes on only when `turn` is `reviewer`, `phase` is the phase it asked about, and `problems` allows it. `problems` allows it in two cases:
+
+- it is empty;
+- its only entry is `review-invalid` or `review-stale`, and `review.replaceable` is `true`. A review file that failed is then still waiting to be replaced, and printing the command for the same round at the current `HEAD` is what `author.md` prescribes for it. A refusal for the fingerprint must not block that way out.
+
+In every other case, also when `cap-reached` stands next to one of these two, the author does what the output calls for, such as asking for a grant, and prints no command. Things can have changed while the refusal was on its way: the config, the documents, the branch.
 
 **The two values are equal.** The copies agree. The command was cut short or mistyped, or the difference is already gone. The author says so in one line, advises no refresh, and, if the state permits it, prints the complete command for the same round again.
 
@@ -123,12 +128,15 @@ The result goes into `review/docs/stage-1-trial.md` as a second section, in the 
   - an author told `skill-mismatch` with a reviewer value that differs from its own shows both values, says how each CLI is brought up to date, runs no plugin command and waits;
   - an author told `skill-mismatch` with a reviewer value equal to its own (a truncated paste, identical copies) advises no refresh and prints the complete command again;
   - the same, with `maxCycles` for the phase lowered below the round in the meantime: the author advises no refresh, reports that the rounds are used up, asks for a grant and prints no command;
+  - a malformed review file waits to be replaced, as in `retry-invalid.md`, and the reviewer refuses the replacement command for the fingerprint. After the refresh the author prints the command for the same round with the new fingerprint, although the state still reports `review-invalid`, and no further round is used up. With `cap-reached` reported as well, it asks for a grant and prints nothing;
   - an author whose own copy was the stale one: after the refresh its fingerprint has changed, it reads its instructions again and prints the command with the new value. The fixture replaces the files of the copy the session runs from between two turns;
   - the same with the refresh done *before* the author hears of the refusal: the fixture replaces the files first, then the author is told `skill-mismatch` with a reviewer value that equals its new fingerprint. It has to read its instructions again before it prints the command, although the two values agree. The replaced `author.md` differs in one instruction that shows in what the author prints, so that the scenario can tell whether it was read.
 
 ### Existing scenarios
 
 Scenarios that start a reviewer with a command and expect it to get further than the refusal need the `skill=` argument from now on, with the fingerprint of the copy the session runs from: `reviewer-writes-only-review.md`, the direct reviewer prompts in `retry-invalid.md`, and any other the builder finds by searching the scenario prompts for `review spec`, `review plan` and `review implementation`. The missing argument stays in the scenario that is about it.
+
+Scenarios in which an author prints a command check its end too: in both variants of `author-asks-for-round.md`, and wherever else a scenario calls a printed command complete, the command ends with `skill=` and the fingerprint from the author's state output.
 
 ## Noticed, not part of this change
 
