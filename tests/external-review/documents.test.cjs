@@ -213,3 +213,30 @@ test('a name with pattern characters is taken literally', () => {
   repo.write('docs/a-design.review-1.md', 'changed\n');
   assert.equal(listReviews(repo.dir, 'spec', spec)[0].dirty, false);
 });
+
+const fenced = (line) => `\`\`\`markdown\n${line}\n\`\`\`\n`;
+
+test('a Spec line only inside a fence gives null', () => {
+  assert.equal(specOfPlan(`# Plan\n\n${fenced(SPEC_LINK)}`, PLAN), null);
+});
+
+test('a fenced Spec example before the header line', () => {
+  const text = `${fenced('**Spec:** docs/example-design.md')}\n${SPEC_LINK}\n`;
+  assert.equal(specOfPlan(text, PLAN), SPEC);
+});
+
+test('a Sources line only inside a fence gives no sources', () => {
+  assert.deepEqual(sourcesOfSpec(`# Spec\n\n${fenced('**Sources:** [a](a.md)')}`, SPEC), []);
+});
+
+test('a fenced Sources example before the real line', () => {
+  const text = `${fenced('**Sources:** [a](a.md)')}\n**Sources:** [b](b.md)\n`;
+  assert.deepEqual(sourcesOfSpec(text, SPEC), ['docs/superpowers/specs/b.md']);
+});
+
+test('plans of a spec ignores a file that only quotes the line in a fence', () => {
+  const repo = makeRepo();
+  repo.write('docs/notes.md', `# Notes\n\n${fenced(`**Spec:** ${SPEC}`)}`);
+  repo.commit('notes');
+  assert.deepEqual(plansOfSpec(repo.dir, SPEC), []);
+});

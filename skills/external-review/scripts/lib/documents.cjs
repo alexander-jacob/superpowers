@@ -84,9 +84,10 @@ function listReviews(top, phase, document) {
 }
 
 // What follows the prefix on the first line that starts with it, or null.
+// Lines in fenced code blocks are ordinary text.
 function lineAfter(text, prefix) {
-  const line = text.split(/\r?\n/).find((l) => l.startsWith(prefix));
-  return line === undefined ? null : line.slice(prefix.length).trim();
+  const line = outsideFences(text).lines.find((l) => l.text.startsWith(prefix));
+  return line === undefined ? null : line.text.slice(prefix.length).trim();
 }
 
 // A link target as written in the file `from`, or null when it names no file
