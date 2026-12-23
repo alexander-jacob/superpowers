@@ -83,7 +83,18 @@ Added plugin `superpowers` from marketplace `superpowers-dev`.
 Installed plugin root: /home/alex/.codex/plugins/cache/superpowers-dev/superpowers/7.1.0
 ```
 
-Codex works from a **copy** under `~/.codex/plugins/cache/`. Right after the install the copy of `skills/external-review` was identical to the checkout. Later commits on `review` do not reach Codex by themselves. How to refresh was not tried; the likely way is `codex plugin remove superpowers@superpowers-dev` followed by `codex plugin add superpowers@superpowers-dev`. Compare the two folders with `diff -rq` when in doubt.
+Codex works from a **copy** under `~/.codex/plugins/cache/`. Right after the install the copy of `skills/external-review` was identical to the checkout. Later commits on `review` do not reach Codex by themselves. To refresh the copy, remove the plugin and add it again:
+
+```bash
+codex plugin remove superpowers@superpowers-dev
+codex plugin add superpowers@superpowers-dev
+```
+
+This was run once, after later commits, and the copy was identical to the checkout again. Compare the two folders when in doubt:
+
+```bash
+diff -rq skills/external-review ~/.codex/plugins/cache/superpowers-dev/superpowers/7.1.0/skills/external-review
+```
 
 ### Which one is active
 
