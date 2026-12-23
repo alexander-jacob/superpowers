@@ -189,6 +189,41 @@ test('a source or an unrelated file changes during a wait', () => {
   }
 });
 
+test('a source with a title in single quotes, or with parentheses, changes during a wait', () => {
+  for (const [link, file] of [["../brief.md 'Notes'", BRIEF], ['../brief(v2).md', 'docs/superpowers/brief(v2).md']]) {
+    const r = project();
+    r.write(file, 'one\n');
+    r.write(SPEC, `# Foo\n\n**Sources:** [brief](${link})\n`);
+    const commit = r.commit('link');
+    review(r, 'spec', SPEC, 1);
+    const before = askSpec(r, { commit });
+    assert.deepEqual(before.documents.sources, [file]);
+    assert.deepEqual(before.problems, []);
+    r.write(file, 'two\n');
+    r.commit('change', file);
+    const after = askSpec(r, { commit });
+    assert.deepEqual(codes(after), ['review-stale']);
+    assert.ok(after.problems[0].message.includes(file));
+  }
+});
+
+test('a link that cannot be read stops both sides', () => {
+  const link = "[brief](../brief.md 'Notes)";
+  const r = project({ plans: [PLAN] });
+  r.write(SPEC, `# Foo\n\n**Sources:** ${link}\n`);
+  r.commit('link');
+  for (const role of ROLES) {
+    const s = askSpec(r, { role });
+    assert.deepEqual(codes(s), ['inputs-missing']);
+    assert.ok(s.problems[0].message.includes(link));
+  }
+  r.write(PLAN, `# Plan\n\n**Spec:** ${link}\n`);
+  r.commit('plan');
+  const s = ask(r, 'plan', PLAN);
+  assert.deepEqual(codes(s), ['artifact-missing']);
+  assert.ok(s.problems[0].message.includes(link));
+});
+
 test('commits only', () => {
   const r = project();
   const commit = r.head();
@@ -425,6 +460,20 @@ test('invalid approval, committed', () => {
   }
 });
 
+test('approval of a reopened phase with a malformed recheck', () => {
+  const r = project();
+  const file = answer(r, 'spec', SPEC, 1);
+  record(r, file, 'reopens: spec');
+  const second = answer(r, 'spec', SPEC, 2, { recheck: [] });
+  assert.equal(askSpec(r).phases.spec.approved, true);
+  r.write(second, read(r, second).replace(/(<!-- recheck -->\n)(?:\|.*\n)+/, '$1| 1.99 | open: 7 | unresolved |\n'));
+  r.commit('malformed');
+  const s = askSpec(r);
+  assert.equal(s.phases.spec.approved, false);
+  assert.deepEqual(codes(s), ['approval-invalid']);
+  assert.match(s.problems[0].message, /heading row and a separator row/);
+});
+
 test('committed review with an unreadable header', () => {
   const r = project();
   const file = review(r, 'spec', SPEC, 1, { response: true });
@@ -615,6 +664,27 @@ test('range: empty, unrelated, later base with a matching header', () => {
   assert.ok(s.problems[0].message.includes(base));
 });
 
+test('pending review of a shortened range, with and without the range in the request', () => {
+  const { r, base, head } = feature();
+  review(r, 'implementation', PLAN, 1, { base, verdict: 'changes-required', response: true });
+  r.write('upload.js', 'const limit = 6;\n');
+  r.commit('implementation review 1');
+  const file = review(r, 'implementation', PLAN, 2, { base: head, recheck: RESOLVED });
+  const both = () => [askCode(r, base), ask(r, 'implementation', PLAN)];
+  for (const s of both()) {
+    assert.deepEqual(codes(s), ['review-invalid']);
+    assert.match(s.review.errors.join(), new RegExp(`base ${head} is not the expected base ${base}`));
+    assert.equal(s.review.replaceable, true);
+    assert.equal(s.turn, 'reviewer');
+    assert.equal(s.round, 2);
+  }
+  r.write(file, read(r, file).replace(`base: ${head}`, `base: ${base}`));
+  for (const s of both()) {
+    assert.deepEqual(s.problems, []);
+    assert.equal(s.turn, 'author');
+  }
+});
+
 function shortenedApproval() {
   const { r, base, head } = feature();
   review(r, 'implementation', PLAN, 1, { base, verdict: 'changes-required', response: true });
@@ -704,6 +774,15 @@ test('rewritten branch, after the record', () => {
     assert.equal(s.turn, 'reviewer');
     assert.deepEqual(codes(freshCode(repo, 'reviewer', later)), ['base-changed']);
     assert.deepEqual(codes(freshCode(repo, 'reviewer', old)), [forOld]);
+  }
+});
+
+test('pending review after the record, request without the range', () => {
+  const { r, file, old, base, later } = rewrittenBranch();
+  record(r, file, `reopens: implementation (new base ${base.slice(0, 10)})`);
+  for (const [named, expected] of [[base, []], [later, ['review-invalid']], [old, ['review-invalid']]]) {
+    review(r, 'implementation', PLAN, 2, { base: named, recheck: RESOLVED });
+    assert.deepEqual(codes(ask(r, 'implementation', PLAN)), expected);
   }
 });
 

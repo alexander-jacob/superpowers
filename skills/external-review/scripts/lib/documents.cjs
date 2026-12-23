@@ -13,8 +13,11 @@ const SPEC_PREFIX = '**Spec:**';
 const SOURCES_PREFIX = '**Sources:**';
 const REVIEW_INFIX = { spec: 'review', plan: 'plan-review', implementation: 'implementation-review' };
 const REVIEW_FILE = /\.(?:plan-|implementation-)?review-[1-9]\d*\.md$/;
-// A target in angle brackets may contain spaces; a title may follow either form.
-const LINK = String.raw`\[[^\]]*\]\((?:<([^>]*)>|([^)\s]+))(?:\s+"[^"]*")?\)`;
+// Inline links as in CommonMark. A link's text may hold one level of brackets.
+const LINK_START = /\[(?:\\.|\[[^\]]*\]|[^\\[\]])*\]\(\s*/g;
+const ANGLED_TARGET = /^<((?:\\.|[^<>\\])*)>/;
+const LINK_END = /^(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?\s*\)/;
+const ESCAPED = /\\([!-/:-@[-`{-~])/g;
 
 // The document's path without ".md", followed by the phase's infix.
 const reviewStem = (phase, document) => `${document.replace(/\.md$/, '')}.${REVIEW_INFIX[phase]}-`;
@@ -90,10 +93,43 @@ function lineAfter(text, prefix) {
   return line === undefined ? null : line.text.slice(prefix.length).trim();
 }
 
-// A link target as written in the file `from`, or null when it names no file
-// of the repository (a URL, or only a #fragment).
-function resolveTarget(from, target) {
-  const file = target.replace(/#.*/, '');
+// The length of a target without angle brackets: up to the first whitespace or
+// the ")" that closes the link. Null when its own parentheses do not match.
+function bareLength(text) {
+  if (text.startsWith('<')) return null;
+  let depth = 0;
+  for (const { 0: found, index } of text.matchAll(/\\[()\\]|[()\s]/g)) {
+    if (found === '(') depth += 1;
+    else if (found === ')' && depth > 0) depth -= 1;
+    else if (found.length === 1) return depth === 0 ? index : null;
+  }
+  return null;
+}
+
+// The links in a line: { index, target, raw }. The target is null when what
+// follows the link's text cannot be read as a target and an optional title;
+// `raw` is the line from the link on.
+function linksIn(line) {
+  const links = [];
+  const start = new RegExp(LINK_START);
+  for (let match = start.exec(line); match !== null; match = start.exec(line)) {
+    const rest = line.slice(start.lastIndex);
+    const angled = ANGLED_TARGET.exec(rest);
+    const length = angled ? angled[0].length : bareLength(rest);
+    const end = length === null ? null : LINK_END.exec(rest.slice(length));
+    const target = end && (angled ? angled[1] : rest.slice(0, length));
+    links.push({ index: match.index, target, raw: line.slice(match.index) });
+    if (end) start.lastIndex += length + end[0].length;
+  }
+  return links;
+}
+
+// The file a link in the file `from` names, or null when it names no file of
+// the repository (a URL, or only a #fragment). A link that cannot be read
+// stands for itself: no file has that name, so it is reported as missing.
+function resolveLink(from, { target, raw }) {
+  if (target === null) return raw;
+  const file = target.replace(ESCAPED, '$1').replace(/#.*/, '');
   if (file === '' || /^[a-z][a-z0-9+.-]*:/i.test(file)) return null;
   let decoded = file;
   try {
@@ -108,21 +144,20 @@ function specOfPlan(planText, planPath) {
   const rest = lineAfter(planText, SPEC_PREFIX);
   if (!rest) return null;
   // Whichever comes first: a link (its text may be in backticks) or backticks.
-  const match = new RegExp(`${LINK}|\`([^\`]+)\``).exec(rest);
-  const link = match?.[1] ?? match?.[2];
-  if (link !== undefined) return resolveTarget(planPath, link);
-  return path.posix.normalize(match ? match[3] : rest);
+  const [link] = linksIn(rest);
+  const quoted = /`([^`]+)`/.exec(rest);
+  if (link && !(quoted?.index < link.index)) return resolveLink(planPath, link);
+  return path.posix.normalize(quoted ? quoted[1] : rest);
 }
 
 function sourcesOfSpec(specText, specPath) {
   const rest = lineAfter(specText, SOURCES_PREFIX) ?? '';
-  return [...rest.matchAll(new RegExp(LINK, 'g'))]
-    .map((match) => resolveTarget(specPath, match[1] ?? match[2]))
-    .filter((file) => file !== null);
+  return linksIn(rest).map((link) => resolveLink(specPath, link)).filter((file) => file !== null);
 }
 
+// With a tab or four spaces before it, the line can be an indented code block.
 const hasOptOut = (specText) =>
-  outsideFences(specText).lines.some((l) => l.text.trim() === OPT_OUT_LINE);
+  outsideFences(specText).lines.some((l) => l.text.replace(/^ {1,3}/, '').trimEnd() === OPT_OUT_LINE);
 
 function plansOfSpec(top, spec) {
   let found;

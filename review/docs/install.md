@@ -8,6 +8,8 @@ Only one `superpowers` plugin may be active in a CLI. With two active, a session
 
 Everything under "Install" and "Which one is active" was run on 2026-12-23 with Claude Code 2.1.357 and codex-cli 0.179.0. The sections "Switching back" were not run; they are built from each CLI's help text.
 
+**Decision, 2026-12-23:** Alex chose not to switch back while stage 1 is in use ("remove both, we can install the official superpowers later anytime"). The way back is therefore unverified, and for Codex it is not known whether the removed official plugin can be added again. Whoever follows "Switching back" first records the commands as run and the status line each CLI then shows, and removes this note. Until then, treat the fork as the only installed `superpowers` in both CLIs and do not remove it unless being without the plugin for a while is acceptable.
+
 ## Claude Code
 
 ### Install

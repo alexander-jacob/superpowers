@@ -60,6 +60,42 @@ test('sources', () => {
     ['docs/prompts/a.md', 'docs/superpowers/specs/notes/b.md']);
 });
 
+// What a link gives on the Sources line and on the Spec line.
+const LINKS = [
+  ["[brief](brief.md 'Notes')", 'brief.md'],
+  ['[brief](brief.md "Notes")', 'brief.md'],
+  ['[brief](brief.md (Notes))', 'brief.md'],
+  ["[brief](brief.md 'it\\'s')", 'brief.md'],
+  ["[brief]( brief.md  'Notes' )", 'brief.md'],
+  ['[brief](brief(v2).md)', 'brief(v2).md'],
+  ['[brief](a(b(c)).md#L3 "Notes")', 'a(b(c)).md'],
+  [String.raw`[brief](brief\(v2.md)`, 'brief(v2.md'],
+  ["[brief](<my brief(v2.md> 'Notes')", 'my brief(v2.md'],
+  ['[the [short] brief](brief.md)', 'brief.md'],
+  ["[brief](brief.md '[x](y.md)')", 'brief.md'],
+];
+
+test('link titles and parentheses in a target', () => {
+  for (const [link, file] of LINKS) {
+    const wanted = `docs/superpowers/specs/${file}`;
+    assert.deepEqual(sourcesOfSpec(`**Sources:** ${link}, [b](b.md)\n`, SPEC),
+      [wanted, 'docs/superpowers/specs/b.md'], link);
+    assert.equal(specOfPlan(`**Spec:** ${link}\n`, 'docs/superpowers/specs/plan.md'), wanted, link);
+  }
+});
+
+test('a link that cannot be read stands for itself, never for another file', () => {
+  for (const link of ['[`a.md`](brief(v2.md)', "[`a.md`](brief.md 'Notes)", '[`a.md`](my brief.md)', '[`a.md`](<brief.md)']) {
+    assert.deepEqual(sourcesOfSpec(`**Sources:** [b](b.md), ${link}\n`, SPEC),
+      ['docs/superpowers/specs/b.md', link], link);
+    assert.equal(specOfPlan(`**Spec:** ${link}\n`, PLAN), link);
+  }
+});
+
+test('links that name no file are no sources', () => {
+  assert.deepEqual(sourcesOfSpec("**Sources:** [a](https://x.org/a_(b) 'c'), [b](#c), [c]()\n", SPEC), []);
+});
+
 test('no Sources line', () => {
   assert.deepEqual(sourcesOfSpec('# Spec\n\n[a](a.md)\n', SPEC), []);
 });
@@ -75,6 +111,13 @@ test('opt-out marker only quoted', () => {
   assert.equal(hasOptOut('Write `<!-- external-review: off -->` to opt out.\n'), false);
   assert.equal(hasOptOut(`\`\`\`\n${OPT_OUT_LINE}\n\`\`\`\n`), false);
   assert.equal(hasOptOut(`\`\`\`\`\n\`\`\`\n${OPT_OUT_LINE}\n\`\`\`\n\`\`\`\`\n`), false);
+});
+
+test('opt-out line in an indented code block', () => {
+  for (const indent of ['    ', '     ', '\t', ' \t']) {
+    assert.equal(hasOptOut(`# Spec\n\nExample:\n\n${indent}${OPT_OUT_LINE}\n`), false, JSON.stringify(indent));
+  }
+  assert.equal(hasOptOut(`# Spec\n\nExample:\n\n   ${OPT_OUT_LINE}  \n`), true);
 });
 
 test('the design of this feature does not opt out', () => {

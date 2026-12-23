@@ -66,6 +66,7 @@ This pass ran with Claude Code only. Codex was not run without a config file.
 |---|---|
 | Codex as author and Claude Code as reviewer | Not run. The trial covered one direction only. Alex decides whether stage 1 needs the other direction before it counts as done. |
 | Codex without a config file | Not run (see above). |
+| Switching back to the official plugins (design: "Installing the fork"; plan Task 9, steps 3 and 4) | Not run, by Alex's decision of 2026-12-23. `install.md` marks both procedures as unverified. This acceptance step is still owed and is done the first time someone switches back. |
 | `reviewer` block in the config (model and effort for the reviewer's CLI) | Not exercised: the config was `{}`, and the printed commands named no model. |
 | Stops and refusals: stale review, invalid review, round limit, `upheld` findings, config edit at the plan handoff, reopening | Not exercised: nothing in the trial triggered them. They are covered by the script tests and the headless scenarios only. |
 | In the second pass the headless session wrote the code in its first turn, before any design was approved | Upstream behavior of a one-shot headless session, outside this feature. With a config file such a session would not reach the first pointer; `tests/external-review/scenarios/` records the same observation. |

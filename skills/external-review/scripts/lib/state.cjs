@@ -125,9 +125,10 @@ const holdsResponse = (text) => text.split('\n').some((line) => isAnswered(line)
 
 // The review file of the next round, checked against the request. The request
 // names commits for its own phase only, and may leave them out. A review is then
-// measured by the commits it names itself, which must exist. A review whose
+// measured by the fixed base of the implementation, once there is one, and
+// otherwise by the commits it names itself, which must exist. A review whose
 // inputs have changed since is not valid either; `stale` lists them.
-function readPending(top, request, documents, { phase, document, round, path: file, inHead }) {
+function readPending(top, request, documents, fixedBase, { phase, document, round, path: file, inHead }) {
   const text = readWorking(top, file) ?? readAt(top, 'HEAD', file) ?? '';
   const parsed = parseReview(text);
   const { header } = parsed;
@@ -136,7 +137,7 @@ function readPending(top, request, documents, { phase, document, round, path: fi
     phase,
     round,
     commit: (phase === 'implementation' ? asked.head : asked.commit) ?? header?.commit,
-    base: asked.base ?? header?.base,
+    base: asked.base ?? fixedBase?.commit ?? fixedBase?.id ?? header?.base,
   };
   const earlier = round > 1 ? readAt(top, 'HEAD', reviewPath(phase, document, round - 1)) : null;
   const previous = earlier === null ? null : parseReview(earlier);
@@ -153,13 +154,13 @@ function readPending(top, request, documents, { phase, document, round, path: fi
 
 // The rounds of one phase of one document: the answered review files, oldest
 // first, and the review of the round after them, if its file exists.
-function readRounds(top, request, documents, reviews, phase) {
+function readRounds(top, request, documents, reviews, fixedBase, phase) {
   const document = phase === 'spec' ? documents.spec : documents.plan;
   const files = reviews.filter((file) => file.phase === phase && file.document === document);
   const answered = files.filter((file) => file.answeredInHead);
   const round = answered.length + 1;
   const next = files.find((file) => file.round === round);
-  const { review, stale } = next ? readPending(top, request, documents, next) : { review: null, stale: [] };
+  const { review, stale } = next ? readPending(top, request, documents, fixedBase, next) : { review: null, stale: [] };
   return { document, round, answered, review, stale };
 }
 
@@ -317,7 +318,7 @@ function computeState(cwd, request) {
   const approvals = assessApprovals(top, documents, reviews);
   const rounds = {};
   for (const phase of PHASES) {
-    rounds[phase] = readRounds(top, request, documents, reviews, phase);
+    rounds[phase] = readRounds(top, request, documents, reviews, approvals.fixedBase, phase);
     const info = state.phases[phase];
     info.used = rounds[phase].answered.length + (rounds[phase].review?.valid ? 1 : 0);
     info.left = info.max - info.used;

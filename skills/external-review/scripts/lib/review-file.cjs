@@ -131,8 +131,8 @@ function parseFindings(lines, errors) {
   return findings;
 }
 
-// The rows of the first table in these lines, without its heading and
-// separator, as trimmed cells.
+// The rows of the first table in these lines as trimmed cells, its heading and
+// separator included.
 function firstTable(lines) {
   const isRow = (l) => /^ {0,3}\|/.test(l.text);
   const start = lines.findIndex(isRow);
@@ -142,22 +142,38 @@ function firstTable(lines) {
     if (!isRow(l) || l.line !== lines[start].line + table.length) break;
     table.push(l);
   }
-  return table.slice(2).map(({ text, line }) => ({
+  return table.map(({ text, line }) => ({
     line,
-    cells: text.trim().slice(1).split(/(?<!\\)\|/).map((cell) => cell.trim()),
+    cells: text.trim().slice(1).replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map((cell) => cell.trim()),
   }));
+}
+
+const FINDING_ID = /^[1-9]\d*\.[1-9]\d*$/;
+
+// Whether a recheck table starts with a heading and a separator of as many
+// cells. Without them, dropping two lines would lose rows without a word.
+function hasHeading([heading, separator]) {
+  const isSeparator = ({ cells }) => cells.every((cell) => /^:?-+:?$/.test(cell));
+  return separator !== undefined && isSeparator(separator) && !isSeparator(heading)
+    && heading.cells.length >= 2 && heading.cells.length === separator.cells.length
+    && !FINDING_ID.test(heading.cells[0]);
 }
 
 function parseRecheck(lines, errors) {
   const marker = lines.findIndex((l) => l.text === RECHECK_MARKER);
   if (marker === -1) return null;
-  const rows = firstTable(lines.slice(marker + 1));
-  if (!rows) return null;
+  const table = firstTable(lines.slice(marker + 1));
+  if (!table) return null;
+  if (!hasHeading(table)) {
+    errors.push(`recheck line ${table[0].line}: the table must start with a heading row and a separator row, `
+      + 'such as "| Finding | Status | Result |" and "|---|---|---|"');
+    return [];
+  }
 
   const recheck = [];
-  for (const { cells: [id, status = ''], line } of rows) {
+  for (const { cells: [id, status = ''], line } of table.slice(2)) {
     const open = /^open:\s*([1-9]\d*)$/.exec(status);
-    if (!/^[1-9]\d*\.[1-9]\d*$/.test(id)) {
+    if (!FINDING_ID.test(id)) {
       errors.push(`recheck line ${line}: "${id}" is not a finding id such as 1.2`);
     } else if (open) {
       recheck.push({ id, status: 'open', carriedBy: Number(open[1]) });
@@ -176,7 +192,7 @@ function parseRecheck(lines, errors) {
 function parseDecisions(lines, findings, errors) {
   const rows = [];
   const answered = new Set();
-  for (const { cells: [cell, word = ''], line } of firstTable(lines) ?? []) {
+  for (const { cells: [cell, word = ''], line } of firstTable(lines)?.slice(2) ?? []) {
     const number = /^[*_`#\s]*(\d+)[*_`.\s]*$/.exec(cell)?.[1];
     if (!/^\d+$/.test(cell)) {
       errors.push(`response line ${line}: "${cell}" must be the bare number of a finding`);

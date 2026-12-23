@@ -198,6 +198,40 @@ test('recheck with an extra or repeated row', () => {
   oneError(validateSecond(twice, previous), /1\.1/);
 });
 
+// A second round whose recheck table is exactly these lines.
+const withTable = (...lines) =>
+  second({ recheck: [] }).replace(/(<!-- recheck -->\n)(?:\|.*\n)+/, (all, marker) => `${marker}${lines.join('\n')}\n`);
+const TITLES = '| Finding | Status | Result |';
+
+test('recheck table without rows, for a previous round without findings', () => {
+  for (const separator of ['|---|---|---|', '| :-- | :-: | --: |', '|-|-|-']) {
+    assert.deepEqual(validateSecond(withTable(TITLES, separator), previousReview([])), [], separator);
+  }
+});
+
+test('recheck table without a heading row and a separator row', () => {
+  const line = '| 1.99 | open: 7 | unresolved |';
+  for (const lines of [
+    [line],
+    [line, line],
+    [line, '|---|---|---|'],
+    [TITLES],
+    [TITLES, line],
+    [TITLES, '|---|---|'],
+    [TITLES, '|---|---|--x|'],
+    [TITLES, '', '|---|---|---|'],
+    ['|---|---|---|', '|---|---|---|'],
+    ['| Finding |', '|---|'],
+  ]) {
+    oneError(validateSecond(withTable(...lines), previousReview([])), /^recheck line \d+: .*heading row and a separator row/);
+  }
+});
+
+test('recheck table without a heading does not lose its rows in silence', () => {
+  const errors = validateSecond(withTable('| 1.1 | resolved | x |', '| 1.2 | resolved | x |'), previousReview([f('P2'), f('P2')]));
+  assert.match(errors[0], /heading row and a separator row/);
+});
+
 test('recheck with an unknown status', () => {
   const errors = validateSecond(second({ recheck: [row('1.1', 'done')] }), previousReview([f('P2')]));
   assert.match(errors[0], /done/);
