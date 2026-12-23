@@ -1,0 +1,634 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const { makeRepo, reviewText } = require('./helpers/repo.cjs');
+
+const scripts = path.join(__dirname, '../../skills/external-review/scripts');
+const { computeState } = require(path.join(scripts, 'lib/state.cjs'));
+const { reviewPath, OPT_OUT_LINE } = require(path.join(scripts, 'lib/documents.cjs'));
+
+const CONFIG = '.superpowers.review.json';
+const SPEC = 'docs/superpowers/specs/2026-12-22-foo-design.md';
+const PLAN = 'docs/superpowers/plans/2026-12-23-foo.md';
+const PLAN_B = 'docs/superpowers/plans/2026-12-24-bar.md';
+const PLAN_TEXT = '# Plan\n\n**Spec:** [spec](../specs/2026-12-22-foo-design.md)\n';
+const PHASES = ['spec', 'plan', 'implementation'];
+const ONLY_PLAN = { mode: { spec: 'off', plan: 'manual', implementation: 'off' } };
+const ONLY_IMPLEMENTATION = { mode: { spec: 'off', plan: 'off', implementation: 'manual' } };
+
+const P2 = { severity: 'P2', title: 'wrong' };
+const P3 = { severity: 'P3', title: 'typo' };
+
+const codes = (state) => state.problems.map((problem) => problem.code);
+const modes = (state) => PHASES.map((phase) => state.phases[phase].mode);
+
+const setConfig = (r, config) =>
+  r.write(CONFIG, typeof config === 'string' ? config : JSON.stringify(config));
+
+// A repository with the config, the spec and the given plans, committed.
+function project({ config = {}, spec = '# Foo\n', plans = [] } = {}) {
+  const r = makeRepo();
+  setConfig(r, config);
+  r.write(SPEC, spec);
+  for (const plan of plans) r.write(plan, PLAN_TEXT);
+  r.commit('documents');
+  return r;
+}
+
+function writeReview(r, phase, document, round, options = {}) {
+  const file = reviewPath(phase, document, round);
+  const findings = options.verdict === 'changes-required' ? [P2] : [];
+  r.write(file, reviewText({ phase, round, commit: r.head(), verdict: 'approved', findings, ...options }));
+  return file;
+}
+
+function answeredReview(r, phase, document, round, options = {}) {
+  const file = writeReview(r, phase, document, round, { response: true, ...options });
+  r.commit(`${phase} review ${round}`);
+  return file;
+}
+
+const ask = (r, phase, document, extra = {}) =>
+  computeState(r.dir, { role: 'author', phase, document, ...extra });
+const askSpec = (r, extra) => ask(r, 'spec', SPEC, { commit: r.head(), ...extra });
+const askPlan = (r, extra) => ask(r, 'plan', PLAN, { commit: r.head(), ...extra });
+
+function run(...args) {
+  return spawnSync(process.execPath, [path.join(scripts, 'state.cjs'), ...args], { encoding: 'utf8' });
+}
+
+function assertUsageError(result) {
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /^[^\n]+\n$/);
+  assert.doesNotMatch(result.stderr, / {4}at /);
+}
+
+test('no config', () => {
+  const r = makeRepo();
+  r.write(SPEC, '# Foo\n');
+  r.commit('spec');
+  assert.deepEqual(askSpec(r), {
+    config: { status: 'none' },
+    reviewer: null,
+    request: { phase: 'spec', commit: r.git('rev-parse', 'HEAD'), base: null, head: null },
+    documents: {
+      spec: SPEC, plan: null, plans: [], sources: [], optOut: false,
+      inHead: { spec: false, plan: false }, commitBeforeExecution: false,
+    },
+    phases: {},
+    phase: null,
+    round: null,
+    reviewFile: null,
+    earlierReviews: [],
+    turn: 'none',
+    review: null,
+    problems: [],
+  });
+});
+
+test('invalid config', () => {
+  const s = askSpec(project({ config: '{"mode":"sometimes"}' }), { cli: 'claude' });
+  assert.equal(s.config.status, 'invalid');
+  assert.equal(s.config.path, CONFIG);
+  assert.equal(s.config.errors.length, 1);
+  assert.deepEqual(codes(s), ['config-invalid']);
+  assert.equal(s.turn, 'none');
+  assert.equal(s.reviewer, null);
+  assert.deepEqual(s.phases, {});
+});
+
+test('invalid config that is also disabled', () => {
+  const s = askSpec(project({ config: '{"enabled":false,"mode":"sometimes"}' }));
+  assert.deepEqual(codes(s), ['config-invalid']);
+});
+
+test('spec, nothing yet', () => {
+  const s = askSpec(project());
+  assert.equal(s.phase, 'spec');
+  assert.equal(s.round, 1);
+  assert.equal(s.turn, 'reviewer');
+  assert.equal(s.reviewFile, reviewPath('spec', SPEC, 1));
+  assert.equal(s.review, null);
+  assert.deepEqual(s.phases.spec,
+    { mode: 'manual', approved: false, reopened: false, used: 0, max: 4, left: 4 });
+  assert.equal(s.phases.implementation.max, 6);
+  assert.deepEqual(s.documents.inHead, { spec: true, plan: false });
+  assert.deepEqual(s.problems, []);
+});
+
+test('sources of the spec', () => {
+  const s = askSpec(project({ spec: '# Foo\n\n**Sources:** [brief](../brief.md)\n' }));
+  assert.deepEqual(s.documents.sources, ['docs/superpowers/brief.md']);
+});
+
+test('spec, review 1 pending', () => {
+  const r = project();
+  const file = writeReview(r, 'spec', SPEC, 1, { verdict: 'changes-required' });
+  const s = askSpec(r);
+  assert.equal(s.turn, 'author');
+  assert.equal(s.round, 1);
+  assert.equal(s.reviewFile, file);
+  assert.deepEqual(s.review, {
+    valid: true, errors: [], verdict: 'changes-required',
+    open: { P0: 0, P1: 0, P2: 1, P3: 0 }, upheld: [],
+  });
+  assert.deepEqual(s.problems, []);
+});
+
+test('spec, review 1 pending with an uncommitted response', () => {
+  const r = project();
+  writeReview(r, 'spec', SPEC, 1, { response: true });
+  const s = askSpec(r);
+  assert.equal(s.turn, 'author');
+  assert.equal(s.phases.spec.approved, false);
+});
+
+test('spec, review 1 committed without a response', () => {
+  const r = project();
+  const commit = r.head();
+  const file = writeReview(r, 'spec', SPEC, 1);
+  r.commit('review only');
+  assert.equal(askSpec(r, { commit }).turn, 'author');
+  fs.rmSync(path.join(r.dir, file));
+  assert.equal(askSpec(r, { commit }).turn, 'author');
+});
+
+test('spec, review 1 answered', () => {
+  const r = project();
+  const file = answeredReview(r, 'spec', SPEC, 1, { verdict: 'changes-required' });
+  const s = askSpec(r);
+  assert.equal(s.turn, 'reviewer');
+  assert.equal(s.round, 2);
+  assert.equal(s.reviewFile, reviewPath('spec', SPEC, 2));
+  assert.deepEqual(s.earlierReviews, [file]);
+  assert.equal(s.phases.spec.used, 1);
+  assert.deepEqual(s.problems, []);
+});
+
+test('invalid review file: reviewer turn, same round, not counted', () => {
+  const r = project();
+  const file = writeReview(r, 'spec', SPEC, 1, { findings: [P2] });
+  const s = askSpec(r);
+  assert.equal(s.turn, 'reviewer');
+  assert.equal(s.round, 1);
+  assert.equal(s.phases.spec.used, 0);
+  assert.equal(s.review.valid, false);
+  assert.deepEqual(codes(s), ['review-invalid']);
+  assert.ok(s.problems[0].message.includes(file));
+  assert.ok(s.problems[0].message.includes(s.review.errors[0]));
+});
+
+test('review file without a readable header', () => {
+  const r = project();
+  r.write(reviewPath('spec', SPEC, 1), 'Looks good.\n');
+  const s = askSpec(r);
+  assert.deepEqual(codes(s), ['review-invalid']);
+  assert.deepEqual(Object.keys(s.review), ['valid', 'errors']);
+});
+
+test('review of another commit than the requested one', () => {
+  const r = project();
+  const commit = r.git('rev-parse', '--short=7', 'HEAD~1');
+  writeReview(r, 'spec', SPEC, 1);
+  assert.deepEqual(codes(askSpec(r, { commit })), ['review-invalid']);
+  const unknown = askSpec(r, { commit: '0123abc' });
+  assert.deepEqual(codes(unknown), ['review-invalid']);
+  assert.match(unknown.review.errors[0], /not the expected commit 0123abc/);
+});
+
+test('pending review of an earlier phase than the requested one', () => {
+  const r = project({ plans: [PLAN] });
+  writeReview(r, 'spec', SPEC, 1);
+  r.write('note.md', 'x\n');
+  r.commit('note', 'note.md');
+  const s = askPlan(r);
+  assert.equal(s.phase, 'spec');
+  assert.equal(s.turn, 'author');
+  assert.equal(s.phases.spec.used, 1);
+  assert.deepEqual(s.problems, []);
+});
+
+test('approved review with one P3, not yet committed: author turn, no extra round', () => {
+  const r = makeRepo();
+  r.write(CONFIG, '{}');
+  r.write(SPEC, '# Foo\n');
+  const c = r.commit('spec');
+  r.write(reviewPath('spec', SPEC, 1),
+    reviewText({ phase: 'spec', round: 1, commit: c, verdict: 'approved', findings: [{ severity: 'P3', title: 't' }] }));
+  const s = computeState(r.dir, { role: 'author', phase: 'spec', document: SPEC, commit: c });
+  assert.equal(s.turn, 'author');
+  assert.equal(s.round, 1);
+  assert.equal(s.phases.spec.approved, false);
+  assert.equal(s.phases.spec.used, 1);
+  assert.deepEqual(s.problems, []);
+});
+
+test('the same after a switch to a new worktree', () => {
+  const r = project();
+  writeReview(r, 'spec', SPEC, 1, { findings: [P3] });
+  const s = askSpec(r.addWorktree('other'));
+  assert.equal(s.turn, 'reviewer');
+  assert.equal(s.round, 1);
+  assert.equal(s.phases.spec.used, 0);
+});
+
+test('approved and answered', () => {
+  const r = project({ plans: [PLAN] });
+  answeredReview(r, 'spec', SPEC, 1);
+  const s = askPlan(r);
+  assert.equal(s.phases.spec.approved, true);
+  assert.equal(s.phase, 'plan');
+});
+
+test('approved spec, request for the spec: the plan is due, but no plan is named', () => {
+  const r = project({ plans: [PLAN] });
+  answeredReview(r, 'spec', SPEC, 1);
+  answeredReview(r, 'plan', PLAN, 1);
+  const s = askSpec(r);
+  assert.equal(s.phase, 'plan');
+  assert.equal(s.round, null);
+  assert.equal(s.reviewFile, null);
+  assert.equal(s.turn, 'none');
+  assert.deepEqual(s.phases.plan,
+    { mode: 'manual', approved: false, reopened: false, used: 0, max: 4, left: 4 });
+});
+
+test('plan phase', () => {
+  const r = project({ plans: [PLAN] });
+  answeredReview(r, 'spec', SPEC, 1);
+  const s = askPlan(r);
+  assert.equal(s.phase, 'plan');
+  assert.equal(s.round, 1);
+  assert.equal(s.turn, 'reviewer');
+  assert.equal(s.reviewFile, reviewPath('plan', PLAN, 1));
+  assert.equal(s.documents.spec, SPEC);
+  assert.deepEqual(s.documents.inHead, { spec: true, plan: true });
+  assert.deepEqual(s.earlierReviews, []);
+});
+
+test('implementation phase', () => {
+  const r = project({ plans: [PLAN] });
+  answeredReview(r, 'spec', SPEC, 1);
+  answeredReview(r, 'plan', PLAN, 1);
+  const base = r.head();
+  r.write('upload.js', '1\n');
+  const head = r.commit('code');
+  const before = ask(r, 'implementation', PLAN, { base, head });
+  assert.equal(before.phase, 'implementation');
+  assert.equal(before.turn, 'reviewer');
+
+  writeReview(r, 'implementation', PLAN, 1, { base });
+  assert.equal(ask(r, 'implementation', PLAN, { base, head }).turn, 'author');
+  assert.deepEqual(codes(ask(r, 'implementation', PLAN, { base: `${base}~1`, head })), ['review-invalid']);
+
+  r.write(reviewPath('implementation', PLAN, 1), reviewText({
+    phase: 'implementation', round: 1, commit: head, base, verdict: 'approved', response: true,
+  }));
+  r.commit('answered');
+  const after = ask(r, 'implementation', PLAN, { base, head });
+  assert.equal(after.phase, null);
+  assert.equal(after.turn, 'none');
+  assert.equal(after.phases.implementation.approved, true);
+});
+
+test('phase off', () => {
+  const s = askPlan(project({ config: { mode: { spec: 'off' } }, plans: [PLAN] }));
+  assert.equal(s.phases.spec.mode, 'off');
+  assert.equal(s.phase, 'plan');
+});
+
+test('all off', () => {
+  const s = askSpec(project({ config: { mode: 'off' } }));
+  assert.equal(s.phase, null);
+  assert.equal(s.turn, 'none');
+  assert.deepEqual(modes(s), ['off', 'off', 'off']);
+});
+
+test('disabled', () => {
+  const s = askSpec(project({ config: { enabled: false, mode: { spec: 'auto' } } }));
+  assert.deepEqual(modes(s), ['off', 'off', 'off']);
+  assert.equal(s.config.enabled, false);
+  assert.equal(s.config.mode.spec, 'auto');
+  assert.deepEqual(s.config.edits, { tracked: true, staged: false, unstaged: false });
+  assert.equal(s.phase, null);
+});
+
+test('opt-out marker', () => {
+  const r = project({ spec: `# Foo\n\n${OPT_OUT_LINE}\n`, plans: [PLAN] });
+  const result = run('--role', 'author', '--phase', 'plan', '--document', PLAN, '-C', r.dir);
+  assert.equal(result.status, 0);
+  const s = JSON.parse(result.stdout);
+  assert.deepEqual(modes(s), ['off', 'off', 'off']);
+  assert.equal(s.documents.optOut, true);
+  assert.equal(s.documents.commitBeforeExecution, false);
+  assert.equal(s.turn, 'none');
+});
+
+test('next feature after an opt-out', () => {
+  const r = project({ spec: `# Foo\n\n${OPT_OUT_LINE}\n` });
+  const next = 'docs/superpowers/specs/2026-12-25-next-design.md';
+  r.write(next, '# Next\n');
+  const s = ask(r, 'spec', next, { commit: r.commit('next') });
+  assert.equal(s.phase, 'spec');
+  assert.equal(s.documents.optOut, false);
+});
+
+test('small change, only implementation on', () => {
+  const r = project({ config: ONLY_IMPLEMENTATION, plans: [PLAN] });
+  assert.equal(ask(r, 'implementation', PLAN).phase, 'implementation');
+});
+
+const capped = { maxCycles: { spec: 1 } };
+
+test("cap reached, reviewer's turn", () => {
+  const r = project({ config: capped });
+  answeredReview(r, 'spec', SPEC, 1, { verdict: 'changes-required' });
+  const s = askSpec(r);
+  assert.equal(s.round, 2);
+  assert.equal(s.phases.spec.left, 0);
+  assert.deepEqual(codes(s), ['cap-reached']);
+});
+
+test("cap reached, author's turn", () => {
+  const r = project({ config: capped });
+  writeReview(r, 'spec', SPEC, 1, { verdict: 'changes-required' });
+  const s = askSpec(r);
+  assert.equal(s.turn, 'author');
+  assert.deepEqual(codes(s), ['cap-reached']);
+  assert.deepEqual(codes(askSpec(r, { role: 'reviewer' })), []);
+});
+
+test('last allowed review approves', () => {
+  const r = project({ config: capped });
+  writeReview(r, 'spec', SPEC, 1);
+  const s = askSpec(r);
+  assert.equal(s.turn, 'author');
+  assert.deepEqual(s.problems, []);
+});
+
+test('extra rounds', () => {
+  const r = project({ config: capped });
+  answeredReview(r, 'spec', SPEC, 1, { verdict: 'changes-required' });
+  const s = askSpec(r, { extraRounds: 1 });
+  assert.deepEqual(s.problems, []);
+  assert.equal(s.phases.spec.max, 2);
+  assert.equal(s.phases.spec.left, 1);
+  assert.equal(s.phases.plan.max, 4);
+});
+
+test('granted round, seen from the reviewer', () => {
+  const r = project({ config: capped });
+  answeredReview(r, 'spec', SPEC, 1, { verdict: 'changes-required' });
+  const args = ['--phase', 'spec', '--document', SPEC, '--commit', r.head(), '-C', r.dir];
+  const result = run('--role', 'reviewer', ...args);
+  assert.equal(result.status, 0);
+  assert.equal(result.stderr, '');
+  const s = JSON.parse(result.stdout);
+  assert.deepEqual(s.problems, []);
+  assert.equal(s.round, 2);
+  assert.equal(s.turn, 'reviewer');
+
+  const author = (...extra) => codes(JSON.parse(run('--role', 'author', ...args, ...extra).stdout));
+  assert.deepEqual(author(), ['cap-reached']);
+  assert.deepEqual(author('--extra-rounds', '1', '--commits-only'), []);
+});
+
+test('the round after a granted one', () => {
+  const r = project({ config: capped });
+  answeredReview(r, 'spec', SPEC, 1, { verdict: 'changes-required' });
+  answeredReview(r, 'spec', SPEC, 2,
+    { verdict: 'changes-required', recheck: [{ id: '1.1', status: 'resolved' }] });
+  const s = askSpec(r);
+  assert.equal(s.round, 3);
+  assert.deepEqual(codes(s), ['cap-reached']);
+});
+
+test('resolved request', () => {
+  const r = project({ plans: [PLAN] });
+  const first = r.git('rev-parse', 'HEAD~1');
+  const full = r.git('rev-parse', 'HEAD');
+  assert.deepEqual(askSpec(r).request, { phase: 'spec', commit: full, base: null, head: null });
+  assert.deepEqual(
+    ask(r, 'implementation', PLAN, { base: first.slice(0, 7), head: full.slice(0, 7) }).request,
+    { phase: 'implementation', commit: null, base: first, head: full });
+  assert.equal(askSpec(r, { commit: '0123abc' }).request.commit, null);
+});
+
+test('commit before execution', () => {
+  const answer = (config) =>
+    askPlan(project({ config, plans: [PLAN] })).documents.commitBeforeExecution;
+  assert.equal(answer(ONLY_IMPLEMENTATION), true);
+  assert.equal(answer({ mode: { implementation: 'off' } }), false);
+  assert.equal(answer({ enabled: false }), false);
+});
+
+test('spec request finds the plan', () => {
+  assert.deepEqual(askSpec(project({ plans: [PLAN] })).documents.plans, [PLAN]);
+});
+
+test('the plan of the request is listed before it is committed', () => {
+  const r = project({ plans: [PLAN] });
+  r.write(PLAN_B, PLAN_TEXT);
+  assert.deepEqual(ask(r, 'plan', PLAN_B).documents.plans, [PLAN, PLAN_B]);
+  assert.deepEqual(ask(r, 'plan', PLAN).documents.plans, [PLAN]);
+});
+
+test('two plans, A approved', () => {
+  const r = project({ config: ONLY_PLAN, plans: [PLAN, PLAN_B] });
+  answeredReview(r, 'plan', PLAN, 1);
+  const b = ask(r, 'plan', PLAN_B, { commit: r.head() });
+  assert.equal(b.phases.plan.approved, false);
+  assert.equal(b.phases.plan.used, 0);
+  assert.equal(b.round, 1);
+  assert.deepEqual(b.earlierReviews, []);
+  assert.equal(askPlan(r).phases.plan.approved, true);
+});
+
+test('two plans, A needs changes', () => {
+  const r = project({ config: ONLY_PLAN, plans: [PLAN, PLAN_B] });
+  answeredReview(r, 'plan', PLAN, 1, { verdict: 'changes-required' });
+  const b = ask(r, 'plan', PLAN_B, { commit: r.head() });
+  assert.equal(b.round, 1);
+  assert.equal(b.phases.plan.used, 0);
+  assert.equal(b.reviewFile, reviewPath('plan', PLAN_B, 1));
+  assert.equal(askPlan(r).round, 2);
+});
+
+test('opt-out, plan only in the main worktree', () => {
+  const r = project({ spec: `# Foo\n\n${OPT_OUT_LINE}\n` });
+  const other = r.addWorktree('feature');
+  r.write(PLAN, PLAN_TEXT);
+  for (const document of [PLAN, path.join(r.dir, PLAN)]) {
+    const s = ask(other, 'plan', document);
+    assert.equal(s.documents.optOut, true);
+    assert.equal(s.documents.plan, PLAN);
+    assert.deepEqual(modes(s), ['off', 'off', 'off']);
+    assert.equal(s.turn, 'none');
+    assert.deepEqual(s.problems, []);
+  }
+});
+
+test('opt-out, plan and spec only in the main worktree', () => {
+  const r = makeRepo();
+  const other = r.addWorktree('feature');
+  setConfig(r, {});
+  r.write(SPEC, `${OPT_OUT_LINE}\n`);
+  r.write(PLAN, PLAN_TEXT);
+  const s = ask(other, 'implementation', PLAN);
+  assert.equal(s.config.source, 'main');
+  assert.equal(s.documents.optOut, true);
+  assert.deepEqual(s.problems, []);
+});
+
+test('plan only in the main worktree, no opt-out', () => {
+  const r = project();
+  const other = r.addWorktree('feature');
+  r.write(PLAN, PLAN_TEXT);
+  for (const document of [PLAN, path.join(r.dir, PLAN)]) {
+    const s = ask(other, 'implementation', document);
+    assert.deepEqual(codes(s), ['artifact-missing']);
+    assert.ok(s.problems[0].message.includes(PLAN));
+    assert.equal(s.turn, 'none');
+  }
+});
+
+test('all off, plan missing', () => {
+  for (const config of [{ mode: 'off' }, { enabled: false }]) {
+    const s = askPlan(project({ config }));
+    assert.equal(s.turn, 'none');
+    assert.deepEqual(s.problems, []);
+  }
+});
+
+test('upheld', () => {
+  const r = project();
+  answeredReview(r, 'spec', SPEC, 1, {
+    verdict: 'changes-required',
+    findings: [P2, P2],
+    response: { rows: [{ finding: 1, decision: 'fixed' }, { finding: 2, decision: 'rejected' }] },
+  });
+  writeReview(r, 'spec', SPEC, 2, {
+    verdict: 'changes-required',
+    recheck: [{ id: '1.1', status: 'resolved' }, { id: '1.2', status: 'open: 1' }],
+    upheld: ['1.2'],
+  });
+  const s = askSpec(r);
+  assert.equal(s.turn, 'author');
+  assert.deepEqual(s.review.upheld, ['1.2']);
+  assert.deepEqual(codes(s), ['upheld']);
+  assert.match(s.problems[0].message, /1\.2/);
+});
+
+test('missing artifact', () => {
+  const r = project();
+  const missing = (phase, document, name) => {
+    const s = ask(r, phase, document);
+    assert.deepEqual(codes(s), ['artifact-missing']);
+    assert.ok(s.problems[0].message.includes(name), s.problems[0].message);
+    assert.equal(s.turn, 'none');
+    assert.equal(s.reviewFile, null);
+  };
+  missing('plan', PLAN, PLAN);
+  missing('spec', 'docs/none.md', 'docs/none.md');
+  missing('spec', '../outside.md', '../outside.md');
+
+  r.write(PLAN, '# Plan\n');
+  missing('plan', PLAN, '**Spec:**');
+
+  r.write(PLAN, '# Plan\n\n**Spec:** docs/gone.md\n');
+  missing('plan', PLAN, 'docs/gone.md');
+});
+
+test('reviewer settings', () => {
+  const codex = { model: 'some-model', effort: 'high' };
+  const r = project({ config: { reviewer: { codex } } });
+  assert.deepEqual(askSpec(r, { cli: 'claude' }).reviewer, { cli: 'codex', ...codex });
+  assert.deepEqual(askSpec(r, { cli: 'codex' }).reviewer, { cli: 'claude' });
+  assert.equal(askSpec(r).reviewer, null);
+});
+
+test('run from a subfolder', () => {
+  const r = project();
+  answeredReview(r, 'spec', SPEC, 1, { verdict: 'changes-required' });
+  const request = { role: 'author', phase: 'spec', document: SPEC, commit: r.head() };
+  const fromTop = computeState(r.dir, request);
+  assert.equal(fromTop.round, 2);
+  assert.equal(fromTop.config.path, CONFIG);
+  assert.deepEqual(computeState(path.join(r.dir, 'docs'), request), fromTop);
+});
+
+test('document as an absolute path', () => {
+  const r = project();
+  const expected = askSpec(r);
+  assert.deepEqual(ask(r, 'spec', path.join(r.dir, SPEC), { commit: r.head() }), expected);
+  assert.deepEqual(ask(r, 'spec', `./${SPEC}`, { commit: r.head() }), expected);
+
+  const link = path.join(makeRepo().dir, 'link');
+  fs.symlinkSync(r.dir, link);
+  assert.deepEqual(ask(r, 'spec', path.join(link, SPEC), { commit: r.head() }), expected);
+});
+
+test('path with a space', () => {
+  const r = project();
+  const spec = 'docs/my specs/foo design.md';
+  r.write(spec, '# Foo\n');
+  r.commit('spec');
+  const file = writeReview(r, 'spec', spec, 1);
+  const s = ask(r, 'spec', spec, { commit: r.head() });
+  assert.equal(file, 'docs/my specs/foo design.review-1.md');
+  assert.equal(s.reviewFile, file);
+  assert.equal(s.turn, 'author');
+});
+
+test('detached HEAD', () => {
+  const r = project();
+  r.git('checkout', '-q', '--detach');
+  const s = askSpec(r);
+  assert.equal(s.phase, 'spec');
+  assert.equal(s.round, 1);
+  assert.equal(s.turn, 'reviewer');
+  assert.deepEqual(s.problems, []);
+});
+
+const specArgs = ['--role', 'author', '--phase', 'spec', '--document', SPEC];
+
+test('command line outside a repository', () => {
+  const r = makeRepo();
+  fs.rmSync(path.join(r.dir, '.git'), { recursive: true });
+  assertUsageError(run(...specArgs, '-C', r.dir));
+});
+
+test('command line, repository without a commit', () => {
+  const r = makeRepo();
+  fs.rmSync(path.join(r.dir, '.git'), { recursive: true });
+  r.git('init', '-q');
+  const result = run(...specArgs, '-C', r.dir);
+  assertUsageError(result);
+  assert.match(result.stderr, /no commit/);
+});
+
+test('command line, usage errors', () => {
+  const { dir } = project();
+  const cases = [
+    [],
+    ['--role', 'judge', '--phase', 'spec', '--document', SPEC],
+    ['--role', 'author', '--phase', 'design', '--document', SPEC],
+    ['--role', 'author', '--phase', 'spec'],
+    [...specArgs, '--cli', 'gemini'],
+    [...specArgs, '--extra-rounds', '1.5'],
+    [...specArgs, '--extra-rounds='],
+    [...specArgs, '--extra-rounds=-1'],
+    [...specArgs, '--base', 'HEAD', '--head', 'HEAD'],
+    [...specArgs, '--bogus'],
+    [...specArgs, 'extra'],
+    ['--role', 'author', '--phase', 'implementation', '--document', PLAN, '--commit', 'HEAD'],
+    ['--role', 'author', '--phase', 'implementation', '--document', PLAN, '--base', 'HEAD'],
+  ];
+  for (const args of cases) assertUsageError(run(...args, '-C', dir));
+  assertUsageError(run(...specArgs, '-C', path.join(dir, 'none')));
+});
