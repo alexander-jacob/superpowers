@@ -78,3 +78,55 @@ test('reviewer.md passes the fingerprint of the command to the state script', ()
     assert.ok(text.includes(part), `reviewer.md does not mention ${part}`);
   }
 });
+
+// The text of the section of author.md whose heading starts with `## <number>.`
+function authorSection(number) {
+  const all = lines('author.md');
+  const start = all.findIndex((line) => line.startsWith(`## ${number}. `));
+  assert.notEqual(start, -1, `author.md has no section ${number}`);
+  const end = all.findIndex((line, index) => index > start && line.startsWith('## '));
+  return all.slice(start, end === -1 ? undefined : end).join('\n');
+}
+
+test('author.md prints the fingerprint and handles its refusal', () => {
+  const [, block] = /^```\n([\s\S]*?)^```$/m.exec(authorSection(4)) ?? [];
+  assert.ok(block, 'section 4 has no block to print');
+  assert.match(block, /^ {4}<prefix>superpowers:external-review review spec \S+ \S+ skill=<fingerprint>$/m);
+  assert.ok(authorSection(1).includes('`skill.fingerprint`'), 'section 1 does not name `skill.fingerprint`');
+  assert.ok(authorSection(4).includes('`skill.fingerprint`'), 'section 4 does not name `skill.fingerprint`');
+  assert.ok(authorSection(12).includes('`skill-mismatch`'), 'section 12 does not handle `skill-mismatch`');
+});
+
+test('author.md and reviewer.md call the scripts with options they have', () => {
+  const optionsOf = (script) => {
+    const [, block] = /\n {4}options: \{\n([\s\S]*?)\n {4}\},\n/.exec(read(`scripts/${script}`)) ?? [];
+    assert.ok(block, `${script} has no options block`);
+    const names = [...block.matchAll(/^ +'?([a-z-]+)'?: \{/gm)].map((match) => `--${match[1]}`);
+    const shorts = [...block.matchAll(/short: '(\w)'/g)].map((match) => `-${match[1]}`);
+    return [...names, ...shorts];
+  };
+  for (const file of ['author.md', 'reviewer.md']) {
+    // A call that goes on in the next line ends with "\".
+    const calls = [...read(file).replace(/\\\n/g, ' ').matchAll(/^.*scripts\/(state|check-review)\.cjs.*$/gm)];
+    assert.ok(calls.length > 0, `${file} calls no script`);
+    for (const [line, name] of calls) {
+      const known = optionsOf(`${name}.cjs`);
+      const used = [...line.matchAll(/(?<=\s)--?[a-zA-Z][a-z-]*/g)].map((match) => match[0]);
+      for (const option of used) {
+        assert.ok(known.includes(option), `${file}: ${name}.cjs has no option ${option}`);
+      }
+    }
+  }
+});
+
+test('only the last section of author.md names plugin commands, as the human partner\'s', () => {
+  const command = /plugin (?:remove|add|install)/;
+  assert.doesNotMatch(read('reviewer.md'), command);
+  assert.doesNotMatch(read('SKILL.md'), command);
+  const [before, prefixes] = read('author.md').split(`\n${PREFIXES_HEADING}\n`);
+  assert.doesNotMatch(before, command);
+  assert.match(prefixes, command);
+  const words = prefixes.replace(/\s+/g, ' ');
+  assert.match(words, /human partner/);
+  assert.match(words, /never run/i);
+});

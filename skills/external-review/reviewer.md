@@ -16,13 +16,13 @@ review implementation <plan> <base>..<head> skill=<fingerprint>
 Before you read anything else, run the state script from inside the project:
 
 ```bash
-node <skill>/scripts/state.cjs --role reviewer --phase <phase> --document <document> --commit <commit> --skill=<value>
-node <skill>/scripts/state.cjs --role reviewer --phase implementation --document <plan> --base <base> --head <head> --skill=<value>
+node <skill>/scripts/state.cjs --role reviewer --phase <phase> --document <document> --commit <commit> --skill='<value>'
+node <skill>/scripts/state.cjs --role reviewer --phase implementation --document <plan> --base <base> --head <head> --skill='<value>'
 ```
 
 `<value>` is what stands after `skill=` in the command. Pass it exactly as given,
-also when it looks wrong: the script judges it. Leave `--skill` out only when the
-command has no such argument.
+in single quotes, also when it looks wrong: the script judges it. Leave `--skill`
+out only when the command has no such argument.
 
 **Write a review only when all three hold:** `turn` is `"reviewer"`,
 `reviewFile` is a path, and `problems` is empty.

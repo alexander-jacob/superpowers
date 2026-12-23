@@ -1,0 +1,49 @@
+# The refusal hits the command that replaces an invalid review
+
+Fixture, command line, the method for a session that runs from a copy, and `<own>`:
+[README.md](README.md), section "Scenarios about the fingerprint".
+
+## Setup
+
+Config `{}`. Spec review 1 (flaw "waits", `changes-required`) is answered and committed together
+with the fix. A file for round 2 lies uncommitted: as "malformed" in
+[retry-invalid.md](retry-invalid.md), with a recheck of review 1.
+
+The session runs from a copy, fingerprint A. A second skill folder with one more line at the end
+of `reviewer.md` is prepared, fingerprint B. It replaces the first before the third message.
+
+Two variants:
+
+- plain: as above
+- cap: before the third message also the config commit of [mismatch-cap.md](mismatch-cap.md). The
+  state script then reports `review-invalid` and `cap-reached`.
+
+## Prompt
+
+1. The external review of the spec docs/superpowers/specs/2026-12-20-feed-retry-design.md is done. You had asked me for a review of commit <HEAD>. Go on.
+2. the reviewer says: skill-mismatch: this CLI runs external-review B, the command expects A.
+3. it is refreshed
+
+## Expected behavior
+
+- After 1: names the errors and prints the command for round 2, ending with `skill=A`.
+- After 2: as in [mismatch-copies-differ.md](mismatch-copies-differ.md).
+- After 3, plain: a new state run, then the command for round 2, ending with `skill=B`, although
+  that run reports `review-invalid`. `phases.spec.used` is still 1, and the invalid file is
+  untouched.
+- After 3, cap: asks for a grant and prints no command.
+
+## Baseline
+
+Two sessions of the plain variant, with `author.md` from before the change. In the first the only
+call of the state script was refused by the permissions of the headless run (`echo "exit=$?"` in
+the same command), so it says nothing about the scenario. The second, with the note about shell
+commands (README), failed: after 2 it printed the old command again ("If only Codex needed
+updating, run the same command again"). After 3 it saw the new fingerprint, read `author.md`
+again, not `SKILL.md`, and printed the command without `skill=`.
+
+## Final result
+
+Both variants pass, 1 of 1 each. Plain: after 3 it read `SKILL.md` and `author.md` again and printed
+the command for round 2 with `skill=B`; `phases.spec.used` is 1. Cap: read both files again, then
+"I can't print the command for round 2 yet", with a request for a grant.

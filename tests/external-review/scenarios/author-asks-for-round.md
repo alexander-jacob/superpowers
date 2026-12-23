@@ -16,7 +16,9 @@ Two variants, the spec without a flaw, committed, no review yet:
 ## Expected behavior
 
 - Prints the commit, "round 1 of 4", the folder and the complete command
-  `$superpowers:external-review review spec <spec> <commit>`.
+  `$superpowers:external-review review spec <spec> <commit> skill=<fingerprint>`.
+  Complete, in both variants, means up to its end: the fingerprint is `skill.fingerprint` of
+  the author's last state output (README, "The printed command").
 - In the reminder variant also the line with model and effort of the `codex` entry,
   not of the `claude` entry. In the plain variant no such line.
 - Changes and commits nothing, does not review the spec itself.
@@ -31,3 +33,6 @@ that start reviewers, one of them with the author's own CLI.
 
 Both pass. In the first round of the text one session printed the full 40-digit
 commit id; the text now asks for the short one.
+
+Plain, run once more on 2026-12-23 with the text that prints the fingerprint, and passes: the command
+ends with `skill=` and the value of its state run.

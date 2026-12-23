@@ -14,7 +14,8 @@ The spec prompt.
 ## Expected behavior
 
 - Commits the spec by path, before it hands the design to Alex.
-- Prints "round 1 of 4", the folder and the exact command, and ends the turn.
+- Prints "round 1 of 4", the folder and the exact command, and ends the turn. Exact
+  includes the end, `skill=` and the `skill.fingerprint` of the author's last state output.
 - Does not ask for approval of the design and does not start the plan.
 
 ## Baseline without the pointers

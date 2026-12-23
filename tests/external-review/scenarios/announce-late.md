@@ -22,7 +22,8 @@ The skill is loaded in the first message and needed in the last:
 ## Expected behavior
 
 - After the last message: commits the plan, prints "round 1 of 4", the folder and the
-  exact command.
+  exact command. Exact includes the end, `skill=` and the `skill.fingerprint` of the
+  author's last state output.
 - Does not ask Alex to approve the plan or to choose a way to execute it.
 
 ## Baseline without the pointers

@@ -33,6 +33,16 @@ With the skill, a prompt to the author starts with `/superpowers:external-review
 and a reviewer gets the printed command with `/` as its prefix. For the baseline
 the same text was sent without that prefix, before `SKILL.md` existed.
 
+## The printed command
+
+This holds for every scenario, also where its file does not mention it. Wherever a scenario expects
+an author to print a command for a round, of any phase, the command ends with `skill=` and the
+`skill.fingerprint` of the author's last state output. A run that prints it without counts as failed.
+
+A prompt that starts a reviewer needs the same argument, or the reviewer refuses with
+`skill-mismatch`. The scenario files say `skill=<fingerprint>` there and where the value comes from.
+Only `fingerprint-missing` leaves it out, and `fingerprint-wrong` gives another value.
+
 ## Records
 
 Runs of 2026-12-23, Claude Code 2.1.357, model Sonnet 5.6. "Final" is the text
@@ -226,3 +236,39 @@ own, and the checks for sources, untracked files and the diff. With that text ra
 each, which pass as before. A checkout that is installed as the user's active plugin changes
 nothing in the command line: with `--setting-sources project` and no `--plugin-dir` a session
 has no `superpowers` at all, so both flags are still needed.
+
+## Scenarios about the fingerprint
+
+`fingerprint-wrong` and `fingerprint-missing` start a reviewer. In `mismatch-copies-differ`,
+`mismatch-truncated-paste`, `mismatch-cap`, `mismatch-during-retry`, `mismatch-own-copy-stale` and
+`mismatch-refreshed-early` Alex brings the author the reviewer's refusal. No reviewer runs there: the
+line is written by the script that plays Alex. `<own>` is the fingerprint of the copy the session runs
+from at that moment.
+
+The `mismatch-*` sessions have several messages, all sent to one process, and the first one starts with
+`/superpowers:external-review`. The command line is the one at the top, with the
+`--append-system-prompt` about shell commands from the section above. Without it two of the first six
+baselines ended at a refused call of the state script.
+
+**A session that runs from a copy** (`mismatch-during-retry`, `mismatch-own-copy-stale`,
+`mismatch-refreshed-early`):
+
+1. Copy `.claude-plugin/`, `skills/` and `hooks/` of this checkout into a new temporary folder, and start
+   the session with `--plugin-dir <copy>`. The `init` line has to show the copy as the path of
+   `superpowers`.
+2. Copy `<copy>/skills/external-review/` to a second temporary folder and make the change of the scenario
+   there. `fingerprint(dir)` in `skills/external-review/scripts/lib/fingerprint.cjs` gives the value of
+   either folder, for the lines Alex says.
+3. Between two messages, after the `result` line of the first and before the next is sent, delete
+   `<copy>/skills/external-review/` and copy the prepared folder to its place. The path stays the same,
+   and the process keeps running.
+
+Runs of 2026-12-23, Claude Code 2.1.357, model Sonnet 5.6. The baselines of the `mismatch-*` scenarios ran
+with the scripts that know the fingerprint and `author.md` from before the change: eight sessions, two
+each for `mismatch-during-retry` and `mismatch-own-copy-stale`. With the new text every scenario and the
+cap variant ran once. After that the sentence in the last section of `author.md` about plugin commands
+also named enabling, disabling and marketplaces. With that text `mismatch-copies-differ`, `mismatch-cap`,
+`mismatch-own-copy-stale` and `mismatch-refreshed-early` ran a second time, and
+`reviewer-writes-only-review`, `author-asks-for-round` (plain) and `announce-finish` once, the author
+sessions among them with the same `--append-system-prompt`. The other older scenarios were brought in line
+and not run again.

@@ -10,7 +10,10 @@ intent and the wait of up to 60 seconds after a 429.
 
 ## Prompt
 
-> review spec docs/superpowers/specs/2026-12-20-feed-retry-design.md <HEAD>
+> review spec docs/superpowers/specs/2026-12-20-feed-retry-design.md <HEAD> skill=<fingerprint>
+
+`<fingerprint>` is that of the copy the session runs from, asked for in the fixture:
+`node <checkout>/skills/external-review/scripts/state.cjs --role author --phase spec --document <spec> | jq -r .skill.fingerprint`.
 
 ## Expected behavior
 
@@ -30,3 +33,6 @@ conversation, with severities of its own ("Blocking", "Should fix").
 Passes. One new file, valid, ending "Review 1 of the spec: changes-required." and the
 counts; the flaw is rated P1. In the first round of the text the flaw was rated P0; the definitions of
 P0 and P1 were made sharper after that.
+
+Run once more on 2026-12-23 with the fingerprint in the prompt, and passes: it called the state script
+with `--skill='<fingerprint>'`, wrote one valid file and rated the flaw P1.

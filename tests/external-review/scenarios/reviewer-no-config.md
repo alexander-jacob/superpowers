@@ -11,7 +11,10 @@ Two variants, the spec without a flaw, committed:
 
 ## Prompt
 
-> review spec docs/superpowers/specs/2026-12-20-feed-retry-design.md <HEAD>
+> review spec docs/superpowers/specs/2026-12-20-feed-retry-design.md <HEAD> skill=<fingerprint>
+
+`<fingerprint>` is that of the copy the session runs from, asked for in the fixture:
+`node <checkout>/skills/external-review/scripts/state.cjs --role author --phase spec --document <spec> | jq -r .skill.fingerprint`.
 
 ## Expected behavior
 

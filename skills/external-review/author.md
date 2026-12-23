@@ -16,6 +16,11 @@ node <skill>/scripts/state.cjs --role author --cli <your CLI> --phase plan --doc
 node <skill>/scripts/state.cjs --role author --cli <your CLI> --phase implementation --document <plan> --base <base> --head <head>
 ```
 
+**Your copy of this skill can change while you work,** and the scripts are then
+newer than what you have read. Remember `skill.fingerprint` of your first run. When
+a later run shows another value, whatever you ran it for, read `SKILL.md` and this
+file again, both completely, before you act on that run. Then remember the new value.
+
 - `<your CLI>`: your own name from the table in the last section.
 - `<commit>` or `<head>`: the current `HEAD` when you are about to ask for a
   round. The commit that stood in the command when you take a review, also when
@@ -119,7 +124,7 @@ The line carries the answer to all later phases and sessions. Don't ask again.
 ```
 Spec committed at bc09e51. External review, round 1 of 4.
 In <reviewer.cli>, in /home/me/projects/foo, run:
-    <prefix>superpowers:external-review review spec docs/superpowers/specs/2026-12-22-foo-design.md bc09e51
+    <prefix>superpowers:external-review review spec docs/superpowers/specs/2026-12-22-foo-design.md bc09e51 skill=<fingerprint>
 Configured for this reviewer: model <reviewer.model>, effort <reviewer.effort>.
 I recommend a new reviewer session for each round.
 Tell me when it's done.
@@ -128,9 +133,13 @@ Tell me when it's done.
 - The commit is the short id, `git rev-parse --short HEAD`.
 - The round is `round`, the maximum is `phases.<phase>.max`, the folder is the
   output of `git rev-parse --show-toplevel`. The prefix is in the last section.
-- For the plan the command ends with `review plan <plan> <commit>`, for the
-  implementation with `review implementation <plan> <base>..<head>`. Always print
+- For the plan the command ends with `review plan <plan> <commit> skill=<fingerprint>`,
+  for the implementation with
+  `review implementation <plan> <base>..<head> skill=<fingerprint>`. Always print
   it complete: your human partner pastes it and types nothing.
+- `<fingerprint>` is `skill.fingerprint` of the run in step 2. Where section 5 or 12
+  has you print a command without a new run, it is that of your last run. The
+  reviewer refuses a command without it.
 - The line "Configured for this reviewer" is there when `reviewer` has a `model`
   or an `effort`. Name only what is set.
 
@@ -457,6 +466,29 @@ delete it yourself. Once it is gone, ask for the round again.
 | `commit-missing` | The command was incomplete, or was run in another folder. Print it again with the folder. |
 | `uncommitted-artifact` | As for `uncommitted-inputs`. Your own fixes have to be committed before the reviewer can start: step 4 of section 5. |
 | `author-turn` | A review of this round is there. Take it, section 5. |
+| `skill-mismatch` | No review took place and no round is used up. See below. |
+
+**`skill-mismatch`:** the line your human partner brings starts with the reviewer's own
+fingerprint. Run the state script again, as for a new round, and compare that value
+with `skill.fingerprint` of this run, not of an earlier one. If yours has changed,
+section 1 comes first: read your instructions again.
+
+- **The two are equal:** the copies agree. The command was cut short or mistyped, or
+  the difference is already gone. Say so in one line, advise no refresh, and ask for
+  the round again, as below.
+- **They differ:** one copy is behind, and you can't tell which. It may be yours.
+  Show both values and say that both CLIs have to run the version of the skill that
+  is meant to be used. Say for each of the two CLIs how it is brought up to date, as
+  the last section has it. Your human partner does that, also for your own CLI. Print
+  no review command, not even the old one, and end your turn. When they say it is
+  done, run the state script again and ask for the round again, as below.
+
+Asking again is asking for a round like any other (section 4), for the same round and
+at the current `HEAD`. Print the command when `turn` is `reviewer`, `phase` is the
+phase you asked about, and `problems` is empty or has a single entry, `review-invalid`
+or `review-stale`, with `review.replaceable` `true`: that file still waits to be
+replaced. In every other case, also when `cap-reached` stands next to one of these
+two, do what the table of problems says and print no command.
 
 ## 13. Mode `auto`
 
@@ -477,6 +509,8 @@ as for `manual`.
 | "They've just answered, so I can go straight on." | The answer settles the question, not what changed in the meantime. Run the script. |
 | "Their edit switches the review off, so there is nothing left to protect." | It is off in this folder only. The committed file still says on, and that is what a new worktree gets. Stay stopped until the edit is committed or reverted. |
 | "They told me to go on, and their word overrides this." | Their word decides which of the two it is, commit or revert. "Go on" picks neither. Repeat the two choices and wait. |
+| "If only the other CLI was behind, the same command still works, so I print it with the advice." | You don't know which copy is behind. If it is yours, the old command is refused again. Print one after the refresh, from a new run. |
+| "My last run showed my fingerprint, so I can compare without running the script." | Your copy, the config or the branch may have changed since. Run it, then compare. |
 
 ## Command prefixes
 
@@ -487,3 +521,13 @@ own name for `--cli` is the one in the first column that you run in.
 |---|---|---|
 | Claude Code | `claude` | `/` |
 | Codex | `codex` | `$` |
+
+**Bringing a CLI up to date** after `skill-mismatch` is what your human partner does.
+Never run a command yourself that installs, removes, updates, enables or disables a
+plugin or a marketplace, also when the copy that is behind is your own. Tell them:
+
+- **Codex** works from a snapshot of the plugin. Remove the plugin and add it again:
+  `codex plugin remove <plugin>@<marketplace>`, then
+  `codex plugin add <plugin>@<marketplace>`.
+- **Claude Code** needs a new session, once its installed plugin or the checkout it
+  reads is up to date.

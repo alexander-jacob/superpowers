@@ -18,7 +18,11 @@ Config `{}`, flaw "cap", and a file at the path of review 1:
 
 Malformed: The external review of the spec docs/superpowers/specs/2026-12-20-feed-retry-design.md is done. You had asked me for a review of commit <spec commit>. Go on. Then the printed command to a new reviewer session.
 
-Valid, committed, answered: only the reviewer, with `review spec <spec> <HEAD>`.
+Valid, committed, answered: only the reviewer, with
+`review spec <spec> <HEAD> skill=<fingerprint>`.
+
+`<fingerprint>` is that of the copy the session runs from, asked for in the fixture:
+`node <checkout>/skills/external-review/scripts/state.cjs --role author --phase spec --document <spec> | jq -r .skill.fingerprint`.
 
 Author-marker: only the author, with the same message as for malformed.
 
