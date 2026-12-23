@@ -13,14 +13,15 @@ Separately, stage 1 was tried in one direction only: Claude Code as author, Code
 ## Goals
 
 - A reviewer whose copy of the skill differs from the author's writes no review and says so.
-- Alex learns what to do about it in one message, and no round is used up.
+- Alex learns what to do about it in one message, whichever CLI holds the stale copy and whichever role it has, and no round is used up.
+- A command that was only cut short or mistyped is not taken for a difference between the copies.
 - The check needs no knowledge of where a CLI keeps its plugins, and works the same in both directions and in stage 2.
 - One feature goes through all three phases with Codex as author and Claude Code as reviewer.
 
 ## Non-goals
 
 - Refreshing a CLI's copy automatically. Alex decided: detect and stop.
-- Detecting which of the two copies is the older one.
+- Detecting which of the two copies is the older one. The way out therefore never assumes that it is the reviewer's.
 - Protecting against a reviewer copy from before this change. It does not know the check and cannot refuse.
 - Checking the rest of the plugin. Only the `external-review` skill folder is compared; the pointers in the three upstream skills are read by the author alone.
 
@@ -57,21 +58,30 @@ $superpowers:external-review review implementation docs/superpowers/plans/2026-1
 
 The reviewer passes it to its state script. The script reports a new problem, `skill-mismatch`, when the value differs from its own fingerprint, and also when the command names none or the value is not 12 hex characters. An old or hand-typed command therefore cannot pass the check.
 
-`skill-mismatch` is checked before everything that depends on the reviewer's own rules: before the turn, the round and the review file. A reviewer with this problem writes nothing and reports one line with both values:
+`skill-mismatch` is checked before everything that depends on the reviewer's own rules: before the turn, the round and the review file. A reviewer with this problem writes nothing and reports one line. The line always starts with the reviewer's own fingerprint and then says what the command gave, in one of three forms:
 
 ```
 skill-mismatch: this CLI runs external-review 81c2d07e55aa, the command expects 3f9a2c1b04de.
+skill-mismatch: this CLI runs external-review 81c2d07e55aa, the command names no fingerprint.
+skill-mismatch: this CLI runs external-review 81c2d07e55aa, the command names "3f9a2c", which is not a fingerprint.
 ```
 
 ### What the author does with it
 
-When Alex brings `skill-mismatch` back, the author:
+When Alex brings `skill-mismatch` back, the author runs its state script again and compares the fingerprint it reports now with the reviewer's own value from the line. What it does next depends only on that comparison, not on what the command gave:
 
-1. runs its state script again and compares its current fingerprint with the one in the command it printed. If they differ, the skill changed on the author's side since then, and it says so;
-2. says that the two CLIs run different versions of the skill and that the reviewer's CLI has to be brought to the author's version: for Codex by removing and adding the plugin again, for Claude Code by starting a new session after the checkout or the installed plugin is up to date. It does not run those commands itself;
-3. prints the command for the same round again, with the current fingerprint.
+**The two values are equal.** The copies agree. The command was cut short or mistyped, or the difference is already gone. The author says so in one line, advises no refresh, and prints the complete command for the same round again.
 
-No round is used up, and nothing is committed.
+**The two values differ.** The two CLIs run different versions of the skill. The author does not know which copy is behind, and does not guess. It:
+
+1. shows both values and says that both CLIs have to run the version of the skill that is meant to be used, which for the fork is the checkout's;
+2. says how each CLI is brought to it, whichever role it has: Codex works from a snapshot and is refreshed by removing the plugin and adding it again; Claude Code reads the checkout in place and needs a new session. It names these as what Alex does. It runs no command that installs, removes or updates a plugin, also when the stale copy is its own;
+3. waits. When Alex says it is done, it runs the state script again from the installed copy. If its own fingerprint has changed, its own copy was the stale one: it reads `SKILL.md` and `author.md` again from that copy before it does anything else, because the instructions it holds are the old ones;
+4. prints the command for the same round with the fingerprint of that last run.
+
+In both cases no round is used up and nothing is committed.
+
+This covers the swapped direction: Codex is the author with a stale snapshot, Claude Code reviews with the newer checkout. Restarting Claude Code changes nothing there. Alex refreshes Codex, the author's fingerprint changes, the author reads its instructions again, and the reprinted command passes.
 
 ### The stage 1 design
 
@@ -83,16 +93,24 @@ No round is used up, and nothing is committed.
 
 ### The swapped-role trial
 
-After the fingerprint is built and both CLIs run it: a second feature in the trial project `/home/alex/projects/alex/external-review-trial`, with Codex as author and Claude Code as reviewer, through all three phases. Once during the trial the reviewer's copy is deliberately left behind, to see `skill-mismatch` and the way out of it.
+After the fingerprint is built and both CLIs run it: a second feature in the trial project `/home/alex/projects/alex/external-review-trial`, with Codex as author and Claude Code as reviewer, through all three phases.
+
+Once during the trial the *author's* copy is deliberately left behind: a commit that changes a file in the skill folder is made in the checkout while Codex keeps its snapshot. This is the direction that restarting the reviewer cannot repair. The trial has to show `skill-mismatch`, the refresh of Codex by Alex, the author reading its instructions again, and the same round going through.
 
 The result goes into `review/docs/stage-1-trial.md` as a second section, in the same form as the first: what was printed, what Alex had to type, the verdicts, every deviation. The row "Codex as author and Claude Code as reviewer" leaves the "Open" table.
 
 ## Tests
 
 - The fingerprint: the same folder gives the same value; a changed byte, a renamed file and an added file each give another one; the order in which the file system lists files does not matter.
-- The state script: the author's output holds the fingerprint; a reviewer request with the right value has no `skill-mismatch`; a wrong value, a missing one and a malformed one each have it, with both values in the message; with `skill-mismatch` the reviewer gets no turn and no review file path.
+- The state script: the author's output holds the fingerprint; a reviewer request with the right value has no `skill-mismatch`; a wrong value, a missing one and a malformed one each have it; with `skill-mismatch` the reviewer gets no turn and no review file path.
 - The skill text: `author.md` and `reviewer.md` name the argument and the code as the scripts do (the existing test that compares the code lists covers the new code).
-- Scenarios, as headless sessions like the existing ones: a reviewer given a command with a wrong fingerprint writes no review and reports the line above; an author told `skill-mismatch` explains it, runs no plugin command and prints the command again.
+- The state script, the three forms: a wrong value, a missing one and a malformed one each give their own message, each starting with the reviewer's own fingerprint.
+- Scenarios, as headless sessions like the existing ones:
+  - a reviewer given a command with a wrong fingerprint writes no review and reports the first line above;
+  - a reviewer given a command without the argument writes no review and reports the second;
+  - an author told `skill-mismatch` with a reviewer value that differs from its own shows both values, says how each CLI is brought up to date, runs no plugin command and waits;
+  - an author told `skill-mismatch` with a reviewer value equal to its own (a truncated paste, identical copies) advises no refresh and prints the complete command again;
+  - an author whose own copy was the stale one: after the refresh its fingerprint has changed, it reads its instructions again and prints the command with the new value. The fixture replaces the files of the copy the session runs from between two turns.
 
 ## Left to the builder
 
@@ -104,4 +122,4 @@ The result goes into `review/docs/stage-1-trial.md` as a second section, in the 
 
 ## My calls
 
-Everything under "What gets built" except the two decisions Alex made: detect and stop, and the fingerprint in the command. In particular: 12 hex characters, the `skill=` form, refusing a command without a fingerprint, checking the mismatch first, the pointer line in the stage 1 design with `keeps` records, and provoking one mismatch during the trial.
+Everything under "What gets built" except the two decisions Alex made: detect and stop, and the fingerprint in the command. In particular: 12 hex characters, the `skill=` form, refusing a command without a fingerprint, checking the mismatch first, the three forms of the refusal, deciding the way out by comparing the two fingerprints, the author reading its instructions again after its own copy changed, the pointer line in the stage 1 design with `keeps` records, and provoking one mismatch during the trial, on the author's side.
