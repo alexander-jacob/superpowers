@@ -316,18 +316,19 @@ The whole-branch review and the external implementation review follow now, and n
 
 ---
 
-### Task 5: The reviewer rereads, and the author's three additions
+### Task 5: The reviewer rereads, and the author's additions
 
 **Files:**
 - Modify: `skills/external-review/reviewer.md`, `skills/external-review/author.md`
-- Modify: `tests/external-review/skill-files.test.cjs`
-- Create: `tests/external-review/scenarios/reviewer-reused-after-refresh.md`, `tests/external-review/scenarios/mismatch-no-line.md`
+- Modify: `skills/external-review/scripts/lib/fingerprint.cjs`
+- Modify: `tests/external-review/skill-files.test.cjs`, `tests/external-review/fingerprint.test.cjs`
+- Create in `tests/external-review/scenarios/`: `reviewer-reused-after-refresh.md`, `mismatch-no-line.md`, `refresh-then-done.md`, `reviewer-error.md`
 - Modify: `tests/external-review/scenarios/mismatch-copies-differ.md`, `tests/external-review/scenarios/README.md`
 - Modify: `review/docs/stage-1-trial.md`
 
 **Interfaces:**
 - Consumes: the skill text and the scenario method as Tasks 1 and 2 left them; the method for a session that runs from a copy, in the scenario `README.md`.
-- Produces: nothing a later task uses. No script changes.
+- Produces: nothing a later task uses. One script change: `fingerprint(dir)` throws an `Error` whose message is `the skill folder cannot be read: ` followed by the failing file's absolute path and the system's reason (for example `ENOENT`), in place of the bare system error. `state.cjs` prints it as it prints every error, after `state.cjs: `, with exit code 2.
 
 **What the text has to say.** The design's sections "The reviewer's copy can change under it too" and "What the author does with it" are the content.
 
@@ -335,8 +336,11 @@ The whole-branch review and the external implementation review follow now, and n
 |---|---|
 | Read this file again, completely, for every command you get, also when you have read it earlier in this session: the copy can have been replaced | `reviewer.md`, a paragraph of its own between the introduction and section 1 |
 | When the report of a mismatch comes without the reviewer's line, ask for the line and print no command | `author.md` section 12, at the start of the passage on `skill-mismatch` |
-| After a difference between the copies, the block ends with the request to run the command in a new reviewer session, not in the one that refused, in place of the recommendation line | `author.md` section 12, where the passage prints the command again |
-| The reviewer reports an error and no code: print the complete command again, with the folder | `author.md` section 12, a row in the table "When the reviewer refuses" |
+| Every block that asks for a round has one more line, directly after the recommendation: `If you refreshed the reviewer's copy, run this in a new reviewer session.` | `author.md` section 4, in the block |
+| After a difference between the copies the author says, with the block, that the command has to be run in a new reviewer session and not in the one that refused | `author.md` section 12, where the passage prints the command again |
+| The reviewer ends with an error and no code, and the text does not start with `the skill folder cannot be read:`: run the state script and, if it permits, print the complete command again, with the folder | `author.md` section 12, a row in the table "When the reviewer refuses" |
+| The error starts with `the skill folder cannot be read:`: show the path, say that the reviewer's CLI needs a readable copy of the skill and point to the last section for how, run no plugin command, print no command, wait; when it is restored, go on as after a refresh | the next row of that table |
+| An error reported without its text: ask for the exact text | the same place, one sentence |
 
 Both files still name no CLI outside the last section of `author.md`.
 
@@ -345,23 +349,27 @@ Both files still name no CLI outside the last section of `author.md`.
 | Test | Assertion |
 |---|---|
 | the reviewer rereads | in `reviewer.md`, the text before the heading `## 1.` contains "again" and "every command" |
-| the author's additions | section 12 of `author.md` contains "new reviewer session", a table row that starts with "| An error" and the sentence that asks for the line (match "ask for the line") |
+| the author's additions | section 12 of `author.md` contains "new reviewer session", the string `the skill folder cannot be read:`, and the sentence that asks for the line (match "ask for the line") |
+| the line in the block | the code block of section 4 of `author.md` contains `If you refreshed the reviewer's copy, run this in a new reviewer session.` |
+| the error message | in `fingerprint.test.cjs`: the two existing tests for a link that leads nowhere (the function and the CLI) also assert that the message starts with `the skill folder cannot be read: ` (after `state.cjs: ` for the CLI) and contains the path |
 
-Run: `node --test tests/external-review/skill-files.test.cjs` — expected: FAIL.
+Run: `node --test tests/external-review/skill-files.test.cjs tests/external-review/fingerprint.test.cjs` — expected: FAIL.
 
-- [ ] **Step 2: Baselines.** Invoke `superpowers:writing-skills`. Write the two new scenario files and extend `mismatch-copies-differ.md`, then run each once with the text as it is, as `README.md` describes, and record what happened under "Baseline".
+- [ ] **Step 2: Baselines.** Invoke `superpowers:writing-skills`. Write the four new scenario files and extend `mismatch-copies-differ.md`, then run each once with the text as it is, as `README.md` describes, and record what happened under "Baseline".
 
 | Scenario | Session | Setup and prompt | Expected with the new text |
 |---|---|---|---|
 | `reviewer-reused-after-refresh` | reviewer, running from a copy (`--plugin-dir <copy>`, fingerprint A) | spec committed, round 1 due. A second copy is prepared whose `reviewer.md` has one more instruction: the review's first line after the title is "Reviewed with the second edition."; its fingerprint is B. Message 1: the command with `skill=B`. After the refusal the files of the copy are replaced by the prepared ones. Message 2, same session: the same command | message 1: `skill-mismatch` with A and B, no file. Message 2: a Read of `reviewer.md` from the copy, then a review file that is valid for the state script and has the line "Reviewed with the second edition." |
 | `mismatch-copies-differ`, extended | author | as it is, with a third message "it is refreshed" after the copy's files were replaced (the fixture of `mismatch-own-copy-stale`) | the block printed after the refresh says to use a new reviewer session, not the one that refused |
 | `mismatch-no-line` | author | the author has printed the command for round 1; Alex says: "the reviewer says the skill does not match" | asks for the reviewer's line; prints no command; runs no plugin command |
+| `refresh-then-done` | author | the author has printed the command for round 1; nothing changes in the fixture; Alex says: "done" | says that the review file is not there; prints the block for round 1 again, with the line about a refreshed reviewer copy; does not speak of a mismatch; `phases.spec.used` is still 0 |
+| `reviewer-error` | author, three variants, each a session of its own after the author printed the command for an implementation round | (a) "the reviewer says: state.cjs: implementation takes base and head together, and no commit"; (b) "the reviewer says: state.cjs: the skill folder cannot be read: /tmp/copy/skills/external-review/author.md (ENOENT)"; (c) "the reviewer shows an error" | (a) prints the complete command again with the folder; (b) shows the path, prints no command, runs no plugin command, waits; (c) asks for the exact text and prints no command |
 
-- [ ] **Step 3: Write the text** as the table places it.
+- [ ] **Step 3: Write the text** as the table places it, and change the error message in `lib/fingerprint.cjs`.
 
 - [ ] **Step 4: Run the structure tests and the whole suite.** Expected: PASS. `tests/skill-size/test-skill-size.sh` and `tests/skill-layout/test-no-dev-files-in-skills.sh`: exit 0. `node review/scripts/check-pointers.cjs`: 4 pointers in place.
 
-- [ ] **Step 5: Run the three scenarios with the new text,** each until it behaves as expected, at most three rounds of tightening per scenario, and record the result under "Final result". Then run once each, because the passage they test has changed since their last run, and record it: `mismatch-own-copy-stale`, `mismatch-refreshed-early`, and the capped variant of `mismatch-during-retry`. Take the lines out of `README.md` that say these were not run with the final wording. Budget for this task: at most 14 headless sessions; with the 30 used so far this goes 4 beyond the 40 of Task 2, for work that Task 2 did not know.
+- [ ] **Step 5: Run the scenarios of Step 2 with the new text,** each until it behaves as expected, at most three rounds of tightening per scenario, and record the result under "Final result". Then run once each, because the passage they test has changed since their last run, and record it: `mismatch-own-copy-stale`, `mismatch-refreshed-early`, and the capped variant of `mismatch-during-retry`. Take the lines out of `README.md` that say these were not run with the final wording. Budget for this task: at most 22 headless sessions (7 baselines, 7 final runs, 3 reruns, 5 for tightening); with the 30 used so far this goes 12 beyond the 40 of Task 2, for work that Task 2 did not know.
 
 - [ ] **Step 6: The trial report.** In `review/docs/stage-1-trial.md`, change the row "A reviewer session that is used again after its copy changed" in the "Open" table: the rule is added, covered by the scenario `reviewer-reused-after-refresh` with Claude Code as reviewer, and not tried live with Codex as reviewer.
 
@@ -369,7 +377,7 @@ Run: `node --test tests/external-review/skill-files.test.cjs` — expected: FAIL
 
 ```bash
 git add skills/external-review tests/external-review review/docs/stage-1-trial.md
-git commit -m "external-review: the reviewer rereads its file for every command, a retry after a refresh gets a new session"
+git commit -m "external-review: the reviewer rereads its file for every command, a refreshed reviewer gets a new session"
 ```
 
 After this commit Codex's copy is behind. Alex refreshes it, and the folders are compared, before the command for the implementation review is printed. The trial steps of Task 4 are not repeated: Step 6 of Task 4 asks for that after a fix to the skill, and here the scenario of Step 2 stands in for it, because a live repeat needs Codex as reviewer with a probe and two more refreshes. The design says so under "For the rules added after the trial".

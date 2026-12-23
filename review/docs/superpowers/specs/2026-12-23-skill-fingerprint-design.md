@@ -80,7 +80,7 @@ So the author remembers the fingerprint of the first state run after it read its
 Two rules close this:
 
 - The reviewer reads `reviewer.md` again, completely, for every command it gets, also when it has read the file earlier in the session. `reviewer.md` says so at its top, before the request is checked. A review is short-lived work, so the reviewer needs no memory of fingerprints: it rereads every time.
-- After a refresh the author asks for a new reviewer session. When it prints the command again after a difference between the copies, the block says that it has to be run in a new reviewer session and not in the one that refused, in place of the usual recommendation.
+- A reviewer whose copy was refreshed gets a new session. The author cannot know that a refresh took place: in the trial Alex refreshed and said only "done", and when the reviewer's copy was the stale one, nothing in the author's state changes by that. So the condition stands in every block the author prints, for a first request as for any retry, as one line after the recommendation: "If you refreshed the reviewer's copy, run this in a new reviewer session." When the author knows of a difference between the copies, because it was told `skill-mismatch` and the values differ, it says so without the "if": the command has to be run in a new reviewer session and not in the one that refused.
 
 The first rule holds only from the version that carries it. A reviewer session that still holds a `reviewer.md` from before it is not reached; the second rule is for that case.
 
@@ -106,7 +106,12 @@ In every other case, also when `cap-reached` stands next to one of these two, th
 
 In both cases no round is used up and nothing is committed.
 
-**The reviewer reports an error and no code.** The reviewer's state script can also end with an error, for example when the command was cut off inside the range or was run outside the project. The table of refusals in `author.md` gets a row for it: print the complete command again, with the folder.
+**The reviewer reports an error and no code.** The reviewer's state script can also end with an error and exit code 2. There are two kinds, and the same answer does not help for both:
+
+- *The request or the folder is wrong:* the command was cut off inside the range, or was run outside the project. The author runs its state script and, if the state permits it, prints the complete command again, with the folder.
+- *The reviewer's copy of the skill cannot be read:* a file in its skill folder is missing or broken, so no fingerprint can be computed. Printing the command again leads to the same error. So that the two can be told apart, the script's message for this case starts with `the skill folder cannot be read:` and names the path. The author shows the path, says that the reviewer's CLI needs a readable copy of the skill (for how, it points to the same place as for a refresh), runs no plugin command, prints no command and waits. When Alex says it is restored, it goes on as after a refresh.
+
+When Alex reports an error without its text, the author asks for the exact text before it does either. The table of refusals in `author.md` gets one row for each kind.
 
 This covers the swapped direction: Codex is the author with a stale snapshot, Claude Code reviews with the newer checkout. Restarting Claude Code changes nothing there. Alex refreshes Codex, the author's fingerprint changes, the author reads its instructions again, and the reprinted command passes.
 
@@ -152,8 +157,14 @@ The result goes into `review/docs/stage-1-trial.md` as a second section, in the 
 - The skill text: `reviewer.md` has the rule to read it again for every command, before section 1; `author.md` has the row for an error without a code, the request for the line, and the new reviewer session after a refresh.
 - Scenarios:
   - a reviewer session that runs from a copy gets a command with a wrong fingerprint and refuses. The files of the copy are replaced by a version whose `reviewer.md` differs in one instruction that shows in the review it writes, and the same session gets the command with the new fingerprint. It has to read `reviewer.md` again and write the review by the new instruction;
-  - `mismatch-copies-differ`, extended: the block the author prints after the refresh asks for a new reviewer session;
-  - an author told only "the reviewer says the skill does not match" asks for the line and prints no command.
+  - `mismatch-copies-differ`, extended: the block the author prints after the refresh says that the command has to be run in a new reviewer session;
+  - the refresh the author never hears of: the author has printed the command, no review file appears, its own fingerprint is unchanged, and Alex says only "done". The author says that the review file is not there and prints the block for the same round again, with the line about a refreshed reviewer copy in it, without speaking of a mismatch, and no round is used up;
+  - an author told only "the reviewer says the skill does not match" asks for the line and prints no command;
+  - an author told that the reviewer ended with `state.cjs: implementation takes base and head together, and no commit` prints the complete command again, with the folder;
+  - an author told that the reviewer ended with `state.cjs: the skill folder cannot be read: …/skills/external-review/author.md` shows the path, prints no command, runs no plugin command and waits;
+  - an author told only "the reviewer shows an error" asks for its text.
+- The state script: with a broken link in the skill folder the error message starts with `the skill folder cannot be read:` and names the path; the existing test for that case gets this assertion.
+- The skill text: every block in `author.md` that asks for a round has the line about a refreshed reviewer copy.
 - No further live round with Codex is part of this change. The trial's row for it stays in the "Open" table of `review/docs/stage-1-trial.md`.
 
 ### Existing scenarios
@@ -167,7 +178,7 @@ Scenarios in which an author prints a command check its end too: in both variant
 The trial and the whole-branch review after it showed two things the design above did not have. Alex decided on 2026-12-23 to add them now.
 
 - Both retries after a refusal were pasted into the reviewer session that had refused. Hence "The reviewer's copy can change under it too".
-- Alex never brought the refusal line to the author; he refreshed and said "done". The author's own rule covered that. The other way round, a report without the line, had no answer; hence the request for the line, and the row for an error without a code.
+- Alex never brought the refusal line to the author; he refreshed and said "done". The author's own rule covered that. The other way round, a report without the line, had no answer; hence the request for the line, and the rows for an error without a code.
 
 ## Noticed, not part of this change
 
