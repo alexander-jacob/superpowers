@@ -7,11 +7,29 @@ const path = require('node:path');
 
 const { fingerprint, scriptsInPlace } = require('./fingerprint.cjs');
 
-// The code of this process. A process keeps the modules it loaded when the files are
-// replaced, so computeState() compares. Taken before the other modules are loaded: a
-// replacement from here on is noticed.
+// The code of this process. A process keeps the modules it loaded, whatever happens to the
+// files, so computeState() needs two things from the moment of loading, both taken before
+// the other modules are loaded: whether the scripts were plain files, because a link loads
+// code from beside its target, which stays when the link is repaired; and their hash, to
+// notice a replacement. A fault is not thrown here: the call has the better message as
+// long as the link is there.
 const OWN_SKILL = path.resolve(__dirname, '../..');
+const LOADED_FAULT = faultOf(() => {
+  // The one module that is loaded before this check, and the check is its code.
+  const [file, real] = [path.join(__dirname, 'fingerprint.cjs'), require.resolve('./fingerprint.cjs')];
+  if (real !== file) throw new Error(`${file} is a link (${real})`);
+  scriptsInPlace(OWN_SKILL);
+});
 const LOADED_SCRIPTS = fingerprint(path.join(OWN_SKILL, 'scripts'));
+
+function faultOf(check) {
+  try {
+    check();
+    return null;
+  } catch (error) {
+    return error;
+  }
+}
 
 const { resolveCommit } = require('./git.cjs');
 const { PHASES, loadConfig, effectiveMode, reviewerFor, configEdits } = require('./config.cjs');
@@ -234,6 +252,12 @@ function checkOwnCode(dir) {
   const [file, own] = [path.resolve(dir, 'scripts/lib/state.cjs'), fs.realpathSync.native(__filename)];
   if (fs.realpathSync.native(file) !== own) {
     throw new Error(`the skill folder cannot be used: ${file} is not the file that runs (${own})`);
+  }
+  if (LOADED_FAULT) {
+    throw new Error(
+      `the skill folder cannot be used: the scripts below ${dir} were not plain files when this process loaded them, start a new process`,
+      { cause: LOADED_FAULT },
+    );
   }
   if (fingerprint(path.resolve(dir, 'scripts')) !== LOADED_SCRIPTS) {
     throw new Error(`the skill folder cannot be used: the scripts below ${dir} changed since they were loaded, start a new process`);

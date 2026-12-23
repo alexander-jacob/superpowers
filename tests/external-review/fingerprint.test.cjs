@@ -99,6 +99,7 @@ test('a file that may not be read', { skip: isRoot && 'root can read every file'
 // --- Two installed copies ---
 
 const SPEC = 'docs/superpowers/specs/2026-12-23-foo-design.md';
+const PLAN = 'docs/superpowers/plans/2026-12-23-foo.md';
 
 function installedCopy(t) {
   const dir = path.join(tempFolder(t), 'external-review');
@@ -263,6 +264,36 @@ test('two installed copies: a folder of scripts of one leads to the other', (t) 
   }
 });
 
+test('a folder of scripts or the first module is a link that leads nowhere', (t) => {
+  const r = project();
+  for (const linked of [LIB, `${LIB}/fingerprint.cjs`]) {
+    const copy = installedCopy(t);
+    linkTo('nowhere', path.join(copy, linked));
+    const message = `${UNREADABLE}${path.join(copy, linked)} (ENOENT)`;
+    assertFails(() => runCopy(copy, r, 'author'), `state.cjs: ${message}\n`);
+    assertFails(() => runCopy(copy, r, 'reviewer', `--skill=${ownSkill}`), `state.cjs: ${message}\n`);
+    assertFails(() => checkWith(copy, r), `check-review.cjs: ${message}\n`);
+    assert.throws(() => scriptsInPlace(copy), { message });
+  }
+});
+
+test('the folder of the modules is a file, or cannot be searched', (t) => {
+  const r = project();
+  const [file, closed] = [installedCopy(t), installedCopy(t)];
+  fs.rmSync(path.join(file, LIB), { recursive: true });
+  fs.writeFileSync(path.join(file, LIB), '');
+  fs.chmodSync(path.join(closed, LIB), 0);
+  try {
+    for (const [copy, code] of [[file, 'ENOTDIR'], ...(isRoot ? [] : [[closed, 'EACCES']])]) {
+      const message = `${UNREADABLE}${path.join(copy, LIB, 'fingerprint.cjs')} (${code})`;
+      assertFails(() => runCopy(copy, r, 'author'), `state.cjs: ${message}\n`);
+      assertFails(() => checkWith(copy, r), `check-review.cjs: ${message}\n`);
+    }
+  } finally {
+    fs.chmodSync(path.join(closed, LIB), 0o755); // for the cleanup
+  }
+});
+
 test('the topmost link is named, a folder before the files beside it', (t) => {
   const r = project();
   const [b, c] = [installedCopy(t), installedCopy(t)];
@@ -359,6 +390,84 @@ test('computeState after the scripts were replaced', (t) => {
   }
   assert.equal(stateOf(copy, r, 'author').skill.fingerprint, ownSkill);
   assert.equal(stateOf(copy, r, 'reviewer', `--skill=${ownSkill}`).turn, 'reviewer');
+});
+
+// A spec with an approval that the parser refuses: the recheck table has a broken separator.
+function projectWithBrokenApproval() {
+  const r = project();
+  const review = (round) => SPEC.replace(/\.md$/, `.review-${round}.md`);
+  r.write(review(1), reviewText({
+    phase: 'spec', round: 1, commit: r.head(), verdict: 'changes-required',
+    findings: [{ severity: 'P2', title: 'wrong' }], response: { rows: [{ finding: 1, decision: 'fixed' }] },
+  }));
+  r.commit('review 1');
+  const text = reviewText({
+    phase: 'spec', round: 2, commit: r.head(), verdict: 'approved', recheck: [{ id: '1.1', status: 'resolved' }], response: true,
+  });
+  r.write(review(2), text.replace('|---|---|---|', '|---|---|'));
+  r.commit('review 2');
+  r.write(PLAN, `# Plan\n\n**Spec:** [spec](../specs/${path.basename(SPEC)})\n`);
+  r.commit('plan');
+  return r;
+}
+
+// Runs in a process of its own, where no module of the skill is loaded yet: the state
+// module first, then a call, then the link is replaced by the plain file, then calls again.
+const REPAIR = `
+  const fs = require('node:fs');
+  const { copy, link, file, dir, request } = JSON.parse(process.argv[1]);
+  const { computeState } = require(copy + '/scripts/lib/state.cjs');
+  const call = (...folder) => {
+    try {
+      const { problems, turn } = computeState(dir, request, ...folder);
+      return { problems: problems.map(({ code }) => code), turn };
+    } catch (error) {
+      return error.message;
+    }
+  };
+  const before = call();
+  fs.rmSync(link);
+  fs.copyFileSync(file, link);
+  console.log(JSON.stringify({ before, after: [call(), call(copy), call()] }));
+`;
+
+for (const linked of ['state-checks', 'fingerprint'].map((name) => `${LIB}/${name}.cjs`)) {
+  test(`computeState after a link was repaired: ${linked}`, (t) => {
+    const r = projectWithBrokenApproval();
+    const [a, b] = [installedCopy(t), installedCopy(t)];
+    fs.appendFileSync(path.join(b, LIB, 'review-file.cjs'), '\nmodule.exports.validateReview = () => [];\n');
+    const [link, target] = [path.join(a, linked), path.join(b, linked)];
+    linkTo(target, link);
+    const request = { role: 'reviewer', phase: 'plan', document: PLAN, commit: r.head(), skill: ownSkill };
+    const options = { copy: a, link, file: path.join(SKILL_DIR, linked), dir: r.dir, request };
+    const { before, after } = JSON.parse(execFileSync(process.execPath, ['-e', REPAIR, JSON.stringify(options)], { encoding: 'utf8' }));
+
+    assert.equal(before, linkedOut(link, target).trim());
+    const stopped = `the skill folder cannot be used: the scripts below ${a} were not plain files when this process loaded them, start a new process`;
+    assert.deepEqual(after, [stopped, stopped, stopped]);
+
+    // The repaired copy is in order for a new process.
+    assert.equal(fingerprint(a), ownSkill);
+    const fresh = JSON.parse(execFileSync(process.execPath, [
+      path.join(a, 'scripts/state.cjs'), '--role', 'reviewer', '--phase', 'plan', '--document', PLAN,
+      '--commit', r.head(), `--skill=${ownSkill}`, '-C', r.dir,
+    ], { encoding: 'utf8' }));
+    assert.deepEqual(fresh.problems.map(({ code }) => code), ['approval-invalid', 'wrong-phase']);
+  });
+}
+
+// The check at load time comes from fingerprint.cjs, which can be the linked file itself.
+test('computeState after a link to a fingerprint.cjs that finds no links was repaired', (t) => {
+  const r = project();
+  const [a, b] = [installedCopy(t), installedCopy(t)];
+  const [link, target] = [a, b].map((copy) => path.join(copy, LIB, 'fingerprint.cjs'));
+  fs.appendFileSync(target, '\nmodule.exports.scriptsInPlace = () => {};\n');
+  linkTo(target, link);
+  const request = { role: 'author', phase: 'spec', document: SPEC };
+  const options = { copy: a, link, file: path.join(SKILL_DIR, LIB, 'fingerprint.cjs'), dir: r.dir, request };
+  const { before, after } = JSON.parse(execFileSync(process.execPath, ['-e', REPAIR, JSON.stringify(options)], { encoding: 'utf8' }));
+  const stopped = `the skill folder cannot be used: the scripts below ${a} were not plain files when this process loaded them, start a new process`;
+  assert.deepEqual([before, ...after], [stopped, stopped, stopped, stopped]);
 });
 
 // The limit of that comparison: it starts when the state module is loaded. A module of

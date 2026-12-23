@@ -58,9 +58,15 @@ function checkStart() {
   root = fs.realpathSync.native(SKILL_DIR);
   for (const name of ['scripts', 'scripts/lib', 'scripts/state.cjs', 'scripts/lib/fingerprint.cjs']) {
     const file = path.join(SKILL_DIR, name);
-    // A missing module is left to load().
-    const real = fs.existsSync(file) ? fs.realpathSync.native(file) : null;
-    if (real !== null && real !== path.join(root, name)) {
+    let real;
+    try {
+      // An absent module is left to load(). A link that leads nowhere is not absent.
+      if (!fs.lstatSync(file, { throwIfNoEntry: false })) continue;
+      real = fs.realpathSync.native(file);
+    } catch (error) {
+      throw unreadable(file, error);
+    }
+    if (real !== path.join(root, name)) {
       throw new Error(`the skill folder cannot be used: ${file} is a link (${real}), and links below scripts/ are not supported`);
     }
   }
@@ -74,6 +80,9 @@ function checkRuns(name, file) {
   }
 }
 
+const unreadable = (file, error) =>
+  new Error(`the skill folder cannot be read: ${file} (${error.code})`, { cause: error });
+
 // Only loading is covered here. What the module does later has its own errors.
 function load(name) {
   try {
@@ -85,8 +94,7 @@ function load(name) {
     if (error.code !== 'MODULE_NOT_FOUND' && !error.syscall) throw error;
     // The file can also be one that this module requires. All of them are in LIB.
     const [, request] = /^Cannot find module '(.+)'/.exec(error.message) ?? [];
-    const file = path.join(LIB, path.basename(error.path ?? request ?? name));
-    throw new Error(`the skill folder cannot be read: ${file} (${error.code})`, { cause: error });
+    throw unreadable(path.join(LIB, path.basename(error.path ?? request ?? name)), error);
   }
 }
 
