@@ -526,6 +526,33 @@ test('upheld', () => {
   assert.match(s.problems[0].message, /1\.2/);
 });
 
+test('upheld after a faulty response', () => {
+  const faulty = (upheld, carried) => {
+    const r = project();
+    const file = writeReview(r, 'spec', SPEC, 1, {
+      verdict: 'changes-required',
+      findings: [P2, P2, P3],
+      response: { rows: [{ finding: '**1**', decision: 'rejected' }, { finding: 2, decision: 'declined' }] },
+    });
+    r.commit('spec review 1', file);
+    writeReview(r, 'spec', SPEC, 2, {
+      verdict: 'changes-required',
+      recheck: [1, 2, 3].map((n) => ({ id: `1.${n}`, status: n === carried ? 'open: 1' : 'resolved' })),
+      upheld,
+    });
+    return askSpec(r);
+  };
+  for (const carried of [1, 2, 3]) {
+    const s = faulty([`1.${carried}`], carried);
+    assert.equal(s.review.valid, true, s.review.errors.join('; '));
+    assert.equal(s.turn, 'author');
+    assert.deepEqual(codes(s), ['upheld']);
+  }
+  // The rejection of 1.1 can be read, so leaving it out does not lose the stop.
+  assert.deepEqual(codes(faulty([], 1)), ['review-invalid']);
+  assert.deepEqual(codes(faulty([], 2)), []);
+});
+
 test('missing artifact', () => {
   const r = project();
   const missing = (phase, document, name) => {

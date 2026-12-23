@@ -290,11 +290,12 @@ test('numbering gap', () => {
 
 test('response parsed', () => {
   const parsed = parseReview(text({
+    findings: [f('P2'), f('P2'), f('P3')],
     response: {
       rows: [
         { finding: 1, decision: 'fixed' },
         { finding: 2, decision: 'rejected' },
-        { finding: 4, decision: 'declined' },
+        { finding: 3, decision: 'declined' },
       ],
       records: ['reopens: spec, plan', 'keeps: spec (wording only)'],
     },
@@ -302,7 +303,7 @@ test('response parsed', () => {
   assert.deepEqual(parsed.response.rows, [
     { finding: 1, decision: 'fixed' },
     { finding: 2, decision: 'rejected' },
-    { finding: 4, decision: 'declined' },
+    { finding: 3, decision: 'declined' },
   ]);
   const records = parsed.response.records.map(({ line, ...record }) => record);
   assert.deepEqual(records, [
@@ -314,6 +315,7 @@ test('response parsed', () => {
 
 test('unknown decisions and phases are response errors', () => {
   const input = text({
+    findings: [f('P3')],
     response: { rows: [{ finding: 1, decision: 'done' }], records: ['reopens: design'] },
   });
   const parsed = parseReview(input);
@@ -423,6 +425,123 @@ test('keeps with and without a reason', () => {
   assert.deepEqual(validate(input), []);
 });
 
+// --- Faults in a response ---
+
+const HEADING = ['| Finding | Decision | Where or why |', '|---|---|---|'];
+const responding = (findings, lines, opts = {}) => `${text({
+  verdict: findings.some((x) => x.severity !== 'P3') ? 'changes-required' : 'approved', findings, response: true, ...opts,
+})}\n${lines.join('\n')}\n`;
+
+// The response errors of these table rows, none of which touches the review.
+function rowErrors(findings, rows) {
+  const input = responding(findings, [...HEADING, ...rows]);
+  assert.deepEqual(validate(input), []);
+  return parseReview(input).responseErrors;
+}
+
+test('response, a finding without a row', () => {
+  oneError(rowErrors([f('P2'), f('P3')], ['| 1 | fixed | x |']), /no row for finding 2/);
+  const noTable = parseReview(text({ findings: [f('P3')], response: true }));
+  oneError(noTable.responseErrors, /no row for finding 1/);
+  const noPipes = responding([f('P3')], ['Finding | Decision | Why', '---|---|---', '1 | fixed | x']);
+  oneError(parseReview(noPipes).responseErrors, /no row for finding 1/);
+});
+
+test('response, two rows for a finding', () => {
+  oneError(rowErrors([f('P2')], ['| 1 | fixed | x |', '| 1 | rejected | y |']), /more than one row for finding 1/);
+});
+
+test('response, a row that names no finding of the review', () => {
+  oneError(rowErrors([f('P2')], ['| 1 | fixed | x |', '| 2 | fixed | y |']), /finding 2/);
+  oneError(rowErrors([f('P2')], ['| 1 | fixed | x |', '| | fixed | y |']), /bare number/);
+  const errors = rowErrors([f('P2')], ['| 1.1 | fixed | x |']);
+  assert.equal(errors.length, 2, errors.join('\n'));
+  assert.match(errors[0], /"1\.1".*bare number/);
+  assert.match(errors[1], /no row for finding 1/);
+});
+
+test('response, declined is for P3 only', () => {
+  for (const severity of ['P0', 'P1', 'P2']) {
+    oneError(rowErrors([f(severity)], ['| 1 | declined | x |']), new RegExp(`declined.*finding 1 is ${severity}`));
+  }
+  assert.deepEqual(rowErrors([f('P3')], ['| 1 | declined | x |']), []);
+});
+
+test('response, a row in the wrong form is reported and still read', () => {
+  for (const [line, pattern] of [
+    ['| **1** | rejected | x |', /"\*\*1\*\*".*bare number/],
+    ['| #1 | rejected | x |', /"#1".*bare number/],
+    ['| 1. | rejected | x |', /"1\.".*bare number/],
+    ['| 1 | **rejected** | x |', /"\*\*rejected\*\*" must be/],
+    ['| 1 | Rejected | x |', /"Rejected" must be/],
+  ]) {
+    oneError(rowErrors([f('P2')], [line]), pattern);
+    const parsed = parseReview(responding([f('P2')], [...HEADING, line]));
+    assert.deepEqual(parsed.response.rows, [{ finding: 1, decision: 'rejected' }], line);
+  }
+  assert.deepEqual(parseReview(responding([f('P2')], [...HEADING, '| 1 | not fixed | x |'])).response.rows, []);
+});
+
+test('response, a line that is almost a record', () => {
+  for (const line of ['- reopens: spec', 'Reopens: spec', '**reopens:** spec', '  reopens: spec', '> keeps: spec (x)',
+    '`keeps: spec (x)`', 'reopens:spec', 'reopens : spec', 'reopens:', 'reopen: spec', '1. keeps: spec (x)']) {
+    const input = responding([], [line]);
+    const parsed = parseReview(input);
+    oneError(parsed.responseErrors, /reopens: <phase>/);
+    assert.ok(parsed.responseErrors[0].includes(`"${line.trimEnd()}"`), line);
+    assert.deepEqual(parsed.response.records, []);
+    assert.deepEqual(validate(input), []);
+  }
+  for (const line of ['This change reopens: nothing.', '| 1 | reopens: spec |', 'The author keeps it.']) {
+    assert.deepEqual(parseReview(responding([], [line])).responseErrors, [], line);
+  }
+  assert.deepEqual(parseReview(responding([], ['```', '- reopens: spec', '```'])).responseErrors, []);
+});
+
+// Round 2 after a faulty response to three findings; `carried` is the one
+// that round 2 carries on as its finding 1.
+function afterResponse(rows, carried, upheld, severities = ['P2', 'P2', 'P3']) {
+  const previous = parseReview(responding(severities.map((s) => f(s)), [...HEADING, ...rows]));
+  const recheck = [1, 2, 3].map((n) => row(`1.${n}`, n === carried ? 'open: 1' : 'resolved'));
+  return validateSecond(second({ verdict: 'changes-required', findings: [f('P2')], recheck, upheld }), previous);
+}
+
+test('upheld after a malformed row that says rejected', () => {
+  const rows = ['| **1** | rejected | x |', '| 2 | declined | y |'];
+  assert.deepEqual(afterResponse(rows, 1, ['1.1']), []);
+  oneError(afterResponse(rows, 1, []), /upheld must list 1\.1/);
+});
+
+test('upheld after a response without one usable decision may list the finding or not', () => {
+  const cases = {
+    'no row': ['| 2 | fixed | x |', '| 3 | fixed | x |'],
+    'two decisions': ['| 1 | fixed | x |', '| 1 | rejected | x |'],
+    'unknown decision': ['| 1 | disputed | x |'],
+    'declined P2': ['| 1 | declined | x |'],
+  };
+  for (const [name, rows] of Object.entries(cases)) {
+    for (const upheld of [['1.1'], []]) assert.deepEqual(afterResponse(rows, 1, upheld), [], name);
+  }
+});
+
+test('upheld stays strict where the decision is clear', () => {
+  oneError(afterResponse(['| 1 | **fixed** | x |'], 1, ['1.1']), /upheld lists 1\.1/);
+  oneError(afterResponse(['| 3 | declined | x |'], 3, ['1.3']), /upheld lists 1\.3/);
+  oneError(afterResponse(['| 1 | rejected | x |', '| 1 | rejected | y |'], 1, []), /upheld must list 1\.1/);
+  oneError(afterResponse([], 1, ['1.2', '1.1']), /upheld lists 1\.2/);
+});
+
+test('real files have no response errors', () => {
+  for (const folder of ['specs', 'plans']) {
+    const dir = path.join(root, 'review/docs/superpowers', folder);
+    const files = fs.readdirSync(dir).filter((name) => /review-\d+\.md$/.test(name));
+    assert.ok(files.length > 0, folder);
+    for (const name of files) {
+      assert.deepEqual(parseReview(fs.readFileSync(path.join(dir, name), 'utf8')).responseErrors, [], name);
+    }
+  }
+});
+
 const SPECS = path.join(root, 'review/docs/superpowers/specs');
 const realReview = (n) => parseReview(
   fs.readFileSync(path.join(SPECS, `2026-12-22-external-review-design.review-${n}.md`), 'utf8'));
@@ -517,6 +636,17 @@ test('command line, response errors do not change the exit code', () => {
   assert.equal(result.status, 0);
   assert.equal(result.out.answered, true);
   assert.equal(result.out.responseErrors.length, 1);
+});
+
+test('command line, the reproduced response is reported', () => {
+  const repo = makeRepo();
+  const commit = repo.head();
+  repo.write(FILE, responding([f('P2'), f('P2'), f('P3')],
+    [...HEADING, '| **1** | rejected | x |', '| 2 | declined | y |'], { commit }));
+  const { status, out } = check(checkArgs(repo, commit));
+  assert.equal(status, 0);
+  assert.equal(out.valid, true);
+  assert.equal(out.responseErrors.length, 3, out.responseErrors.join('\n'));
 });
 
 test('command line, short and full id', () => {

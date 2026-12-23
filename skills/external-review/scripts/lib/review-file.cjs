@@ -170,21 +170,56 @@ function parseRecheck(lines, errors) {
   return recheck;
 }
 
-function parseResponse(lines, errors) {
+// The rows of the author's table. One in the wrong form is an error, and still
+// counts where it can mean only one thing: the reviewer reads it too, and a
+// rejection must not get lost in Markdown.
+function parseDecisions(lines, findings, errors) {
   const rows = [];
-  for (const { cells: [finding, decision = ''], line } of firstTable(lines) ?? []) {
-    if (!/^\d+$/.test(finding)) continue;
-    if (DECISIONS.includes(decision)) {
-      rows.push({ finding: Number(finding), decision });
-    } else {
-      errors.push(`response line ${line}: decision "${decision}" must be ${DECISIONS.join(', ')}`);
+  const answered = new Set();
+  for (const { cells: [cell, word = ''], line } of firstTable(lines) ?? []) {
+    const number = /^[*_`#\s]*(\d+)[*_`.\s]*$/.exec(cell)?.[1];
+    if (!/^\d+$/.test(cell)) {
+      errors.push(`response line ${line}: "${cell}" must be the bare number of a finding`);
     }
-  }
+    if (number === undefined) continue;
 
+    const finding = Number(number);
+    const severity = findings.find((f) => f.number === finding)?.severity;
+    if (severity === undefined) {
+      errors.push(`response line ${line}: this review has no finding ${finding}`);
+    } else if (answered.has(finding)) {
+      errors.push(`response line ${line}: more than one row for finding ${finding}`);
+    }
+    answered.add(finding);
+
+    const decision = DECISIONS.find((d) => d === word.replace(/[*_`]/g, '').toLowerCase());
+    if (!DECISIONS.includes(word)) {
+      errors.push(`response line ${line}: decision "${word}" must be ${DECISIONS.join(', ')}`);
+    } else if (decision === 'declined' && BLOCKING.includes(severity)) {
+      errors.push(`response line ${line}: declined is for P3 only, and finding ${finding} is ${severity}`);
+    }
+    if (decision) rows.push({ finding, decision });
+  }
+  for (const { number } of findings) {
+    if (!answered.has(number)) errors.push(`the response has no row for finding ${number}`);
+  }
+  return rows;
+}
+
+// A line that starts like a record, whatever stands around the word.
+const ALMOST_RECORD = /^[\s>*_`+-]*(?:\d+[.)]\s+)?[*_`]*(?:reopen|keep)s?[*_`\s]*:/i;
+
+function parseRecords(lines, errors) {
   const records = [];
   for (const { text, line } of lines) {
     const match = /^(reopens|keeps): (.+)$/.exec(text);
-    if (!match) continue;
+    if (!match) {
+      if (ALMOST_RECORD.test(text)) {
+        errors.push(`response line ${line}: "${text}" is no record; it must be exactly `
+          + '"reopens: <phase>" or "keeps: <phase> (<reason>)"');
+      }
+      continue;
+    }
     const [, kind, rest] = match;
     const [, list, reason = ''] = /^([^(]*)(?:\((.*)\))?/.exec(rest);
     const phases = list.split(',').map((word) => word.trim()).filter(Boolean);
@@ -197,8 +232,13 @@ function parseResponse(lines, errors) {
     }
     records.push({ kind, phases, reason: reason.trim(), line });
   }
-  return { rows, records };
+  return records;
 }
+
+const parseResponse = (lines, findings, errors) => ({
+  rows: parseDecisions(lines, findings, errors),
+  records: parseRecords(lines, errors),
+});
 
 function parseReview(text) {
   const { lines, unclosedAt } = outsideFences(text);
@@ -210,7 +250,7 @@ function parseReview(text) {
   const header = parseHeader(review, errors);
   const findings = parseFindings(review, errors);
   const recheck = parseRecheck(review, errors);
-  const response = marker === -1 ? null : parseResponse(lines.slice(marker + 1), responseErrors);
+  const response = marker === -1 ? null : parseResponse(lines.slice(marker + 1), findings, responseErrors);
   if (unclosedAt !== null) {
     // Without a marker above it, the open block would swallow a later response.
     (response ? responseErrors : errors)
@@ -250,14 +290,30 @@ function checkRecheck(recheck, round, previous, errors) {
   }
 }
 
-// The rejected findings that this review carries on at P2 or worse.
-function upheldFindings(parsed, round, previous) {
-  const decisions = new Map(
-    (previous?.response?.rows ?? []).map((row) => [`${round - 1}.${row.finding}`, row.decision]));
-  return (parsed.recheck ?? [])
-    .filter(({ id, status, carriedBy }) => status === 'open' && decisions.get(id) === 'rejected'
+// What the author decided on a finding, or null when the response does not say:
+// it has no readable row, two that differ, or declines what only P3 allows.
+function decisionOn({ number, severity }, response) {
+  const [decision, ...others] = new Set((response?.rows ?? [])
+    .filter((row) => row.finding === number).map((row) => row.decision));
+  const unclear = decision === undefined || others.length > 0
+    || (decision === 'declined' && BLOCKING.includes(severity));
+  return unclear ? null : decision;
+}
+
+// The earlier findings that this review carries on at P2 or worse, by what the
+// author decided. `rejected` belong into "upheld". The `unclear` ones may stand
+// there or not: a fault in the response must not make the review invalid.
+function carriedFindings(parsed, round, previous) {
+  const decisions = new Map((previous?.findings ?? [])
+    .map((finding) => [`${round - 1}.${finding.number}`, decisionOn(finding, previous.response)]));
+  const carried = (parsed.recheck ?? [])
+    .filter(({ status, carriedBy }) => status === 'open'
       && parsed.findings.some((f) => f.number === carriedBy && BLOCKING.includes(f.severity)))
     .map(({ id }) => id);
+  return {
+    rejected: carried.filter((id) => decisions.get(id) === 'rejected'),
+    unclear: carried.filter((id) => decisions.get(id) === null),
+  };
 }
 
 function validateReview(parsed, expected, previous, sameCommit) {
@@ -293,12 +349,12 @@ function validateReview(parsed, expected, previous, sameCommit) {
     }
   }
 
-  const upheld = upheldFindings(parsed, expected.round, previous);
-  for (const id of upheld) {
+  const { rejected, unclear } = carriedFindings(parsed, expected.round, previous);
+  for (const id of rejected) {
     if (!header.upheld.includes(id)) errors.push(`upheld must list ${id} (rejected, and carried on at P2 or worse)`);
   }
   header.upheld.forEach((id, index) => {
-    if (!upheld.includes(id)) {
+    if (!rejected.includes(id) && !unclear.includes(id)) {
       errors.push(`upheld lists ${id}, which is not a rejected finding carried on at P2 or worse`);
     } else if (header.upheld.indexOf(id) !== index) {
       errors.push(`upheld lists ${id} twice`);
