@@ -701,8 +701,19 @@ test('skill fingerprint: no value', () => {
 
 test('skill fingerprint: malformed values', () => {
   const r = project();
-  for (const skill of ['3f9a2c', '3F9A2C1B04DE', '-3f9a2c', ` ${ownSkill}`, `skill=${ownSkill}`, `${ownSkill}\n`, '']) {
+  for (const skill of ['3f9a2c', '3F9A2C1B04DE', '-3f9a2c', ` ${ownSkill}`, `skill=${ownSkill}`, '']) {
     assertMismatch(askAsReviewer(r, { skill }), `names "${skill}", which is not a fingerprint`);
+  }
+});
+
+// The reviewer passes the message on as one line.
+test('skill fingerprint: a value with line breaks or quotes', () => {
+  const r = project();
+  const shown = { [`${ownSkill}\n`]: `"${ownSkill}\\n"`, [`${ownSkill}\r\n`]: `"${ownSkill}\\r\\n"`, 'a"b': '"a\\"b"' };
+  for (const [skill, text] of Object.entries(shown)) {
+    const state = askAsReviewer(r, { skill });
+    assertMismatch(state, `names ${text}, which is not a fingerprint`);
+    assert.doesNotMatch(state.problems[0].message, /[\r\n]/);
   }
 });
 

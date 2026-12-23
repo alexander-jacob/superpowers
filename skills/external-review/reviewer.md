@@ -28,8 +28,9 @@ node <skill>/scripts/state.cjs --role reviewer --phase implementation --document
 ```
 
 `<value>` is what stands after `skill=` in the command. Pass it exactly as given,
-in single quotes, also when it looks wrong: the script judges it. Leave `--skill`
-out only when the command has no such argument.
+as one literal argument, also when it looks wrong: the script judges it. In a shell,
+keep the single quotes around it and write every apostrophe inside it as `'\''`.
+Leave `--skill` out only when the command has no such argument.
 
 **Write a review only when all three hold:** `turn` is `"reviewer"`,
 `reviewFile` is a path, and `problems` is empty.

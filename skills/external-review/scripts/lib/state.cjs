@@ -5,79 +5,20 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { tops, resolveCommit } = require('./git.cjs');
-const { PHASES, CLIS, loadConfig, effectiveMode, reviewerFor, configEdits } = require('./config.cjs');
+const { resolveCommit } = require('./git.cjs');
+const { PHASES, loadConfig, effectiveMode, reviewerFor, configEdits } = require('./config.cjs');
 const { isAnswered, parseReview, validateReview } = require('./review-file.cjs');
 const {
   reviewPath, readAt, specOfPlan, sourcesOfSpec, hasOptOut, plansOfSpec,
 } = require('./documents.cjs');
 const { fingerprint, SKILL_DIR } = require('./fingerprint.cjs');
+const { RequestError, outside, relativeTo, openRequest } = require('./request.cjs');
 const { changedInputs, uncommittedInputs, missingInputs } = require('./inputs.cjs');
 const {
   namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, requestFault,
 } = require('./state-checks.cjs');
 
-const ROLES = ['author', 'reviewer'];
-
-class RequestError extends Error {}
-
-function checkRequest({ role, phase, document, commit, base, head, skill, cli, extraRounds = 0 }) {
-  const oneOf = (name, value, allowed) => {
-    if (!allowed.includes(value)) throw new RequestError(`${name} must be one of ${allowed.join(', ')}`);
-  };
-  oneOf('role', role, ROLES);
-  oneOf('phase', phase, PHASES);
-  if (cli !== undefined) oneOf('cli', cli, CLIS);
-  if (!document) throw new RequestError('the document is missing');
-  if (skill !== undefined && role !== 'reviewer') throw new RequestError('--skill is only for the reviewer');
-  if (!Number.isInteger(extraRounds) || extraRounds < 0) {
-    throw new RequestError('extra rounds must be a whole number of 0 or more');
-  }
-  if (phase !== 'implementation') {
-    if (base !== undefined || head !== undefined) {
-      throw new RequestError('base and head are only allowed for implementation');
-    }
-  } else if (commit !== undefined || (base === undefined) !== (head === undefined)) {
-    throw new RequestError('implementation takes base and head together, and no commit');
-  }
-}
-
-// --- The two copies of the skill ---
-
-// What is wrong with the fingerprint the command gave the reviewer, or null.
-function skillFault(own, given) {
-  if (given === own) return null;
-  const said = given === undefined ? 'names no fingerprint'
-    : /^[0-9a-f]{12}$/.test(given) ? `expects ${given}`
-      : `names "${given}", which is not a fingerprint`;
-  return `this CLI runs external-review ${own}, the command ${said}.`;
-}
-
-// --- Paths and documents ---
-
-const outside = (file) => file === '..' || file.startsWith('../');
-
-const relativeTo = (root, file) => path.relative(root, file).split(path.sep).join('/');
-
-function realFolder(file) {
-  try {
-    return path.join(fs.realpathSync(path.dirname(file)), path.basename(file));
-  } catch {
-    return file;
-  }
-}
-
-// An absolute path into the main worktree stands for the same path in this one.
-function repoPath({ top, mainTop }, document) {
-  if (!path.isAbsolute(document)) return path.posix.normalize(document);
-  for (const file of [document, realFolder(document)]) {
-    for (const root of [top, mainTop]) {
-      const relative = relativeTo(root, file);
-      if (!outside(relative)) return relative;
-    }
-  }
-  return relativeTo(top, document);
-}
+// --- Documents ---
 
 const readWorking = (root, file) => (outside(file) ? null : readAt(root, null, file));
 
@@ -280,52 +221,16 @@ function checkUpheld(state, report) {
   }
 }
 
-function computeState(cwd, request) {
-  checkRequest(request);
-  const roots = tops(cwd);
+// `own` is the fingerprint of the installed copy. The CLI takes it from the path it
+// was called by; the default is the copy this module is in.
+function computeState(cwd, request, own = fingerprint(SKILL_DIR)) {
+  const opened = openRequest(cwd, request, own);
+  return opened.refused ? opened.state : completeState(opened, request);
+}
+
+// The state of a request that was opened and not refused.
+function completeState({ roots, file, state, report }, request) {
   const { top } = roots;
-  if (resolveCommit(top, 'HEAD') === null) throw new RequestError('the repository has no commit yet');
-
-  const fullId = (id) => (id === undefined ? null : resolveCommit(top, id));
-  const file = repoPath(roots, request.document);
-  const state = {
-    skill: { fingerprint: fingerprint(SKILL_DIR) },
-    config: null,
-    reviewer: null,
-    request: {
-      phase: request.phase,
-      commit: fullId(request.commit),
-      base: fullId(request.base),
-      head: fullId(request.head),
-    },
-    documents: {
-      spec: request.phase === 'spec' ? file : null,
-      plan: request.phase === 'spec' ? null : file,
-      plans: [],
-      sources: [],
-      optOut: false,
-      inHead: { spec: false, plan: false },
-      commitBeforeExecution: false,
-    },
-    phases: {},
-    phase: null,
-    round: null,
-    reviewFile: null,
-    earlierReviews: [],
-    turn: 'none',
-    review: null,
-    problems: [],
-  };
-  const report = (code, message) => state.problems.push({ code, message });
-
-  // The skill. With another version of it, nothing below could be trusted.
-  if (request.role === 'reviewer') {
-    const mismatch = skillFault(state.skill.fingerprint, request.skill);
-    if (mismatch) {
-      report('skill-mismatch', mismatch);
-      return state;
-    }
-  }
 
   // Config. An invalid one says nothing about the phases, not even "off".
   const loaded = loadConfig(top);
@@ -407,4 +312,4 @@ function computeState(cwd, request) {
   return state;
 }
 
-module.exports = { computeState, RequestError };
+module.exports = { computeState, completeState, RequestError };

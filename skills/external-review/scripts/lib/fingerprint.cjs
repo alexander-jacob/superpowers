@@ -6,7 +6,8 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-// The skill this script belongs to, wherever the copy is installed.
+// The skill this module belongs to. Links are resolved in this path, so the state
+// script does not use it: a linked module would name the copy it leads to.
 const SKILL_DIR = path.resolve(__dirname, '../..');
 
 // Files the operating system leaves behind in a folder.

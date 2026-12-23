@@ -1,0 +1,125 @@
+'use strict';
+// The request, and whether the reviewer's copy of the skill is the one it was made for.
+// The state script loads this before any other module that a refusal does not need: a
+// copy that lacks one of those still has to say that it differs. So this file may
+// require only git.cjs.
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { tops, resolveCommit } = require('./git.cjs');
+
+const PHASES = ['spec', 'plan', 'implementation'];
+const CLIS = ['claude', 'codex'];
+const ROLES = ['author', 'reviewer'];
+
+class RequestError extends Error {}
+
+function checkRequest({ role, phase, document, commit, base, head, skill, cli, extraRounds = 0 }) {
+  const oneOf = (name, value, allowed) => {
+    if (!allowed.includes(value)) throw new RequestError(`${name} must be one of ${allowed.join(', ')}`);
+  };
+  oneOf('role', role, ROLES);
+  oneOf('phase', phase, PHASES);
+  if (cli !== undefined) oneOf('cli', cli, CLIS);
+  if (!document) throw new RequestError('the document is missing');
+  if (skill !== undefined && role !== 'reviewer') throw new RequestError('--skill is only for the reviewer');
+  if (!Number.isInteger(extraRounds) || extraRounds < 0) {
+    throw new RequestError('extra rounds must be a whole number of 0 or more');
+  }
+  if (phase !== 'implementation') {
+    if (base !== undefined || head !== undefined) {
+      throw new RequestError('base and head are only allowed for implementation');
+    }
+  } else if (commit !== undefined || (base === undefined) !== (head === undefined)) {
+    throw new RequestError('implementation takes base and head together, and no commit');
+  }
+}
+
+// --- The two copies of the skill ---
+
+// What is wrong with the fingerprint the command gave the reviewer, or null. The
+// reviewer passes this on as one line, so a malformed value is shown as a JSON string.
+function skillFault(own, given) {
+  if (given === own) return null;
+  const said = given === undefined ? 'names no fingerprint'
+    : /^[0-9a-f]{12}$/.test(given) ? `expects ${given}`
+      : `names ${JSON.stringify(given)}, which is not a fingerprint`;
+  return `this CLI runs external-review ${own}, the command ${said}.`;
+}
+
+// --- Paths ---
+
+const outside = (file) => file === '..' || file.startsWith('../');
+
+const relativeTo = (root, file) => path.relative(root, file).split(path.sep).join('/');
+
+function realFolder(file) {
+  try {
+    return path.join(fs.realpathSync(path.dirname(file)), path.basename(file));
+  } catch {
+    return file;
+  }
+}
+
+// An absolute path into the main worktree stands for the same path in this one.
+function repoPath({ top, mainTop }, document) {
+  if (!path.isAbsolute(document)) return path.posix.normalize(document);
+  for (const file of [document, realFolder(document)]) {
+    for (const root of [top, mainTop]) {
+      const relative = relativeTo(root, file);
+      if (!outside(relative)) return relative;
+    }
+  }
+  return relativeTo(top, document);
+}
+
+// --- The start of the state ---
+
+// The state before anything but the request is known. When `refused` is true, it is
+// also the final one.
+function openRequest(cwd, request, own) {
+  checkRequest(request);
+  const roots = tops(cwd);
+  const { top } = roots;
+  if (resolveCommit(top, 'HEAD') === null) throw new RequestError('the repository has no commit yet');
+
+  const fullId = (id) => (id === undefined ? null : resolveCommit(top, id));
+  const file = repoPath(roots, request.document);
+  const state = {
+    skill: { fingerprint: own },
+    config: null,
+    reviewer: null,
+    request: {
+      phase: request.phase,
+      commit: fullId(request.commit),
+      base: fullId(request.base),
+      head: fullId(request.head),
+    },
+    documents: {
+      spec: request.phase === 'spec' ? file : null,
+      plan: request.phase === 'spec' ? null : file,
+      plans: [],
+      sources: [],
+      optOut: false,
+      inHead: { spec: false, plan: false },
+      commitBeforeExecution: false,
+    },
+    phases: {},
+    phase: null,
+    round: null,
+    reviewFile: null,
+    earlierReviews: [],
+    turn: 'none',
+    review: null,
+    problems: [],
+  };
+  const report = (code, message) => state.problems.push({ code, message });
+
+  // The skill. With another version of it, nothing further could be trusted.
+  const mismatch = request.role === 'reviewer' ? skillFault(own, request.skill) : null;
+  if (mismatch) report('skill-mismatch', mismatch);
+  return { roots, file, state, report, refused: mismatch !== null };
+}
+
+module.exports = { PHASES, CLIS, RequestError, outside, relativeTo, openRequest };

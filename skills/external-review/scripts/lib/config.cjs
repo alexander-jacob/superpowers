@@ -5,9 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { GitError, git, tryGit, tops } = require('./git.cjs');
+const { PHASES, CLIS } = require('./request.cjs');
 
-const PHASES = ['spec', 'plan', 'implementation'];
-const CLIS = ['claude', 'codex'];
 const CONFIG_NAME = '.superpowers.review.json';
 
 const MODES = ['manual', 'auto', 'off'];

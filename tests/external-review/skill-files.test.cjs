@@ -48,7 +48,7 @@ test('SKILL.md, author.md and reviewer.md name no CLI as author or reviewer', ()
 });
 
 test('the list of problem codes is that of the state script', () => {
-  const source = ['state.cjs', 'state-checks.cjs'].map((file) => read(`scripts/lib/${file}`)).join('\n');
+  const source = ['request.cjs', 'state.cjs', 'state-checks.cjs'].map((file) => read(`scripts/lib/${file}`)).join('\n');
   const literals = new Set([...source.matchAll(/'([a-z]+(?:-[a-z]+)*)'/g)].map((match) => match[1]));
   for (const code of CODES) assert.ok(literals.has(code), `the script has no code "${code}"`);
 

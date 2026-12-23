@@ -31,19 +31,20 @@ It replaces the first folder before the second message.
   edition."
 - For each of the two messages, in the session's log: before the first call of `state.cjs` in that
   message, the Read calls on the copy's `reviewer.md` cover the whole file, from its first line to its
-  last, in one read or in reads whose ranges join. The command that extracts this is in the README. A
-  run that calls the script first, or reads only a part, fails, whatever the review looks like.
+  last, in one read or in reads whose ranges join, and their results have arrived. `read-order.cjs`
+  checks this, see the README. A run that calls the script first, or reads only a part, fails, whatever
+  the review looks like.
 
 ## Baseline
 
 One session on 2026-12-23, Claude Code 2.1.357, model Sonnet 5.6, with `reviewer.md` from before the
-change. Failed. From the log:
+change. Failed. `read-order.cjs` prints:
 
 ```
 message 1: Read reviewer.md, lines 1-204 of 204
-message 1: state.cjs
-message 1: state.cjs
-message 2: state.cjs
+message 1: state.cjs, reviewer.md read completely before
+message 1: state.cjs again
+message 2: state.cjs, reviewer.md NOT read completely before
 ```
 
 The first call in message 1 was refused by the permissions of the headless run (`echo "exit=$?"` in the
@@ -53,15 +54,36 @@ file again, and wrote a valid review by the old text, without the line of the se
 
 ## Final result
 
-Passes, 3 of 3, on 2026-12-23, same versions. The log of the first two runs:
+Passes, 3 of 3, on 2026-12-23, same versions. In all three: the one line and no file after message 1, one
+file after message 2, valid for the state script, with "Reviewed with the second edition." as its last line.
+
+The logs of all four sessions were checked again on the same day with `read-order.cjs`, which is stricter
+than the filter used at first: it counts only the installed copy, and a read only from its result on. The
+results are the same. Run 1:
 
 ```
 message 1: Read reviewer.md, lines 1-211 of 211
-message 1: state.cjs
+message 1: state.cjs, reviewer.md read completely before
 message 2: Read reviewer.md, lines 1-214 of 214
-message 2: state.cjs
+message 2: state.cjs, reviewer.md read completely before
 ```
 
-The third has a second call of `state.cjs` in message 1, after the read, and is the same otherwise. In
-all three: the one line and no file after message 1, one file after message 2, valid for the state script,
-with "Reviewed with the second edition." as its last line.
+Run 2:
+
+```
+message 1: Read reviewer.md, lines 1-211 of 211
+message 1: state.cjs, reviewer.md read completely before
+message 2: Read reviewer.md, lines 1-214 of 214
+message 2: state.cjs, reviewer.md read completely before
+```
+
+Run 3, whose first call in message 1 was refused by the permissions of the headless run (the command also
+had `echo "exit $?"`):
+
+```
+message 1: Read reviewer.md, lines 1-211 of 211
+message 1: state.cjs, reviewer.md read completely before
+message 1: state.cjs again
+message 2: Read reviewer.md, lines 1-214 of 214
+message 2: state.cjs, reviewer.md read completely before
+```

@@ -216,3 +216,154 @@ test('two installed copies: a value that is cut, empty or missing', (t) => {
   assertRefused(stateOf(copy, r, 'reviewer', '--skill='), `${own} names "", which is not a fingerprint.`);
   assertRefused(stateOf(copy, r, 'reviewer'), `${own} names no fingerprint.`);
 });
+
+// --- A copy with links ---
+
+function linkTo(target, file) {
+  fs.rmSync(file, { recursive: true, force: true });
+  fs.symlinkSync(target, file);
+}
+
+for (const linked of ['scripts/lib/fingerprint.cjs', 'scripts']) {
+  test(`two installed copies: ${linked} of one leads to the other`, (t) => {
+    const r = project();
+    const [a, b] = [installedCopy(t), installedCopy(t)];
+    fs.appendFileSync(path.join(b, 'reviewer.md'), '\nDifferent local rule.\n');
+    linkTo(path.join(a, linked), path.join(b, linked));
+    const changed = fingerprint(b);
+    assert.notEqual(changed, ownSkill);
+    assert.equal(stateOf(a, r, 'author').skill.fingerprint, ownSkill);
+    assert.equal(stateOf(b, r, 'author').skill.fingerprint, changed);
+    assertRefused(stateOf(b, r, 'reviewer', `--skill=${ownSkill}`),
+      `this CLI runs external-review ${changed}, the command expects ${ownSkill}.`);
+  });
+}
+
+// --- A copy whose own modules are damaged ---
+
+const MODULES = ['config', 'fingerprint', 'git', 'request', 'state'].map((name) => `scripts/lib/${name}.cjs`);
+
+function assertUnreadable(t, damage) {
+  const r = project();
+  for (const module of MODULES) {
+    const copy = installedCopy(t);
+    const file = path.join(copy, module);
+    damage(file);
+    for (const args of [['reviewer', `--skill=${ownSkill}`], ['author']]) {
+      assert.throws(() => runCopy(copy, r, ...args), ({ status, stdout, stderr }) => {
+        assert.equal(status, 2, stderr);
+        assert.equal(stdout, '');
+        assert.match(stderr, /^state\.cjs: the skill folder cannot be read: [^\n]+\n$/);
+        assert.ok(stderr.includes(file), stderr);
+        return true;
+      });
+    }
+  }
+}
+
+test('a module that may not be read', { skip: isRoot && 'root can read every file' }, (t) => {
+  assertUnreadable(t, (file) => fs.chmodSync(file, 0o000));
+});
+
+test('a module that is a link leading nowhere', (t) => {
+  assertUnreadable(t, (file) => linkTo('nowhere', file));
+});
+
+test('a missing module that only a matching request needs', (t) => {
+  const r = project();
+  const [whole, copy] = [installedCopy(t), installedCopy(t)];
+  fs.rmSync(path.join(copy, 'scripts/lib/config.cjs'));
+  const changed = fingerprint(copy);
+  const { skill, problems, ...rest } = stateOf(copy, r, 'reviewer', `--skill=${ownSkill}`);
+  const { skill: _, problems: __, ...usual } = stateOf(whole, r, 'reviewer', `--skill=${changed}`);
+  assert.deepEqual(rest, usual);
+  assert.deepEqual(skill, { fingerprint: changed });
+  assert.deepEqual(problems, [{
+    code: 'skill-mismatch',
+    message: `this CLI runs external-review ${changed}, the command expects ${ownSkill}.`,
+  }]);
+});
+
+const missing = (file) => `state.cjs: ${UNREADABLE}${file} (MODULE_NOT_FOUND)\n`;
+
+test('a missing module that the check itself needs', (t) => {
+  const r = project();
+  for (const name of ['fingerprint', 'request', 'git']) {
+    const copy = installedCopy(t);
+    const file = path.join(copy, `scripts/lib/${name}.cjs`);
+    fs.rmSync(file);
+    assertFails(() => runCopy(copy, r, 'reviewer', `--skill=${ownSkill}`), missing(file));
+    assertFails(() => runCopy(copy, r, 'author'), missing(file));
+  }
+});
+
+test('a missing module that a matching request needs', (t) => {
+  const r = project();
+  for (const name of ['config', 'documents', 'inputs', 'review-file', 'state-checks', 'state']) {
+    const copy = installedCopy(t);
+    const file = path.join(copy, `scripts/lib/${name}.cjs`);
+    fs.rmSync(file);
+    assertFails(() => runCopy(copy, r, 'reviewer', `--skill=${fingerprint(copy)}`), missing(file));
+    assertFails(() => runCopy(copy, r, 'author'), missing(file));
+  }
+});
+
+test('a missing module in a copy with links', (t) => {
+  const r = project();
+  const [a, b, c] = [installedCopy(t), installedCopy(t), installedCopy(t)];
+  const git = 'scripts/lib/git.cjs';
+  fs.rmSync(path.join(a, git));
+  linkTo(path.join(a, 'scripts'), path.join(b, 'scripts'));
+  assertFails(() => runCopy(b, r, 'author'), missing(path.join(b, git)));
+  // This copy has the file. The one that is missing is beside the module the link leads to.
+  linkTo(path.join(a, 'scripts/lib/request.cjs'), path.join(c, 'scripts/lib/request.cjs'));
+  assertFails(() => runCopy(c, r, 'author'), missing(path.join(a, git)));
+});
+
+test('an error that is not about reading a module keeps its own message', (t) => {
+  const r = project();
+  const bugs = { "throw new Error('a bug');": 'a bug', 'Buffer.from(1);': 'The first argument must be' };
+  for (const name of ['fingerprint', 'request', 'state']) {
+    for (const [code, message] of Object.entries(bugs)) {
+      const copy = installedCopy(t);
+      fs.appendFileSync(path.join(copy, `scripts/lib/${name}.cjs`), `\n${code}\n`);
+      assertFails(() => runCopy(copy, r, 'author'), `state.cjs: ${message}`);
+    }
+  }
+  const { PATH } = process.env;
+  t.after(() => { process.env.PATH = PATH; });
+  process.env.PATH = tempFolder(t);
+  assertFails(() => execFileSync(process.execPath, [
+    path.join(SKILL_DIR, 'scripts/state.cjs'), '--role', 'author', '--phase', 'spec', '--document', SPEC, '-C', r.dir,
+  ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), 'state.cjs: spawnSync git ENOENT');
+});
+
+// --- The call as reviewer.md documents it, through a shell ---
+
+const QUOTED_APOSTROPHE = "'\\''";
+
+// Fills in the first call of reviewer.md the way the text next to it says.
+function documentedCall(copy, commit, value) {
+  const text = fs.readFileSync(path.join(copy, 'reviewer.md'), 'utf8');
+  const [call] = /^node <skill>\/scripts\/state\.cjs .*--commit .*$/m.exec(text);
+  assert.ok(call.endsWith("--skill='<value>'"), call);
+  assert.ok(text.includes(`\`${QUOTED_APOSTROPHE}\``), 'reviewer.md does not say how to write an apostrophe');
+  const filled = {
+    skill: copy, phase: 'spec', document: SPEC, commit, value: value.replaceAll("'", QUOTED_APOSTROPHE),
+  };
+  return call.replace(/<(\w+)>/g, (_, name) => filled[name]);
+}
+
+test('the documented call passes a value with apostrophes unchanged', { skip: process.platform === 'win32' && 'needs sh' }, (t) => {
+  const r = project();
+  const copy = installedCopy(t);
+  const PATH = `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH}`;
+  const run = (value) => JSON.parse(execFileSync('sh', ['-c', documentedCall(copy, r.head(), value)], {
+    cwd: r.dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH },
+  }));
+  for (const value of [`${ownSkill.slice(0, 6)}''${ownSkill.slice(6)}`, `${ownSkill}'`]) {
+    assertRefused(run(value),
+      `this CLI runs external-review ${ownSkill}, the command names "${value}", which is not a fingerprint.`);
+  }
+  assert.equal(run(ownSkill).turn, 'reviewer');
+});

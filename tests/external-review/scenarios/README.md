@@ -264,26 +264,22 @@ baselines ended at a refused call of the state script.
    `<copy>/skills/external-review/` and copy the prepared folder to its place. The path stays the same,
    and the process keeps running.
 
-**What a reviewer read before it ran the script** (`reviewer-reused-after-refresh`). For the log of a
-session, its `stream-json` output, this prints every read of `reviewer.md` and every call of `state.cjs`
-in the order the session made them, with the number of Alex's message. The lines are those the Read tool
-returned, not those it was asked for. It counts the end of the file as one more line than `wc -l`.
+**What a reviewer had read when it ran the script** (`reviewer-reused-after-refresh`). `read-order.cjs`
+next to this file takes the skill folder the session was started with, as the `init` line shows it, and the
+session's log, its `stream-json` output:
 
 ```bash
-jq -rn '[inputs] as $log
-  | ($log | map(select(.type == "user" and (.tool_use_result | type) == "object")
-      | .tool_use_result.file as $f | .message.content[] | select(.type == "tool_result")
-      | {(.tool_use_id): (if $f.totalLines
-          then "lines \($f.startLine)-\($f.startLine + $f.numLines - 1) of \($f.totalLines)"
-          else "no lines" end)}) | add) as $read
-  | foreach $log[] as $line (1; if $line.type == "result" then . + 1 else . end; . as $n
-      | $line | select(.type == "assistant") | .message.content[] | select(.type == "tool_use")
-      | if .name == "Read" and (.input.file_path | endswith("/reviewer.md"))
-          then "message \($n): Read reviewer.md, \($read[.id] // "failed")"
-        elif .name == "Bash" and (.input.command | test("scripts/state\\.cjs"))
-          then "message \($n): state.cjs"
-        else empty end)' <log>
+node tests/external-review/scenarios/read-order.cjs <copy>/skills/external-review <log>
 ```
+
+It prints each read of the copy's `reviewer.md` at the moment its result arrived, with the lines the Read
+tool returned, and each call of `state.cjs`, with the number of Alex's message. At the first call in a
+message it says whether the results of that message so far join to the whole file. A read of another copy
+does not count, nor does one that the model requested in the same message as the call: the log can have
+its result first, but the model wrote the call without having seen it. A call that was refused by the
+permissions counts as a call. The exit code is 0 only when every message has a call with a complete read
+before it. Read counts the end of the file as one more line than `wc -l`.
+`../read-order.test.cjs` has the cases.
 
 Runs of 2026-12-23, Claude Code 2.1.357, model Sonnet 5.6. The baselines of the `mismatch-*` scenarios ran
 with the scripts that know the fingerprint and `author.md` from before the change: eight sessions, two
@@ -315,4 +311,5 @@ same eight with the new text, two more of `reviewer-reused-after-refresh`, and o
 After these runs a few sentences changed, and no session has run with them: `reviewer.md` has a row of its
 own for an error with exit code 2, quoted word for word; in `author.md` the first row for an error says which
 errors about the folder it leaves to the last one, and the last section says that an unreadable file has to
-be restored first.
+be restored first. After the first review of the implementation, section 1 of `reviewer.md` says how to
+write an apostrophe in the value for a shell; no session has run with that either.
