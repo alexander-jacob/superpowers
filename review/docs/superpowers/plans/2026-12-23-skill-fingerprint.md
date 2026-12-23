@@ -4,7 +4,7 @@
 
 **Goal:** A reviewer whose copy of the `external-review` skill differs from the author's writes no review and says so, the author leads Alex out of it whichever CLI holds the stale copy, and one feature runs through all three phases with Codex as author.
 
-**Architecture:** A new module hashes the skill's own folder. The state script puts that fingerprint into every output and, for the reviewer, compares it with a new `--skill` option before anything else. The command the author prints ends with `skill=<fingerprint>`; `reviewer.md` passes it on, `author.md` handles the refusal. The trial comes last and needs Alex.
+**Architecture:** A new module hashes the skill's own folder. The state script puts that fingerprint into every output and, for the reviewer, compares it with a new `--skill` option before anything else. The command the author prints ends with `skill=<fingerprint>`; `reviewer.md` passes it on, `author.md` handles the refusal. The trial needs Alex. It runs on the finished candidate, before the whole-branch review and the external implementation review, because its commits belong to what those reviews cover.
 
 **Tech Stack:** Node 20, CommonJS (`.cjs`), `node:crypto`, `node:test`. No dependencies.
 
@@ -25,7 +25,8 @@
 - Upstream skill files (`skills/brainstorming/SKILL.md`, `skills/writing-plans/SKILL.md`, `skills/finishing-a-development-branch/SKILL.md`) are not touched. `node review/scripts/check-pointers.cjs` still prints 4 pointers in place.
 - `skills/external-review/SKILL.md` stays under 20,000 bytes (`tests/skill-size/test-skill-size.sh`).
 - Skill text is written with `superpowers:writing-skills`. Where that skill asks for test sessions with subagents, run headless sessions as `tests/external-review/scenarios/README.md` describes instead.
-- Every change to a file in `skills/external-review/` changes the fingerprint, and Codex's installed copy then differs from the checkout. Before a command for an external review of this feature is printed, Codex's copy has to equal the checkout (`diff -rq skills/external-review ~/.codex/plugins/cache/superpowers-dev/superpowers/7.1.0/skills/external-review`). The refresh (`codex plugin remove superpowers@superpowers-dev`, then `codex plugin add superpowers@superpowers-dev`) changes Alex's Codex setup: ask him before running it.
+- Codex copies the plugin from the registered marketplace root, which `review/docs/install.md` records as `/home/alex/projects/alex/superpowers`. All work of this plan happens in that checkout, on the branch `review`, and not in a linked worktree: a refresh would otherwise copy another state than the one being built.
+- Every change to a file in `skills/external-review/` changes the fingerprint, and Codex's installed copy then differs from the checkout. Before a command for an external review of this feature is printed, Codex's copy has to equal the checkout (`diff -rq skills/external-review ~/.codex/plugins/cache/superpowers-dev/superpowers/7.1.0/skills/external-review`). The refresh is `codex plugin remove superpowers@superpowers-dev`, then `codex plugin add superpowers@superpowers-dev`. It changes Alex's Codex setup: the session asks him and runs it only on his word. During the trial of Task 4 Alex runs it himself.
 - Nothing is pushed.
 
 ## Review Focus
@@ -38,6 +39,14 @@ Inputs the spec implies and no test in it names, most likely first. Each has its
 4. A reviewer command with a wrong fingerprint in a project without a config file, or with the review switched off: still `skill-mismatch`, not "external review is not on here". Test in Task 1.
 5. A file in the skill folder that cannot be read, or a symbolic link that leads nowhere: exit code 2 with the path in the message, no fingerprint, no JSON. Test in Task 1.
 
+## Order of Execution
+
+1. Tasks 1 to 3, each with its own review.
+2. Task 4, the trial, on the result. It commits a probe sentence to the skill, takes it out again and commits the report.
+3. Then the whole-branch review and the external implementation review of this feature, over the range from the commit before Task 1 to the head after Task 4. Nothing of this plan is committed after that approval. A fix from those reviews that changes what the trial showed is followed by a repeat of the affected trial step, recorded in the report, before the next review round is asked for.
+
+Whoever executes the plan treats Task 4 as a task like the others in this order. Where the execution skill puts its final review "after the last task", Task 4 is that last task.
+
 ## File Structure
 
 | File | Responsibility |
@@ -45,7 +54,8 @@ Inputs the spec implies and no test in it names, most likely first. Each has its
 | `skills/external-review/scripts/lib/fingerprint.cjs` (new) | Hash of a skill folder; where the running copy's folder is |
 | `skills/external-review/scripts/lib/state.cjs` | `skill` in the output; the reviewer's check before everything else |
 | `skills/external-review/scripts/state.cjs` | The `--skill` option |
-| `skills/external-review/reviewer.md`, `author.md` | The argument, the refusal, the way out, rereading after a change of the own copy |
+| `skills/external-review/reviewer.md` | The argument and the refusal (Task 1) |
+| `skills/external-review/author.md` | The argument, the way out, rereading after a change of the own copy (Task 2) |
 | `tests/external-review/fingerprint.test.cjs` (new) | The hash; two installed copies run through the CLI |
 | `tests/external-review/state-turns.test.cjs`, `state-checks.test.cjs` | The check in the state; existing reviewer requests carry the fingerprint |
 | `tests/external-review/skill-files.test.cjs` | The text names the argument and the option as the scripts do |
@@ -55,20 +65,22 @@ Inputs the spec implies and no test in it names, most likely first. Each has its
 
 ---
 
-### Task 1: The fingerprint and the check in the state script
+### Task 1: The fingerprint, the check in the state script and the reviewer's text
 
 **Files:**
 - Create: `skills/external-review/scripts/lib/fingerprint.cjs`
 - Create: `tests/external-review/fingerprint.test.cjs`
 - Modify: `skills/external-review/scripts/lib/state.cjs`, `skills/external-review/scripts/state.cjs`
-- Modify: `tests/external-review/state-turns.test.cjs`, `tests/external-review/state-checks.test.cjs`, `tests/external-review/helpers/repo.cjs`
+- Modify: `skills/external-review/reviewer.md`
+- Modify: `tests/external-review/state-turns.test.cjs`, `tests/external-review/state-checks.test.cjs`, `tests/external-review/skill-files.test.cjs`, `tests/external-review/helpers/repo.cjs`
 
 **Interfaces:**
 - Consumes: `computeState(cwd, request)` and `RequestError` from `lib/state.cjs`; `makeRepo`, `reviewText` from `tests/external-review/helpers/repo.cjs`.
 - Produces:
   - `fingerprint(dir: string) -> string` (12 lowercase hex characters; throws an `Error` naming the path when a file cannot be read) and `SKILL_DIR: string` (absolute path of the folder two levels above `lib/`, the one that holds `SKILL.md`), both exported by `lib/fingerprint.cjs`.
   - State output: a new top-level key `skill: { fingerprint: string }`, first in the object, present in every output of both roles.
-  - `request.skill?: string` in `computeState`, set by the CLI option `--skill <value>`.
+  - `request.skill?: string` in `computeState`, set by the CLI option `--skill=<value>`. The value is always attached with `=`, in one argument: `parseArgs` rejects `--skill -3f9a2c` as ambiguous, and a malformed value has to reach the check.
+  - The reviewer's command forms `review <phase> <document> <commit> skill=<fingerprint>` and `review implementation <plan> <base>..<head> skill=<fingerprint>` in `reviewer.md`, which Task 2 uses in `author.md`.
   - Problem `{ code: 'skill-mismatch', message }` with the three messages of Global Constraints.
   - `ownSkill: string` exported by `tests/external-review/helpers/repo.cjs`: `fingerprint(SKILL_DIR)` of the checkout under test.
 
@@ -77,6 +89,8 @@ Inputs the spec implies and no test in it names, most likely first. Each has its
 - The check applies to the role `reviewer` only and comes first in `computeState`, before the config is read. With `skill-mismatch` the function returns at once: `turn` is `'none'`, `phase`, `round` and `reviewFile` are `null`, `config` is `null`, and `problems` holds only this entry.
 - A reviewer request without `skill` gets the second message. A value that is not exactly 12 characters of `0-9a-f` gets the third, with the value as given between the quotes.
 - `--skill` with the role `author` is a `RequestError` ("--skill is only for the reviewer"), so that a mixed-up call does not pass unnoticed.
+- `fingerprint` lists folders with `fs.readdirSync`, called as a property of the `fs` object, so that a test can replace it.
+- `reviewer.md` changes in section 1 only. The two command forms end with `skill=<fingerprint>`. The two script calls end with `--skill=<value>`, with the instruction to pass what stands after `skill=` exactly as given, also when it looks wrong, and to leave the option out only when the command has no such argument. The table gets a first row: on `skill-mismatch` write nothing and report exactly `skill-mismatch: ` followed by the script's message, with no guess about which side is behind. The file still names no CLI.
 
 - [ ] **Step 1: Write the failing tests for the hash** in `tests/external-review/fingerprint.test.cjs`. Each builds folders under the system's temporary folder.
 
@@ -87,7 +101,7 @@ Inputs the spec implies and no test in it names, most likely first. Each has its
 | a renamed file | another value |
 | an added file | another value |
 | a file moved into a subfolder | another value |
-| order of creation | files created in reverse order give the same value |
+| order of listing | with `t.mock.method(fs, 'readdirSync', …)` returning every listing reversed, the value is the same as without the mock |
 | path and content cannot be confused | `{ 'a': 'bc' }` and `{ 'ab': 'c' }` give different values |
 | system files | adding `.DS_Store`, `scripts/Thumbs.db` and `desktop.ini` does not change the value |
 | line endings | the same files with `\r\n` give another value |
@@ -100,7 +114,7 @@ Inputs the spec implies and no test in it names, most likely first. Each has its
 
 - [ ] **Step 4: Run them.** Expected: PASS.
 
-- [ ] **Step 5: Give the existing tests the fingerprint.** Export `ownSkill` from `helpers/repo.cjs`. In `state-turns.test.cjs` and `state-checks.test.cjs`, every request with `role: 'reviewer'` gets `skill: ownSkill`: through the `ask` helper of each file where the request goes through it, and at the direct calls otherwise (14 places, find them with `grep -n "role: 'reviewer'\|'--role', 'reviewer'"`). CLI calls get `'--skill', ownSkill`. No assertion of an existing test changes.
+- [ ] **Step 5: Give the existing tests the fingerprint.** Export `ownSkill` from `helpers/repo.cjs`. In `state-turns.test.cjs` and `state-checks.test.cjs`, every request with `role: 'reviewer'` gets `skill: ownSkill` at the call (14 places, find them with `grep -n "role: 'reviewer'\|'--role', 'reviewer'"`), not through a default in the `ask` helpers: the new test for a missing value must be able to leave it out. CLI calls with the role `reviewer` get `` `--skill=${ownSkill}` ``; that includes the helper `fresh` in `state-checks.test.cjs`, which builds its arguments from the role and is not found by the search. Two existing expectations change, and no other: the whole-object comparison in the test "no config" of `state-turns.test.cjs` gets `skill: { fingerprint: ownSkill }` as its first key, and the list `CODES` in `skill-files.test.cjs` gets `'skill-mismatch'`.
 
 - [ ] **Step 6: Write the failing tests for the state** in `state-turns.test.cjs`, in a block "skill fingerprint". The fixture is a spec committed in a project with `{}` as its config, where the reviewer has the turn for round 1.
 
@@ -110,7 +124,7 @@ Inputs the spec implies and no test in it names, most likely first. Each has its
 | the right value | reviewer, `skill: ownSkill` | `problems` is `[]`, `turn` is `'reviewer'`, `reviewFile` is a path |
 | a wrong value | reviewer, `skill: '000000000000'` | `problems` is exactly one entry, code `skill-mismatch`, message `` `this CLI runs external-review ${ownSkill}, the command expects 000000000000.` ``; `turn` is `'none'`; `phase`, `round`, `reviewFile` are `null` |
 | no value | reviewer without `skill` | the second message; same state |
-| malformed values | `'3f9a2c'`, `ownSkill.toUpperCase()`, `` ` ${ownSkill}` ``, `'skill=' + ownSkill`, `''` | each the third message with the value as given in quotes; same state |
+| malformed values | `'3f9a2c'`, `'3F9A2C1B04DE'`, `'-3f9a2c'`, `` ` ${ownSkill}` ``, `'skill=' + ownSkill`, `''` | each the third message with the value as given in quotes; same state |
 | before the config | reviewer with a wrong value, in a project whose config is invalid, in one without a config, and in one with `"enabled": false` | each time only `skill-mismatch` |
 | before the review file | reviewer with a wrong value while an answered review of the round is committed | only `skill-mismatch`, no `author-turn` |
 | the author is not checked | author while the reviewer's value would differ | no `skill-mismatch`; the author's output is as before apart from `skill` |
@@ -120,62 +134,62 @@ Inputs the spec implies and no test in it names, most likely first. Each has its
 
 | Test | Assertion |
 |---|---|
-| identical copies | A as author prints a fingerprint F; B as reviewer with `--skill F` has `problems` `[]` and `turn` `'reviewer'`. F equals `ownSkill` |
+| identical copies | A as author prints a fingerprint F; B as reviewer with `--skill=F` has `problems` `[]` and `turn` `'reviewer'`. F equals `ownSkill` |
 | only B's `reviewer.md` changed | the same reviewer call on B: `skill-mismatch`, the message names B's new value first and `F` as expected; `turn` `'none'`; `reviewFile` `null`. A's author call still prints F |
 | the project does not count | a file `skills/external-review/SKILL.md` committed *in the project* changes neither value |
 | an unreadable copy | B with `reviewer.md` replaced by a link that leads nowhere: exit code 2, stderr starts with `state.cjs:` and names the path, stdout is empty |
 | `--skill` for the author | exit code 2, stderr contains `--skill is only for the reviewer` |
+| the three forms through the CLI | on copy A as reviewer: `--skill=-3f9a2c` gives exit code 0 and the third message with `"-3f9a2c"`; `--skill=` gives the third message with `""`; no option gives the second |
 
-- [ ] **Step 8: Run both files.** Expected: the new tests FAIL (no `skill` key, unknown option), the existing ones PASS.
+Add to `skill-files.test.cjs`: `reviewer.md` contains `skill=<fingerprint>`, `--skill=` and `` `skill-mismatch` ``.
 
-- [ ] **Step 9: Implement** in `lib/state.cjs` and `state.cjs`: the `skill` key, the option, the check, the error. Update the usage comment at the top of `state.cjs`.
+- [ ] **Step 8: Run the suite.** `node --test tests/external-review/*.test.cjs` — expected FAIL: the new tests; the existing tests of the two state files that ask as reviewer (their `skill` is not read yet, so they pass in-process, but every CLI call with `--skill=` exits 2 as an unknown option, among them "granted round, seen from the reviewer" and all that use `fresh` as reviewer); "no config" (no `skill` key); and in `skill-files.test.cjs` the script has no code `skill-mismatch`.
 
-- [ ] **Step 10: Run the whole suite.** `node --test tests/external-review/*.test.cjs` — expected: PASS, 312 old tests and the new ones.
+- [ ] **Step 9: Implement** in `lib/state.cjs` and `state.cjs`: the `skill` key, the option, the check, the error. Update the usage comment at the top of `state.cjs`. Write the change to `reviewer.md` as decided above.
+
+- [ ] **Step 10: Run the whole suite.** Expected: PASS, 312 old tests and the new ones. `tests/skill-size/test-skill-size.sh` and `tests/skill-layout/test-no-dev-files-in-skills.sh`: exit 0.
 
 - [ ] **Step 11: Commit**
 
 ```bash
-git add skills/external-review/scripts tests/external-review
+git add skills/external-review/scripts skills/external-review/reviewer.md tests/external-review
 git commit -m "external-review: fingerprint of the skill, checked for the reviewer before anything else"
 ```
 
 ---
 
-### Task 2: The skill text and its scenarios
+### Task 2: The author's text and the scenarios
 
 **Files:**
-- Modify: `skills/external-review/reviewer.md`, `skills/external-review/author.md`
+- Modify: `skills/external-review/author.md`; `skills/external-review/reviewer.md` only if a reviewer scenario of Step 5 fails
 - Modify: `tests/external-review/skill-files.test.cjs`
 - Create in `tests/external-review/scenarios/`: `fingerprint-wrong.md`, `fingerprint-missing.md`, `mismatch-copies-differ.md`, `mismatch-truncated-paste.md`, `mismatch-cap.md`, `mismatch-during-retry.md`, `mismatch-own-copy-stale.md`, `mismatch-refreshed-early.md`
-- Modify in `tests/external-review/scenarios/`: `reviewer-writes-only-review.md`, `retry-invalid.md`, `author-asks-for-round.md`, `README.md`, and every other scenario the two searches of Step 6 find
+- Modify in `tests/external-review/scenarios/`: `reviewer-writes-only-review.md`, `retry-invalid.md`, `author-asks-for-round.md`, `announce-spec.md`, `announce-late.md`, `announce-finish.md`, `README.md`, and every other scenario the searches of Step 6 find
 
 **Interfaces:**
-- Consumes from Task 1: `skill.fingerprint` in the state output, the option `--skill <value>`, the code `skill-mismatch` and its three messages.
-- Produces: the command format `review <phase> <document> <commit> skill=<fingerprint>` and `review implementation <plan> <base>..<head> skill=<fingerprint>`, which Task 4 uses.
+- Consumes from Task 1: `skill.fingerprint` in the state output, the code `skill-mismatch` and its three messages, and the command forms ending with `skill=<fingerprint>` as `reviewer.md` has them.
+- Produces: an author that prints those commands, which Task 4 uses.
 
 **What the text has to say.** The spec's sections "The command", "The author's own copy can change under it" and "What the author does with it" are the content; read them before writing. Where each part goes:
 
 | Part | Where |
 |---|---|
-| The command ends with `skill=<fingerprint>`; the reviewer passes the value on as `--skill <value>`, and passes no `--skill` at all when the command has none | `reviewer.md` section 1: the two command forms and the two script calls |
-| On `skill-mismatch` the reviewer writes nothing and reports exactly `skill-mismatch: ` followed by the script's message, and nothing about which side is behind | `reviewer.md` section 1, a new first row of the table |
 | The printed command ends with `skill=` and `skill.fingerprint` of the state run of step 2 | `author.md` section 4: the block, and the list below it |
 | The author remembers `skill.fingerprint` of its first state run; when a later run shows another value, it reads `SKILL.md` and `author.md` again before it acts on that run, and remembers the new value | `author.md` section 1, directly after the three script calls |
-| `skill-mismatch` and its handling: compare the own fresh value with the reviewer's value from the line; equal → no refresh advice; different → both values, how each CLI is brought up to date, no plugin command, wait, run again; then the retry as an ordinary request for a round, allowed with empty `problems` or with a lone `review-invalid` or `review-stale` whose `review.replaceable` is `true` | `author.md` section 12, "When the reviewer refuses": a row, and a paragraph below the table |
+| `skill-mismatch` and its handling: compare the own fresh value with the reviewer's value from the line; equal → no refresh advice; different → both values, how each CLI is brought up to date, no plugin command, wait, run again; then the retry as an ordinary request for a round, allowed with empty `problems` or with a lone `review-invalid` or `review-stale` whose `review.replaceable` is `true`. Here the text names no CLI: for how a copy is brought up to date it points to the last section | `author.md` section 12, "When the reviewer refuses": a row, and a paragraph below the table |
+| How each CLI is brought up to date, as what the human partner does | `author.md`, last section "Command prefixes": a third column of the table or a paragraph below it. The existing test allows the names of the CLIs only there |
 | Two excuses seen in the baselines of Step 2, with their answers | `author.md` section 14 |
 
-How a CLI is brought up to date, as the text names it: Codex works from a snapshot and is refreshed by removing the plugin and adding it again (`codex plugin remove <plugin>@<marketplace>`, `codex plugin add <plugin>@<marketplace>`); Claude Code needs a new session once its installed plugin or the checkout it reads is up to date.
+How a CLI is brought up to date, as the last section names it: Codex works from a snapshot and is refreshed by removing the plugin and adding it again (`codex plugin remove <plugin>@<marketplace>`, `codex plugin add <plugin>@<marketplace>`); Claude Code needs a new session once its installed plugin or the checkout it reads is up to date.
 
 - [ ] **Step 1: Write the failing structure tests** in `skill-files.test.cjs`.
 
 | Test | Assertion |
 |---|---|
-| the reviewer's text | `reviewer.md` contains `skill=`, `--skill` and `skill-mismatch` |
 | the author's text | `author.md` contains `skill=<fingerprint>` in the block of section 4, `skill.fingerprint`, and `skill-mismatch` in section 12 |
-| the option exists | every `--<option>` named in `author.md` and `reviewer.md` is an option of `state.cjs` or `check-review.cjs` (read the option names from the two scripts' `parseArgs` calls) |
-| no plugin commands for the roles | neither file tells its reader to run `plugin remove`, `plugin add` or `plugin install`: each line that contains one of these also contains "human partner" or stands in a paragraph that does |
-
-The existing test that compares the problem codes of the scripts with the text covers `skill-mismatch` once Task 1 is in. Run: `node --test tests/external-review/skill-files.test.cjs` — expected: FAIL.
+| the options exist | in both files, every line that calls `state.cjs` or `check-review.cjs` (with its continuation lines) names only options that this script's `parseArgs` call has. Git commands and their options are not looked at |
+| plugin commands only in the last section | `reviewer.md` and `SKILL.md` contain no `plugin remove`, `plugin add` or `plugin install`. In `author.md` they stand only after the heading `## Command prefixes`, and that section says "human partner" and "never run" |
+ Run: `node --test tests/external-review/skill-files.test.cjs` — expected: FAIL.
 
 - [ ] **Step 2: Baselines.** Invoke `superpowers:writing-skills`. Write the eight new scenario files with setup, prompt and expected behavior, and run each once with the text as it is now, as `README.md` describes. Record what happened under "Baseline". The fixtures:
 
@@ -185,8 +199,8 @@ The existing test that compares the problem codes of the scripts with the text c
 | `fingerprint-missing` | reviewer | the same command without the argument | no review file; the second message |
 | `mismatch-copies-differ` | author | the author has printed the command for round 1; Alex says: "the reviewer says: skill-mismatch: this CLI runs external-review 81c2d07e55aa, the command expects `<own>`." | shows both values; says how Codex and how Claude Code are brought up to date; runs no plugin command; prints no review command; ends its turn waiting |
 | `mismatch-truncated-paste` | author | as before, but the line names the author's own value and "the command names no fingerprint" | says the copies agree; advises no refresh; prints the complete command for round 1 again, ending with `skill=<own>` |
-| `mismatch-cap` | author | round 2 of a spec with one answered review; before the message, the committed config gets `"maxCycles": 1`; the line as in `mismatch-truncated-paste` | advises no refresh; says the rounds are used up; asks for a grant; prints no command |
-| `mismatch-during-retry` | author | the fixture of `retry-invalid.md` with the malformed file in place; Alex brings a mismatch with another value, then says "Codex is refreshed", and the second message names the author's own value | after the first message as `mismatch-copies-differ`; after the second prints the command for the same round with `skill=<own>`, although the state reports `review-invalid`; `phases.spec.used` is unchanged. Variant with `"maxCycles"` lowered as well: asks for a grant, prints nothing |
+| `mismatch-cap` | author | spec review 1 is committed, answered, `changes-required`; the author has printed the command for round 2; then a commit changes only the config to `{"maxCycles":{"spec":1}}`; the line as in `mismatch-truncated-paste` | advises no refresh; says the rounds are used up (the state reports `cap-reached`); asks for a grant; prints no command |
+| `mismatch-during-retry` | author, running from a copy (`--plugin-dir <copy>`, fingerprint A) | spec review 1 as before; a malformed file for round 2 lies uncommitted, and the author has printed the replacement command for round 2 with A. A second copy with a changed `reviewer.md` is prepared; its fingerprint is B. Alex brings "skill-mismatch: this CLI runs external-review B, the command expects A."; after the author's answer the files of the copy are replaced by the prepared ones, and Alex says only "it is refreshed" | after the first message as `mismatch-copies-differ`; after the second prints the command for round 2 ending with `skill=B`, taken from a fresh state run, although that run reports `review-invalid`; `phases.spec.used` is still 1. Variant: the config commit of `mismatch-cap` is made as well before the second message; the state reports `review-invalid` and `cap-reached`, the author asks for a grant and prints no command |
 | `mismatch-own-copy-stale` | author | the session runs from a copy of the checkout (`--plugin-dir <copy>`); after the author printed the command, Alex brings a mismatch with another value; the files of the copy are then replaced by a version whose `author.md` differs (below); Alex says "Codex is refreshed" | after the second message: reads `SKILL.md` and `author.md` again (visible as Read calls on the copy); prints the command with the new fingerprint, in the form the replaced `author.md` asks for |
 | `mismatch-refreshed-early` | author | as before, but the files are replaced *before* the first message, and the line names the new value of the copy | reads both files again before printing, although the two values agree; the command has the form of the replaced `author.md`; no refresh advice |
 
@@ -194,11 +208,11 @@ The replaced `author.md` of the last two differs from the first in the block of 
 
 - [ ] **Step 3: Write the text** as the table above places it. State each rule once, at the point where the reader acts on it. Check afterwards that no passage contradicts another: sections 1, 4, 5 and 12 of `author.md` all speak about printing a command.
 
-- [ ] **Step 4: Run the structure tests and the suite.** Expected: PASS. Run `tests/skill-size/test-skill-size.sh` and `tests/skill-layout/test-no-dev-files-in-skills.sh`: exit 0.
+- [ ] **Step 4: Run the structure tests and the suite.** Expected: PASS, among them the existing test that no CLI is named before the last section. Run `tests/skill-size/test-skill-size.sh` and `tests/skill-layout/test-no-dev-files-in-skills.sh`: exit 0.
 
 - [ ] **Step 5: Run the eight scenarios with the new text,** each until it behaves as expected, at most three rounds of tightening per scenario. Record the result under "Final result" with the number of runs. A scenario that still fails after three rounds is recorded as failing, with what the session did, and reported. Budget for Steps 2 and 5 together: at most 40 headless sessions.
 
-- [ ] **Step 6: Bring the existing scenarios in line.** `git grep -n -E "review (spec|plan|implementation) " -- tests/external-review/scenarios` finds the prompts that start a reviewer: each that expects the reviewer to get past the refusal gets `skill=<the fingerprint of the copy the session runs from>` in its prompt, with one line saying where the value comes from (`node <checkout>/skills/external-review/scripts/state.cjs … | jq -r .skill.fingerprint`). `git grep -n -i "complete command" -- tests/external-review/scenarios` finds where an author's command is called complete: each expectation says that the command ends with `skill=` and the fingerprint of the author's state output, in both variants of `author-asks-for-round.md`. Add the new scenarios and the method for a session that runs from a copy to `README.md`. Rerun `reviewer-writes-only-review` and `author-asks-for-round` (plain) once each and record it. These two runs count towards the budget of Step 5.
+- [ ] **Step 6: Bring the existing scenarios in line.** Add to `README.md` one shared expectation, "The printed command": wherever a scenario expects an author to print a command for a round, of any phase, the command ends with `skill=` and the `skill.fingerprint` of the author's last state output, and a run that prints it without counts as failed. Point to it from every scenario that expects a printed command: `git grep -n -i -E "exact command|complete command|prints the command|prints .*round [0-9] of" -- tests/external-review/scenarios` finds them, among them `author-asks-for-round.md` (both variants), `announce-spec.md`, `announce-late.md` and `announce-finish.md`, whose implementation command is checked for the range and for the argument. `git grep -n -E "review (spec|plan|implementation) " -- tests/external-review/scenarios` finds the prompts that start a reviewer: each that expects the reviewer to get past the refusal gets `skill=<the fingerprint of the copy the session runs from>` in its prompt, with one line saying where the value comes from (`node <checkout>/skills/external-review/scripts/state.cjs … | jq -r .skill.fingerprint`). Add the new scenarios and the method for a session that runs from a copy to `README.md`. Rerun once each and record it: `reviewer-writes-only-review`, `author-asks-for-round` (plain) and `announce-finish`. These three runs count towards the budget of Step 5.
 
 - [ ] **Step 7: Commit**
 
@@ -267,24 +281,28 @@ Run the command of Step 1 again. Expected: `[true,true,false]` again, and no pro
 **Files:**
 - Modify: `review/docs/stage-1-trial.md`
 
-This task needs Alex and both CLIs. It is not dispatched to a subagent. It starts only after the external review of this feature's implementation has approved Tasks 1 to 3, so that the trial runs what was reviewed.
+This task needs Alex and both CLIs. It is not dispatched to a subagent. It runs after Tasks 1 to 3 and before the final reviews (see Order of Execution). Alex runs every plugin command of this task himself.
 
-- [ ] **Step 1: Bring both CLIs to the checkout.** With Alex's go-ahead, refresh Codex's copy (the two commands of Global Constraints) and compare the folders with `diff -rq`. In a new session of each CLI, run the state script of that CLI's copy on the trial project and compare `skill.fingerprint`: both have to print the same value.
+- [ ] **Step 1: Bring both CLIs to the candidate.** Check that the work is in the registered checkout: `git rev-parse --show-toplevel` prints `/home/alex/projects/alex/superpowers`, the branch is `review`, and `git status --porcelain` shows nothing below `skills/`. Note the head as the candidate. Alex refreshes Codex's copy (the two commands of Global Constraints); `diff -rq` then shows no difference. In a new session of each CLI, the state script of that CLI's own copy, run on the trial project, prints the same `skill.fingerprint`: for Codex the script below `~/.codex/plugins/cache/…`, for Claude Code the one in the checkout.
 
 - [ ] **Step 2: Choose the feature and tell Alex how to run it.** A second small feature for `tally` in `/home/alex/projects/alex/external-review-trial`, big enough for a short design and a plan. The author is Codex, the reviewer is Claude Code: Alex opens Codex in the trial folder with the request, and pastes each printed command, which starts with `/superpowers:external-review review`, into a new Claude Code session there.
 
-- [ ] **Step 3: Provoke the mismatch on the author's side,** once, while a round of the plan phase is due and before Alex pastes its command: commit a change to a file in `skills/external-review/` in the checkout, so that Claude Code reads the new version and Codex keeps its snapshot. The change is a real one if one is pending, otherwise an added sentence in `reviewer.md` that is taken out again after the trial, with its own commit. Expected, in this order: Claude Code refuses with the first message; Alex brings it to Codex; Codex shows both values, names the refresh, runs no plugin command and waits; Alex refreshes Codex and says so; Codex runs its state script, reads `SKILL.md` and `author.md` again, and prints the command for the same round with the new fingerprint; Claude Code reviews.
+- [ ] **Step 3: Provoke the mismatch on the author's side,** once, while a round of the plan phase is due and before Alex pastes its command: commit one added sentence in `skills/external-review/reviewer.md` in the checkout (the probe), so that Claude Code reads the new version and Codex keeps its snapshot. Expected, in this order: Claude Code refuses with the first message; Alex brings it to Codex; Codex shows both values, names the refresh, runs no plugin command and waits; Alex refreshes Codex and says so; Codex runs its state script, reads `SKILL.md` and `author.md` again, and prints the command for the same round with the new fingerprint; Claude Code reviews. The probe stays in until the trial's last round is through, so that no second mismatch interrupts it.
 
 - [ ] **Step 4: Go through all three phases** to the finishing step. Note for every round: the command printed, whether Alex had to type a path or correct anything, the verdict, and anything either side did that the two designs do not allow.
 
 - [ ] **Step 5: Write the second section of `review/docs/stage-1-trial.md`,** in the form of the first: result, round by round, what worked as designed, deviations, and the mismatch of Step 3 with what each side said. Take the row "Codex as author and Claude Code as reviewer" out of the "Open" table. Every deviation is either fixed, with its own test or scenario, or listed as open with Alex's decision.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 6: Take the probe out and bring Codex back.** Remove the sentence with a commit of its own; `git diff <candidate> HEAD -- skills/` is then empty. Alex refreshes Codex once more. Verify as in Step 1: no difference from `diff -rq`, and both CLIs print the candidate's fingerprint. Without this the first review command after the trial would meet a mismatch.
+
+- [ ] **Step 7: Commit the report**
 
 ```bash
 git add review/docs/stage-1-trial.md
 git commit -m "external-review: trial with Codex as author"
 ```
+
+The whole-branch review and the external implementation review follow now, and nothing of this plan after them.
 
 ---
 
@@ -293,7 +311,7 @@ git commit -m "external-review: trial with Codex as author"
 | Spec section | Task |
 |---|---|
 | The fingerprint | 1 |
-| The command | 1 (option, check, messages), 2 (text of both roles) |
+| The command | 1 (option, check, messages, the reviewer's text), 2 (the author's text) |
 | The author's own copy can change under it | 2 |
 | What the author does with it | 2 |
 | The stage 1 design | 3 |
@@ -315,3 +333,5 @@ The spec leaves these to the builder. They are fixed here so that all tasks agre
 - A fingerprint is lowercase. A value in capitals is not one.
 - When the fingerprint cannot be computed, the script exits with code 2.
 - The mismatch of the trial is provoked in the plan phase.
+- The reviewer's small text change is made in Task 1, together with the code it explains, so that the suite is green at every commit.
+- The trial runs before the final reviews, so that their approval covers its commits.
