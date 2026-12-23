@@ -392,15 +392,16 @@ After this commit Codex's copy is behind. Alex refreshes it, and the folders are
 
 ## After the implementation review
 
-The external implementation review (rounds 1 to 4, base `98d6a10`) changed the scripts beyond Tasks 1 to 5. This section records what was built, so that the plan and the code agree; the work is done and committed with the answered reviews, and there is no task left to execute here.
+The external implementation review (rounds 1 to 4, base `98d6a10`) and the spec review it reopened (rounds 9 and 10) changed the scripts beyond Tasks 1 to 5. This section records what was built, so that the plan and the code agree; the work is done and committed with the answered reviews, and there is no task left to execute here.
 
 - **The skill root follows the call.** `scripts/state.cjs` and `scripts/check-review.cjs` take the skill folder from the path they were called with (`process.argv[1]`), not from a module's resolved location.
-- **Scripts are plain files.** Before either script loads a module of the skill it checks that it and `lib/fingerprint.cjs` are at their place in that folder; `scriptsInPlace(dir)` in `lib/fingerprint.cjs` then refuses anything below `scripts/` that is a link: exit code 2, empty stdout, one line `the skill folder cannot be used: <file> is a link (<target>), and links below scripts/ are not supported`. The folder itself and the `*.md` files may be links.
+- **Scripts are plain files.** Before either script loads a module of the skill it checks that it and `lib/fingerprint.cjs` are at their place in that folder; `scriptsInPlace(dir)` in `lib/fingerprint.cjs` then refuses anything below `scripts/` that is a link: exit code 2, empty stdout, one line `the skill folder cannot be used: <file> is a link (<target>), and links below scripts/ are not supported`. The folder itself and the `*.md` files may be links. A link below `scripts/` that leads nowhere gives the line for a copy that cannot be read instead. An entry script that Node cannot start prints no line of its own; `reviewer.md` has a row for that (no review, Node's output word for word).
 - **Module failures are one line.** A module that is missing or cannot be read gives `the skill folder cannot be read: <path> (<code>)` with exit code 2 in both scripts. The modules are loaded in order: the hash, then `lib/request.cjs` with the comparison, then `lib/state.cjs` only for a request that was not refused.
-- **The in-process entry.** `computeState(cwd, request, skillDir)` makes the same checks for its folder, requires that its own module belongs to it, and refuses when the scripts below it changed since they were loaded.
+- **The in-process entry.** `computeState(cwd, request, skillDir)` makes the same checks for its folder, requires that its own module belongs to it, and refuses when the scripts below it changed since they were loaded. The comparison starts when the state module is loaded; a module of the skill loaded earlier by the same process is outside it, and a test pins that limit.
 - **The refusal is one line.** A malformed value is shown as a JSON string, with U+0085, U+2028 and U+2029 escaped; `reviewer.md` says how to pass a value with apostrophes through a shell.
 - **The reread check.** `tests/external-review/scenarios/read-order.cjs` replaces the jq filter of Task 5.
-- **Tests** for all of these are in `tests/external-review/fingerprint.test.cjs`, `state-turns.test.cjs` and `read-order.test.cjs`.
+- **Stated limits, with nothing to build:** an entry script or the `scripts` folder linked to an older version runs that version's checks (design, Non-goals); the install guide says so.
+- **Tests** for all of these are in `tests/external-review/fingerprint.test.cjs`, `state-turns.test.cjs`, `skill-files.test.cjs` and `read-order.test.cjs`.
 
 ## Spec coverage
 
