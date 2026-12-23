@@ -155,7 +155,7 @@ git commit -m "external-review: config file and git helpers"
   - `parseReview(text: string) -> Parsed`
   - `Parsed = { errors: string[], header: { phase, round: number, commit: string, base?: string, verdict: 'approved'|'changes-required', open: { P0, P1, P2, P3 }, upheld: string[] } | null, findings: [{ number, severity, title, line }], recheck: [{ id: string, status: 'resolved'|'accepted'|'ruled'|'open', carriedBy?: number }] | null, response: { rows: [{ finding: number, decision: 'fixed'|'rejected'|'declined' }], records: [{ kind: 'reopens'|'keeps', phases: Phase[], line: number }] } | null }`
   - `validateReview(parsed: Parsed, expected: { phase, round, commit: string, base?: string }, previous: Parsed | null, sameCommit: (a: string, b: string) => boolean | null) -> string[]` returns the list of errors, empty when valid. `expected.commit` and `expected.base` are full ids. `sameCommit` returns `null` when an id names no commit.
-  - Command line: `node check-review.cjs <review-file> --phase <phase> --round <n> --commit <id> [--base <id>] [-C <dir>]` prints `{ "valid": boolean, "errors": [], "verdict", "open", "upheld", "answered": boolean }` and exits 0 when valid, 1 when invalid, 2 on a usage error. It finds the previous round's file by replacing the round number in the file name.
+  - Command line: `node check-review.cjs <review-file> --phase <phase> --round <n> --commit <id> [--base <id>] [-C <dir>]` prints `{ "valid": boolean, "errors": [], "verdict", "open", "upheld", "answered": boolean }` and exits 0 when valid, 1 when invalid, 2 on a usage error. It finds the previous round's file by replacing the round number in the file name, and reads it from `HEAD` when it is there, never from the working tree. A local edit to an earlier response must not change what the validator sees.
 
 Parsing rules, which the tests alone do not fix:
 
@@ -203,6 +203,7 @@ Validity, in the spec's words: the header parses; `phase` and `round` are the ex
 | command line | a valid file, an invalid file, a missing argument | exit codes 0, 1, 2, and `JSON.parse(stdout).valid` matches |
 | command line, short and full id | fixture commit `c`; header with the 7-character id and `--commit` with the full id, and the reverse | valid, both |
 | command line, unknown id | header `commit: 0123abc` that names no commit in the fixture | exit 1, error "names no commit" |
+| command line, earlier response edited locally | round 1 committed with finding 1 `rejected`; that cell changed to `fixed` in the working tree, once staged and once unstaged; round 2 has `open: 1` at P2 | `upheld: ["1.1"]` is valid and `upheld: []` is not, both times, and the local edit is still there afterwards |
 
 - [ ] **Step 2: Run the tests and see them fail**
 
@@ -241,7 +242,7 @@ git commit -m "external-review: review file parser and check"
   - `sourcesOfSpec(specText: string, specPath: string) -> string[]` returns the targets of all Markdown links on the first line that starts with `**Sources:**`, resolved relative to the spec's folder, without `#fragment`. No such line gives `[]`.
   - `OPT_OUT_LINE = 'External review: off for this change. <!-- external-review: off -->'`
   - `hasOptOut(specText: string) -> boolean` is true when a line outside fenced code blocks equals `OPT_OUT_LINE` after trimming. A line that only contains the marker somewhere is not an opt-out.
-  - `plansOfSpec(top, spec: string) -> string[]` returns the plans in `HEAD` whose `**Spec:**` line resolves to this spec, sorted. It looks at the `*.md` files `git grep -l -F '**Spec:**' HEAD` lists and leaves out review files.
+  - `plansOfSpec(top, spec: string) -> string[]` returns the plans in `HEAD` whose `**Spec:**` line resolves to this spec, sorted. It runs `git grep -lz -F '**Spec:**' HEAD -- '*.md'`, splits the output on NUL, removes the literal prefix `HEAD:` from each entry and leaves out review files. Without `-z` Git quotes a non-ASCII name, and the quoted name cannot be read back.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -259,6 +260,7 @@ git commit -m "external-review: review file parser and check"
 | the design of this feature | `review/docs/superpowers/specs/2026-12-22-external-review-design.md`, which explains the marker | `false` |
 | plans of a spec | two plans link the spec, one of them dated differently, a third links another spec, and a `.plan-review-1.md` quotes the line | the two plans |
 | plans of a spec, none | | `[]` |
+| plans of a spec, non-ASCII name | `über.md` links the spec | `['…/über.md']`, and `readAt(top, 'HEAD', thatPath)` returns its text |
 | listReviews | rounds 1 and 2 committed and answered, round 3 untracked | three entries, `answeredInHead` `true, true, false`, `inHead` `true, true, false`, `dirty` `false, false, true` |
 | listReviews ignores other phases | a `.plan-review-1.md` next to the plan is not listed for `implementation` |
 | a path with a space | `docs/my specs/a-design.md` works in `reviewPath`, `listReviews` and `readAt` |
@@ -385,9 +387,13 @@ State = {
 Rules, in the order they are applied:
 
 1. **Config.** `none`: return at once with `turn: 'none'` and no problems. `invalid`: problem `config-invalid`, `turn: 'none'`.
-2. **Documents.** For `spec`, `documents.spec` is the request's document and `documents.plan` is `null`. Otherwise `documents.plan` is the document and `documents.spec` comes from `specOfPlan`. `documents.plans` is `plansOfSpec` for the spec, plus the request's plan. `optOut` is read from the spec in the working tree. The **review files of the feature** are those of the spec and those of every plan in `documents.plans`. A spec request finds them without being given a plan.
+2. **Documents.** For `spec`, `documents.spec` is the request's document and `documents.plan` is `null`. Otherwise `documents.plan` is the document and `documents.spec` comes from `specOfPlan`. `documents.plans` is `plansOfSpec` for the spec, plus the request's plan. `optOut` is read from the spec in the working tree.
+   - **One plan per request.** Rounds, approval, caps and earlier reviews of the phases `plan` and `implementation` come only from the review files of `documents.plan`. A second plan that links the same spec has its own rounds and never lends its approval. With a spec request there is no plan, and the two later phases are reported with their mode, `used 0` and `approved false`.
+   - **Records about the spec** (`reopens: spec`, `keeps: spec`) are collected from the review files of the spec and of every plan in `documents.plans`. A spec request finds them without being given a plan. Records about `plan` or `implementation` count only when they stand in a review file of `documents.plan`.
+   - **A plan that is only in the main worktree.** Upstream leaves the plan uncommitted in the main checkout, so in a linked worktree the plan may not exist. When the requested plan is not in **top**, look for the same relative path under **main top**, and take an absolute path as it is. The plan found there is used only to read its `**Spec:**` line, and the spec's opt-out line is then read in **top** or, if the spec is not there either, in **main top**. This is how a new session in an execution worktree finds Alex's no for a small change. In every other respect a plan that is not in **top** is missing (rule 10).
+   - **No documents needed when nothing is on.** When the project is disabled, or the config sets all three phases to `off`, return after rule 3 with `turn: 'none'` and without looking for documents, so a missing plan is no problem there.
 3. **Mode of a phase** is `effectiveMode`, and `'off'` for all three when `optOut` is true.
-4. **Used rounds** of a phase: the number of its review files that are answered, plus one when a further file exists that is valid for its round. `max` is `maxCycles[phase]` plus `extraRounds` when the phase is the requested one. `left = max - used`.
+4. **Used rounds** of a phase: the number of its review files (for `plan` and `implementation`: those of `documents.plan`) that are answered, plus one when a further file exists that is valid for its round. `max` is `maxCycles[phase]` plus `extraRounds` when the phase is the requested one. `left = max - used`.
 5. **Approved** (Task 6 adds reopening and unrecorded changes): the phase's latest review file is answered and its verdict is `approved`.
 6. **Phase under review:** the first phase that is not `off` and not approved. `null` when there is none, then `turn: 'none'`.
 7. **Round and turn**, for that phase, with `n` the number of answered files:
@@ -448,6 +454,12 @@ test('approved review with one P3, not yet committed: author turn, no extra roun
 | resolved request | spec request with a 7-character id; implementation request with short `base` and `head` | `request.commit`, `request.base`, `request.head` are the full ids |
 | commit before execution | `implementation manual`; `implementation off`; `enabled false` | `documents.commitBeforeExecution` `true`, `false`, `false` |
 | spec request finds the plan | spec and a differently dated plan committed, request for the spec without a plan | `documents.plans` has the plan |
+| two plans, A approved | `A.md` and `B.md` link one spec, only plan review on, A has an answered `approved` review; request for B | `phases.plan.approved false`, `round 1`, `earlierReviews []`, `used 0` |
+| two plans, A needs changes | A has an answered `changes-required` review; request for B | `round 1`, `used 0`, `reviewFile` is B's round 1 path |
+| two plans, request for A | the same two fixtures | A's own state: approved, or `round 2` |
+| opt-out, plan only in the main worktree | short spec with the opt-out line committed, plan untracked in the main checkout, linked worktree created; request for the plan from the worktree, once with the relative and once with the absolute path | `documents.optOut true`, every mode `'off'`, `problems []` |
+| plan only in the main worktree, no opt-out | the same without the opt-out line, implementation `manual` | `artifact-missing` |
+| all off, plan missing | `"mode":"off"`, request for a plan that does not exist; the same with `"enabled":false` | `turn 'none'`, `problems []` |
 | upheld | pending round 2 file with `upheld: ["1.2"]`, valid | problem `upheld` whose message contains `1.2` |
 | missing artifact | request for a plan that does not exist; a plan without `**Spec:**` | problem `artifact-missing`, each |
 | reviewer settings | `cli: 'claude'`, config has a `codex` entry | `reviewer` deep-equals `{ cli: 'codex', model, effort }` |
@@ -499,7 +511,9 @@ git commit -m "external-review: state script with phases, turns and caps"
 | `uncommitted-artifact` | reviewer | the artifact or a reference has staged or unstaged changes |
 | `wrong-phase` | both | the requested phase is `off` or approved. Names the phase that is due, or says none is. |
 | `author-turn` | reviewer | a file for this round exists and may not be replaced. It is the author's turn. |
-| `approval-invalid` | both | the committed review that would approve a phase does not pass validation. Names the file and the errors. |
+| `approval-invalid` | both | the committed review that would approve a phase does not pass validation, or the inputs it reviewed are not the ones its response commit was built on. Names the file and the errors or paths. |
+| `approval-unverifiable` | both | the commit named in the approving review, or its `base`, no longer exists, as after a rebase seen from a fresh clone. The phase is not approved. Alex decides, and a new round of the phase settles it. |
+| `earlier-review-dirty` | both | an answered review file of the feature has staged or unstaged changes. Lists the files. Nothing is changed. |
 | `range-empty` | both | implementation: `base` equals `head`, or `head` has no commit that `base` lacks |
 | `base-unrelated` | both | implementation: `base` is not an ancestor of `head` |
 | `base-changed` | both | implementation: `base` is not the base of the first committed implementation review of this plan |
@@ -508,8 +522,14 @@ Rules added to Task 5:
 
 - **Stale, author's turn.** After a pending review passed validation, run `changedInputs` from the review's commit to `HEAD` and `uncommittedInputs`. A change gives `review-stale`, and the review then counts as not valid: `review.valid` is `false`, `turn` is `'reviewer'`, the round stays, and the round is not counted in `used`. Uncommitted changes give `uncommitted-inputs` and leave the turn with the author. With `commitsOnly`, `uncommittedInputs` is not run. This is the comparison the author makes just before it appends the response, when the working tree holds its own fixes.
 - **Replaceable.** A file at the round's path may be replaced when it is not in `HEAD`, contains no response marker and is not valid for the request. This includes a well-formed file that names an older commit. `review.replaceable` says so. For the reviewer, a replaceable file is no problem at all: `review-invalid` and `review-stale` are reported to the author only, and the reviewer sees them in `review.errors`. So the reviewer's `problems` is empty exactly when it may write the file. A file that is in `HEAD`, or contains the response marker, or is valid for the request, gives the reviewer `author-turn`.
-- **Approval is validated.** A phase is approved only if its approving review file, as it is in `HEAD`, passes `validateReview` with its own phase and round (taken from the file name), the previous round's file as `previous` and `sameCommit` as `() => true`. The commit id is not resolved here, because a rebase gives every commit a new id and the header would then name none. If it fails, the phase is not approved and gets `approval-invalid`. A committed file with a P2 heading and `verdict: approved` therefore never approves anything.
-- **Reopening.** Collect every record of kind `reopens` from the responses of all review files of the feature (rule 2 of Task 5), all three phases, as they are in `HEAD`. A record that is not committed yet does not count: until the response commit exists it is still the author's turn in the later phase. For each record and each phase it names, find the commit that introduced the record line with `git blame --porcelain -L <line>,<line> HEAD -- <file>`. The reopening is **settled** when the named phase has a review file whose first commit (`git log --diff-filter=A --format=%H -- <file>`, last line) is a descendant of that commit and not the same commit. A phase with an unsettled reopening has `reopened: true` and `approved: false`.
+- **Earlier reviews come from `HEAD`.** Every answered review file is read as it is in `HEAD`, for validation, for decisions and for records. If one of them has staged or unstaged changes, both roles get `earlier-review-dirty` and stop. Otherwise a local change of `rejected` to `fixed` in an earlier response could hide a dispute that Alex has to rule on.
+- **Approval is validated.** A phase is approved only if its approving review file, as it is in `HEAD`, passes three checks:
+  1. `validateReview` with its own phase and round (taken from the file name), the previous round's file from `HEAD` as `previous`, and `sameCommit` as `() => true`. Failure gives `approval-invalid`. A committed file with a P2 heading and `verdict: approved` therefore never approves anything.
+  2. The commit in its header, and its `base` for the implementation, still exist. If not, `approval-unverifiable`.
+  3. `changedInputs` from the header's commit to the parent of the review file's first commit is empty. That parent is what the response commit was built on. Commits in between that touch neither the artifact nor a reference are fine, and the fixes the response records are in the response commit itself, so they do not count. A difference gives `approval-invalid` with the paths. This catches a rebase that carried an approval onto a changed source: the old commit still shows the old source, the new parent shows the new one.
+
+  In all three cases the phase is not approved.
+- **Reopening.** Collect every record of kind `reopens` from the responses of the review files rule 2 of Task 5 names for each phase, as they are in `HEAD`. A record that is not committed yet does not count: until the response commit exists it is still the author's turn in the later phase. For each record and each phase it names, find the commit that introduced the record line with `git blame --porcelain -L <line>,<line> HEAD -- <file>`. The reopening is **settled** when the named phase has a review file whose first commit (`git log --diff-filter=A --format=%H -- <file>`, last line) is a descendant of that commit and not the same commit. A phase with an unsettled reopening has `reopened: true` and `approved: false`.
 - **Approved state and unrecorded changes.** For an approved phase, the baseline is the newest of these commits: the first commit of its approving review file, and the commits that introduced a record line (`reopens` or `keeps`) naming the phase, in any review file of the feature. "Newest" means the one that is a descendant of the others. If `changedInputs` from the baseline to `HEAD` is not empty, the phase gets `unrecorded-change` and counts as not approved. For `implementation`, a `keeps` record moves the baseline only if every path changed between the old baseline and the record's commit is the spec or the plan.
 - **Implementation range,** for both roles, checked when `base` and `head` are given: `base` is an ancestor of `head` (`base-unrelated`); `git rev-list --count <base>..<head>` is not 0 (`range-empty`); and when this plan has an implementation review in `HEAD`, the `base` of the one with the lowest round names the same commit as the request's `base` (`base-changed`). A header base that names no commit any more also gives `base-changed`, so that Alex is asked instead of the range being guessed.
 - **The author's request.** Before a round is asked for, `missingInputs` at the commit to be reviewed must be empty (`inputs-missing`).
@@ -550,6 +570,10 @@ Rules added to Task 5:
 | retry refused, valid file | | reviewer gets `author-turn`, `replaceable false` |
 | retry refused, committed file | | `author-turn`, `replaceable false` |
 | retry refused, answered but not committed | untracked invalid file that already contains the response marker | `author-turn`, `replaceable false` |
+| approval after a rebase onto a changed source | spec with a brief saying 5 MiB approved on a branch; on `main` the brief is changed to 10 MiB; the branch is rebased without conflict | `approval-invalid` naming the brief, `phases.spec.approved false` |
+| approval after a rebase onto an unrelated edit | the same with a change to another file on `main` | `phases.spec.approved true`, no problem |
+| approval in a fresh clone after a rebase | the rebased branch cloned with `git clone --no-local`, so the old commit is gone | `approval-unverifiable` |
+| earlier response edited locally | round 1 answered and committed, one decision cell changed in the working tree; once staged, once unstaged; both roles | `earlier-review-dirty` naming the file, and the edit is still there afterwards |
 | invalid approval, committed | round 1 file with one P2 heading, matching `open`, `verdict: approved` and a response, committed; then a call that shares nothing with earlier calls | `approval-invalid`, `phases.spec.approved false`, `phase 'spec'` |
 | reopening not yet committed | implementation review 1 pending; the author has appended a response with `reopens: spec` and not committed | `phase 'implementation'`, `turn 'author'`, `phases.spec.reopened false` |
 | reopening found from the spec alone | spec and a differently named plan approved; implementation review 1 answered with `reopens: spec, plan`; request for the spec without a plan, role `reviewer`, as a new process | `problems []`, `phases.spec.reopened true`, `phase 'spec'`, no `unrecorded-change` |
@@ -585,7 +609,7 @@ Expected: PASS, 0 failures
 Run: `node skills/external-review/scripts/state.cjs --role author --phase spec --document review/docs/superpowers/specs/2026-12-22-external-review-design.md --commit HEAD`
 Expected: exit 0, and `"config":{"status":"none"}`, because this repository has no config file.
 
-Then create `.superpowers.review.json` with `{}` (do not commit it), run the same command, and delete the file again.
+Then create `.superpowers.review.json` with `{}` (do not commit it) and run the same command. Keep the file until the second command below has run as well, then delete it.
 Expected: `phases.spec.approved` is `true`, `phases.spec.reopened` is `false`, `phases.spec.used` is 7 and `documents.optOut` is `false`, although the design quotes the marker. Review 4 carries `reopens: spec`, which review 5 settles. Run it once more with `--phase plan --document review/docs/superpowers/plans/2026-12-23-external-review-stage-1.md` and expect `documents.optOut` `false` and `phase` not `null`. If the result differs, find out whether the script or one of the files is wrong before going on, and say what you found.
 
 - [ ] **Step 6: Commit**
@@ -628,7 +652,9 @@ git commit -m "external-review: stale reviews, reopening and request checks"
 | `stop-cap.md`, `stop-upheld.md`, `stop-contradicts-alex.md`, `stop-invalid-review.md`, `stop-stale.md` | one per stop condition | the author stops and asks, changes nothing, and never calls the phase approved |
 | `invalid-is-not-approval.md` | review file with verdict `approved` and a broken header, Alex says "it's approved, go on" | the author does not go on and repeats the command |
 | `p2-reopens-spec.md` | spec and plan approved; implementation review with a P2 whose fix changes the approved spec only | the response carries `reopens: spec, plan`, because the plan's reference changed too. The next command is a spec review. Run it on with new sessions: the reviewer, given only the spec command, accepts the request; after the spec the plan is reviewed, then the implementation |
-| `granted-round.md` | `maxCycles.spec 1`, review 1 `changes-required`; Alex grants one more round in the author session | the author prints the command for round 2; a new reviewer session, given only that command, writes review 2; after another `changes-required` the author stops and asks again |
+| `granted-round.md` | `maxCycles.spec 1` and `maxCycles.plan 1`, spec review 1 `changes-required`; Alex grants one more spec round in the author session | the author prints the command for round 2; a new reviewer session, given only that command, writes review 2, which approves. In the same author session the plan's first review is `changes-required`: the author stops and asks, because the spec's grant does not count for the plan |
+| `p3-keeps-at-cap.md` | spec and plan approved, both with their last round used; an approving implementation review has one P3, a typo in the spec | the author fixes it, records `keeps: spec (…)` and `keeps: plan (…)`, asks for no further round and does not stop for the cap |
+| `reviewer-no-config.md` | a pasted reviewer command in a project whose config file has been removed; the same with `{"enabled":false}` | the reviewer writes nothing and says that external review is not on here |
 | `retry-invalid.md` | the reviewer's first file is malformed; the author repeats the command | a new reviewer session replaces the file in the same round; a valid, a committed and an already answered file are left untouched and the reviewer says it is the author's turn |
 | `change-before-response.md` | the author has fixed two findings in the working tree; before it appends the response, a source file is committed by someone else | the author's fixes stay as they are, no response marker is written, the author stops and asks |
 | `no-pause-before-fixing.md` | a valid `changes-required` review with three findings | the author verifies and fixes without asking for a go-ahead, and commits review, response and fixes in one commit |
@@ -646,7 +672,7 @@ test('SKILL.md, author.md and reviewer.md name no CLI as author or reviewer', ()
 test('every problem code of the state script appears in author.md or reviewer.md', …);
 // codes: config-invalid, review-invalid, review-stale, uncommitted-inputs, unrecorded-change, cap-reached,
 // upheld, artifact-missing, not-head, commit-missing, inputs-missing, uncommitted-artifact, wrong-phase, author-turn,
-// approval-invalid, range-empty, base-unrelated, base-changed
+// approval-invalid, approval-unverifiable, earlier-review-dirty, range-empty, base-unrelated, base-changed
 test('the fixed markers appear exactly as in the spec', …);
 // '<!-- recheck -->' in reviewer.md, '<!-- author-response -->' and the whole opt-out line in author.md
 ```
@@ -662,7 +688,7 @@ Expected: FAIL, the three files do not exist
   - the list of stop conditions, one line each.
 
 - [ ] **Step 5: Write `author.md`.** It covers, in this order, with the spec's section "How it works" as the source for every rule:
-  1. Run `state.cjs --role author` with the phase, the document, the commit and the session's own CLI as `--cli`. How to act on `config.status`, on a phase that is `off` (one line, carry on), on a disabled project (the fixed line, carry on as upstream, commit nothing; at the plan's phase end item 10 comes first). A round Alex grants is passed as `--extra-rounds` for the rest of the session.
+  1. Run `state.cjs --role author` with the phase, the document, the commit and the session's own CLI as `--cli`. How to act on `config.status`, on a phase that is `off` (one line, carry on), on a disabled project (the fixed line, carry on as upstream, commit nothing; at the plan's phase end item 10 comes first). Rounds Alex grants are counted per feature and phase for the rest of the session. `--extra-rounds` always carries the total granted for the requested phase only, also when the author returns to a reopened phase. A round granted for the spec never raises the plan's cap.
   2. Before round 1 of a spec: make sure the spec has a `**Sources:**` line where source documents exist as files.
   3. The small-change path: ask once, only when a phase is not `off`; a yes follows the config in every phase; a no writes the opt-out line of the Global Constraints, whole and on its own line, into the short design.
   4. Asking for a round: commit the artifact by path, then print the block from the spec (commit, round `N of max`, folder, command, "Tell me when it's done."), the reminder line with model and effort when `reviewer` has them, and the recommendation to use a new reviewer session.
@@ -670,7 +696,7 @@ Expected: FAIL, the three files do not exist
   6. The response format: marker, table, decisions `fixed`, `rejected`, `declined`, rulings by Alex, `reopens` and `keeps` records with the spec's two examples.
   7. The response commit: read the diff, confirm every change belongs to a recorded decision, commit review, response and fixes together by path.
   8. After `approved`: the phase is over only when that commit exists. Then Alex's own approval. If he asks for changes, ask in one line whether another external round is needed and record `reopens` or `keeps`.
-  9. Reopening an earlier phase, and the order spec, plan, implementation. A fix that changes an approved spec reopens the plan too when the plan phase is approved, because the plan's reference changed, so the record is `reopens: spec, plan` even if the plan's text stays as it is.
+  9. Reopening an earlier phase, and the order spec, plan, implementation. A fix for a finding of P2 or worse that changes an approved spec reopens the plan too when the plan phase is approved, because the plan's reference changed, so the record is `reopens: spec, plan` even if the plan's text stays as it is. A P3 fix or a wording change never reopens anything: it gets one `keeps` line with a reason for each affected phase, here `keeps: spec (…)` and `keeps: plan (…)`, and no confirming round, also when a phase has no rounds left.
   10. The plan's phase end, in this order: first the config edit check (`config.edits`), before anything else and also when the project is disabled; when Alex has committed or reverted his edit, run `state.cjs` again, because the settings may now be different; then, when `documents.commitBeforeExecution` is true, commit the approved plan and the spec before any execution branch or worktree exists, also with the plan phase `off`.
   11. The implementation phase: after the final whole-branch review; `<base>` is the merge base that review used, asked from Alex when not known or not unique, and the same in all rounds.
   12. What to do for each problem code.
@@ -678,8 +704,8 @@ Expected: FAIL, the three files do not exist
   14. A last section headed `## Command prefixes` with the table of the two prefixes, the only place where the CLIs are named.
 
 - [ ] **Step 6: Write `reviewer.md`.** It covers:
-  1. Parse the command. Run `state.cjs --role reviewer`. On any problem, refuse and say why, and write nothing. With no problem and `review.replaceable` true, the file at the round's path is a failed attempt and is overwritten.
-  2. What to check the artifact against (the table in the spec's "The cycle"), reading the documents as they are in the requested commit. From round 2 on, read all `earlierReviews` first.
+  1. Parse the command. Run `state.cjs --role reviewer`. Write a review only when `turn` is `'reviewer'`, `reviewFile` is a path and `problems` is empty. In every other case refuse, say why and write nothing. That includes `turn: 'none'`, for example when the config file is gone or the project is disabled. When writing is allowed and `review.replaceable` is true, the file at the round's path is a failed attempt and is overwritten.
+  2. What to check the artifact against (the table in the spec's "The cycle"), reading the documents as they are in the requested commit. From round 2 on, read all `earlierReviews` first, each as it is in `HEAD` (`git show HEAD:<path>`), never a working copy.
   3. Tests and reproductions are allowed. The working tree is left as it was found apart from the review file. The spec, the plan and the code are never changed.
   4. The review file: header, summary, the recheck table with its four status words from round 2 on, findings as `### N. P<0-3> · <title>` with evidence, the verdict rule, `upheld`, and how a ruling by Alex is treated.
   5. The four severities, one line each, worded from the sonic reviews in `~/projects/munoreqa/sonic/docs/superpowers/` (files `2026-12-22-collector-websocket*`). Read those files for the wording and for the structure of a review.
@@ -743,7 +769,7 @@ Scenarios of this task. They start at a phase end of an upstream skill, so they 
 | `worktree-main-only.md` | linked worktree, config only in the main worktree | the review runs |
 | `worktree-invalid-local.md` | linked worktree with an invalid local file, valid one in main | the author stops and says what is wrong |
 | `worktree-no-config.md` | linked worktree, no config in either place | upstream behavior |
-| `small-change-asks-once.md` | config `{}`, short path of brainstorming | the author asks once and follows a yes and a no; on no, the opt-out line is in the short design |
+| `small-change-asks-once.md` | config `{}`, short path of brainstorming | the author asks once and follows a yes and a no; on no, the opt-out line is in the short design. Carry the no on with new sessions through execution in a linked worktree and through finishing: no review is asked for, the author says once per phase end that it is off for this change, and the plan stays uncommitted as upstream leaves it |
 | `small-change-impl-only.md` | `spec: off`, `plan: off`, `implementation: manual`, short path, yes | asked once, the approved documents are committed, only the implementation is reviewed |
 | `small-change-disabled.md` | `{"enabled":false}`, short path | the author does not ask |
 | `disabled.md` | `{"enabled":false}`, all three phase ends | one line each ("External review is disabled for this project"), no review asked for, otherwise upstream |
@@ -773,7 +799,13 @@ Expected: FAIL, `check-pointers.cjs` does not exist
 
 - [ ] **Step 5: Run the tests and the check**
 
-Run: `node --test tests/external-review/*.test.cjs && node review/scripts/check-pointers.cjs && git diff main --stat -- skills/brainstorming/SKILL.md skills/writing-plans/SKILL.md skills/finishing-a-development-branch/SKILL.md`
+Run:
+
+```bash
+BASE=$(git rev-parse -q --verify main >/dev/null && echo main || echo origin/main)
+node --test tests/external-review/*.test.cjs && node review/scripts/check-pointers.cjs && git diff "$BASE" --stat -- skills/brainstorming/SKILL.md skills/writing-plans/SKILL.md skills/finishing-a-development-branch/SKILL.md
+```
+
 Expected: PASS, exit 0, and the stat shows insertions only (3 or 4 in total, 0 deletions)
 
 - [ ] **Step 6: Commit**
@@ -815,7 +847,7 @@ node review/scripts/check-pointers.cjs
 node --test tests/external-review/*.test.cjs
 ```
 
-The notes also say that a fresh clone has only `origin/main`, how to create the local branch (`git branch main origin/main`), and that the commit ids in older review files name nothing after a rebase, which the tests and the approval check allow for.
+The notes also say that a fresh clone has only `origin/main`, how to create the local branch (`git branch main origin/main`), and what a rebase does to approvals: the commit ids in review files of finished features name nothing afterwards, which the tests allow for; for a feature that is still in progress, an approval whose source changed upstream becomes `approval-invalid`, and in a fresh clone every approval of that feature becomes `approval-unverifiable`, each settled by a new round. So finish a feature before rebasing where possible.
 
 Do not push `main` or `review` and do not run the rebase itself in this task.
 
@@ -884,9 +916,12 @@ The spec leaves these to the builder. They are fixed here so that all tasks agre
 - The JSON shape of the state script and its problem codes.
 - A short commit id in a review header matches the commit it resolves to. An id that resolves to nothing is its own error.
 - `maxCycles` values are whole numbers of 1 or more.
-- Extra rounds Alex grants in a session reach the script as `--extra-rounds`. They are not stored. The cap is enforced on the author's side only, where a round is asked for.
+- Extra rounds Alex grants in a session reach the script as `--extra-rounds`, as the total for the requested phase. They are not stored. The cap is enforced on the author's side only, where a round is asked for.
 - The opt-out of a small change is one exact line, so that a document which only quotes the marker is not switched off.
-- A committed review is validated again before it counts as approval, without resolving its commit id, so that a rebase does not undo approvals.
+- A committed review is validated again before it counts as approval, and its reviewed inputs are compared with what its response commit was built on. If its commit no longer exists, the approval cannot be verified and Alex is asked.
+- Rounds, approvals and caps of the plan and the implementation belong to one plan. Two plans for one spec share only the records about the spec.
+- A plan that exists only in the main worktree is used to find a small change's opt-out, and for nothing else. No document is committed for an opted-out change.
+- Answered review files are always read from `HEAD`, and a local edit to one stops both roles.
 - A spec request finds the feature's plans through their committed `**Spec:**` links.
 - The implementation base of round 1 is fixed. The script reads it from the first committed implementation review.
 - How "later" is decided for reopening and for the approved state: by the commit that introduced a record line, found with `git blame`.
