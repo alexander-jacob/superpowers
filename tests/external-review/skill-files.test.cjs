@@ -95,6 +95,13 @@ test('reviewer.md quotes an error of the script and leaves its cause open', () =
   assert.doesNotMatch(row, /author has to settle/i);
 });
 
+test('reviewer.md passes on the output of a script that could not be started', () => {
+  const row = lines('reviewer.md').find((line) => /^\|.*could not be started/.test(line));
+  assert.ok(row, 'reviewer.md has no row for a script that could not be started');
+  assert.match(row, /no JSON/);
+  assert.match(row, /word for word/);
+});
+
 // The text of the section of author.md whose heading starts with `## <number>.`
 function authorSection(number) {
   const all = lines('author.md');

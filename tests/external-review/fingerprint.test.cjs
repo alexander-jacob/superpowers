@@ -350,6 +350,33 @@ test('computeState after the scripts were replaced', (t) => {
   assert.equal(stateOf(copy, r, 'reviewer', `--skill=${ownSkill}`).turn, 'reviewer');
 });
 
+// The limit of that comparison: it starts when the state module is loaded. A module of
+// the skill that the process loaded before the folder was replaced stays the old one.
+test('computeState, a module loaded before the replacement and the state module after it', (t) => {
+  const r = project();
+  const copy = installedCopy(t);
+  fs.appendFileSync(path.join(copy, LIB, 'review-file.cjs'), '\nmodule.exports.validateReview = () => [];\n');
+  require(path.join(copy, LIB, 'review-file.cjs'));
+  fs.rmSync(copy, { recursive: true });
+  fs.cpSync(SKILL_DIR, copy, { recursive: true });
+  const { computeState } = require(path.join(copy, LIB, 'state.cjs'));
+  const request = { role: 'author', phase: 'spec', document: SPEC, commit: r.head() };
+  assert.equal(computeState(r.dir, request).skill.fingerprint, ownSkill);
+});
+
+// Node cannot start a script that is a link leading nowhere, so no line of the script's own.
+test('the state script itself as a link that leads nowhere', (t) => {
+  const r = project();
+  const copy = installedCopy(t);
+  linkTo('nowhere', path.join(copy, 'scripts/state.cjs'));
+  assert.throws(() => runCopy(copy, r, 'reviewer', `--skill=${ownSkill}`), ({ status, stdout, stderr }) => {
+    assert.notEqual(status, 0);
+    assert.equal(String(stdout), '');
+    assert.doesNotMatch(String(stderr), /^state\.cjs:/m);
+    return true;
+  });
+});
+
 test('computeState after a text of the skill changed', (t) => {
   const r = project();
   const copy = installedCopy(t);

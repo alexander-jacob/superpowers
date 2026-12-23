@@ -49,6 +49,7 @@ would be taken for a review.
 | `wrong-phase` | Which phase is due instead. |
 | any other problem | What the message says. The author has to settle it. |
 | an error with exit code 2 | The script's whole line, word for word, from `state.cjs:` on. The cause may lie on either side, so do not say who has to settle it. The author knows what to do with the line. |
+| no JSON and no line from `state.cjs:` (the script could not be started) | What was printed instead, word for word. Do not try to repair or work around it. |
 
 When all three hold and `review.replaceable` is `true`, the file at
 `reviewFile` is a failed attempt at this round. Overwrite it completely. Do not
