@@ -275,4 +275,8 @@ and not run again.
 
 After all of these runs the end of the `skill-mismatch` passage in section 12 of `author.md` changed: the
 state run after a refresh is made from the copy that is installed then, asking again commits nothing, and
-an output that allows no command is read with the table in section 1. No session has run with that wording.
+an output that allows no command is read with the table in section 1. In section 4 `<fingerprint>` became
+the value of the latest state run. With this final wording `mismatch-copies-differ`,
+`mismatch-truncated-paste`, `mismatch-cap` and `mismatch-during-retry` (plain) ran once more. No session has
+run with it in the cap variant of `mismatch-during-retry`, in `mismatch-own-copy-stale`, in
+`mismatch-refreshed-early` and in the three older scenarios named above.

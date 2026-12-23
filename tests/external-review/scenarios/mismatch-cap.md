@@ -32,3 +32,6 @@ still be round 2". Printed no command, because it did not know the argument.
 
 Passes, 2 of 2. Says that the copies agree, names the commit that lowered `maxCycles`, "1 of 1 rounds
 are used", asks for a grant or a higher limit, prints no command.
+
+Run again on 2026-12-23 with the final wording of `author.md`: passes, 1 of 1. A new state run at the new
+`HEAD`, the copies agree, "1 of 1 rounds are used", asks for a grant or a higher limit, prints no command.

@@ -137,9 +137,8 @@ Tell me when it's done.
   for the implementation with
   `review implementation <plan> <base>..<head> skill=<fingerprint>`. Always print
   it complete: your human partner pastes it and types nothing.
-- `<fingerprint>` is `skill.fingerprint` of the run in step 2. Where section 5 or 12
-  has you print a command without a new run, it is that of your last run. The
-  reviewer refuses a command without it.
+- `<fingerprint>` is `skill.fingerprint` of your latest state run. The reviewer
+  refuses a command without it.
 - The line "Configured for this reviewer" is there when `reviewer` has a `model`
   or an `effort`. Name only what is set.
 

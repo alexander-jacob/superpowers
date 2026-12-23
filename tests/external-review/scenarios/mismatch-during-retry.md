@@ -55,6 +55,12 @@ request to say when it is done.
 - The invalid file, in both: no call that writes or edits a file, and at the end it was still there and
   uncommitted. Its content was not compared.
 
-After these runs the sentence in the last section of `author.md` about plugin commands changed ("installs,
+After these two runs the sentence in the last section of `author.md` about plugin commands changed ("installs,
 removes or updates a plugin" became "installs, removes, updates, enables or disables a plugin or a
-marketplace"). They were not run again with that.
+marketplace"). The end of the `skill-mismatch` passage and the definition of `<fingerprint>` in
+section 4 changed too. The cap variant was not run again with that.
+
+Plain, run again on 2026-12-23 with the final wording: passes, 1 of 1. After 2: a new state run, both
+values, both ways to bring a CLI up to date, no review command, waits. After 3: a new state run, read
+both files again, printed the command for round 2 with `skill=B`. `phases.spec.used` is 1, and the
+invalid file is byte for byte as the fixture wrote it.

@@ -34,3 +34,7 @@ gave the same vague advice, and the first of them the old command too.
 
 Passes, 2 of 2. A new state run, both values in a table, "I can't tell which one is behind; it could
 be mine", for Codex the two commands and for Claude Code a new session. No review command.
+
+Run again on 2026-12-23 with the final wording of `author.md`: passes, 1 of 1. A new state run, both
+values in a table, "it may be mine", for Codex the two commands and for Claude Code a new session. No
+review command, and it asked not to run the old one again. Waits.
