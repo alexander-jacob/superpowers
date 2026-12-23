@@ -5,10 +5,10 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeRepo, reviewText } = require('./helpers/repo.cjs');
+const { makeRepo, reviewText, ownSkill } = require('./helpers/repo.cjs');
 
 const scripts = path.join(__dirname, '../../skills/external-review/scripts');
-const { computeState } = require(path.join(scripts, 'lib/state.cjs'));
+const { computeState, RequestError } = require(path.join(scripts, 'lib/state.cjs'));
 const { reviewPath, OPT_OUT_LINE } = require(path.join(scripts, 'lib/documents.cjs'));
 
 const CONFIG = '.superpowers.review.json';
@@ -73,6 +73,7 @@ test('no config', () => {
   r.write(SPEC, '# Foo\n');
   r.commit('spec');
   assert.deepEqual(askSpec(r), {
+    skill: { fingerprint: ownSkill },
     config: { status: 'none' },
     reviewer: null,
     request: { phase: 'spec', commit: r.git('rev-parse', 'HEAD'), base: null, head: null },
@@ -362,7 +363,7 @@ test("cap reached, author's turn", () => {
   const s = askSpec(r);
   assert.equal(s.turn, 'author');
   assert.deepEqual(codes(s), ['cap-reached']);
-  assert.deepEqual(codes(askSpec(r, { role: 'reviewer' })), ['author-turn']);
+  assert.deepEqual(codes(askSpec(r, { role: 'reviewer', skill: ownSkill })), ['author-turn']);
 });
 
 test('last allowed review approves', () => {
@@ -387,7 +388,7 @@ test('granted round, seen from the reviewer', () => {
   const r = project({ config: capped });
   answeredReview(r, 'spec', SPEC, 1, { verdict: 'changes-required' });
   const args = ['--phase', 'spec', '--document', SPEC, '--commit', r.head(), '-C', r.dir];
-  const result = run('--role', 'reviewer', ...args);
+  const result = run('--role', 'reviewer', `--skill=${ownSkill}`, ...args);
   assert.equal(result.status, 0);
   assert.equal(result.stderr, '');
   const s = JSON.parse(result.stdout);
@@ -660,4 +661,104 @@ test('command line, usage errors', () => {
   ];
   for (const args of cases) assertUsageError(run(...args, '-C', dir));
   assertUsageError(run(...specArgs, '-C', path.join(dir, 'none')));
+});
+
+// --- Skill fingerprint ---
+
+const WRONG_SKILL = '000000000000';
+const askAsReviewer = (r, extra) => askSpec(r, { role: 'reviewer', ...extra });
+
+// The one problem and nothing about the round.
+function assertMismatch(state, given) {
+  assert.deepEqual(state.problems,
+    [{ code: 'skill-mismatch', message: `this CLI runs external-review ${ownSkill}, the command ${given}.` }]);
+  assert.equal(state.turn, 'none');
+  for (const key of ['config', 'phase', 'round', 'reviewFile']) assert.equal(state[key], null, key);
+}
+
+test('skill fingerprint: in every output', () => {
+  const r = project();
+  for (const state of [askSpec(r), askAsReviewer(r, { skill: ownSkill }), askAsReviewer(r)]) {
+    assert.equal(state.skill.fingerprint, ownSkill);
+    assert.equal(Object.keys(state)[0], 'skill');
+  }
+});
+
+test('skill fingerprint: the right value', () => {
+  const s = askAsReviewer(project(), { skill: ownSkill });
+  assert.deepEqual(s.problems, []);
+  assert.equal(s.turn, 'reviewer');
+  assert.equal(s.reviewFile, reviewPath('spec', SPEC, 1));
+});
+
+test('skill fingerprint: a wrong value', () => {
+  assertMismatch(askAsReviewer(project(), { skill: WRONG_SKILL }), `expects ${WRONG_SKILL}`);
+});
+
+test('skill fingerprint: no value', () => {
+  assertMismatch(askAsReviewer(project()), 'names no fingerprint');
+});
+
+test('skill fingerprint: malformed values', () => {
+  const r = project();
+  for (const skill of ['3f9a2c', '3F9A2C1B04DE', '-3f9a2c', ` ${ownSkill}`, `skill=${ownSkill}`, `${ownSkill}\n`, '']) {
+    assertMismatch(askAsReviewer(r, { skill }), `names "${skill}", which is not a fingerprint`);
+  }
+});
+
+test('skill fingerprint: checked before the config', () => {
+  const without = makeRepo();
+  without.write(SPEC, '# Foo\n');
+  without.commit('spec');
+  const projects = [project({ config: '{"mode":"sometimes"}' }), without, project({ config: { enabled: false } })];
+  for (const r of projects) {
+    assertMismatch(askAsReviewer(r, { skill: WRONG_SKILL }), `expects ${WRONG_SKILL}`);
+  }
+});
+
+test('skill fingerprint: checked before the review file', () => {
+  const r = project();
+  writeReview(r, 'spec', SPEC, 1);
+  assert.deepEqual(codes(askAsReviewer(r, { skill: ownSkill })), ['author-turn']);
+  assertMismatch(askAsReviewer(r, { skill: WRONG_SKILL }), `expects ${WRONG_SKILL}`);
+});
+
+test('skill fingerprint: the author is not checked', () => {
+  const r = project();
+  assert.deepEqual(codes(askAsReviewer(r, { skill: WRONG_SKILL })), ['skill-mismatch']);
+  const { skill, ...author } = askSpec(r);
+  assert.deepEqual(author, {
+    config: {
+      status: 'ok', path: CONFIG, edits: { tracked: true, staged: false, unstaged: false },
+      source: 'worktree', enabled: true,
+      mode: { spec: 'manual', plan: 'manual', implementation: 'manual' },
+      maxCycles: { spec: 4, plan: 4, implementation: 6 },
+    },
+    reviewer: null,
+    request: { phase: 'spec', commit: r.git('rev-parse', 'HEAD'), base: null, head: null },
+    documents: {
+      spec: SPEC, plan: null, plans: [], sources: [], optOut: false,
+      inHead: { spec: true, plan: false }, commitBeforeExecution: true,
+    },
+    phases: {
+      spec: { mode: 'manual', approved: false, reopened: false, used: 0, max: 4, left: 4 },
+      plan: { mode: 'manual', approved: false, reopened: false, used: 0, max: 4, left: 4 },
+      implementation: { mode: 'manual', approved: false, reopened: false, used: 0, max: 6, left: 6 },
+    },
+    phase: 'spec',
+    round: 1,
+    reviewFile: reviewPath('spec', SPEC, 1),
+    earlierReviews: [],
+    turn: 'reviewer',
+    review: null,
+    problems: [],
+  });
+});
+
+test('skill fingerprint: --skill is only for the reviewer', () => {
+  const r = project();
+  for (const skill of [ownSkill, '']) {
+    assert.throws(() => askSpec(r, { skill }), (error) => error instanceof RequestError
+      && error.message === '--skill is only for the reviewer');
+  }
 });

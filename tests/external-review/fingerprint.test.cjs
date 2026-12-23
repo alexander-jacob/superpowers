@@ -1,0 +1,178 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const { makeRepo, ownSkill } = require('./helpers/repo.cjs');
+const { fingerprint, SKILL_DIR } = require('../../skills/external-review/scripts/lib/fingerprint.cjs');
+
+const FILES = { 'SKILL.md': '# Skill\n', 'author.md': 'one\ntwo\n', 'scripts/lib/state.cjs': 'code\n' };
+
+function tempFolder(t) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'skill-fingerprint-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function folder(t, files) {
+  const dir = tempFolder(t);
+  for (const [name, text] of Object.entries(files)) {
+    const file = path.join(dir, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  }
+  return dir;
+}
+
+const valueOf = (t, files) => fingerprint(folder(t, files));
+
+// --- The hash ---
+
+test('same content twice', (t) => {
+  const value = valueOf(t, FILES);
+  assert.match(value, /^[0-9a-f]{12}$/);
+  assert.equal(valueOf(t, FILES), value);
+});
+
+test('any difference in a file gives another value', (t) => {
+  const { 'author.md': author, ...others } = FILES;
+  const variants = {
+    'a changed byte': { ...FILES, 'author.md': 'one\ntwO\n' },
+    'a renamed file': { ...others, 'writer.md': author },
+    'an added file': { ...FILES, 'notes.md': '' },
+    'a file moved into a subfolder': { ...others, 'scripts/author.md': author },
+    'other line endings': Object.fromEntries(
+      Object.entries(FILES).map(([name, text]) => [name, text.replaceAll('\n', '\r\n')])),
+  };
+  const value = valueOf(t, FILES);
+  for (const [name, files] of Object.entries(variants)) assert.notEqual(valueOf(t, files), value, name);
+});
+
+test('the order of listing does not count', (t) => {
+  const dir = folder(t, FILES);
+  const value = fingerprint(dir);
+  const { readdirSync } = fs;
+  const mock = t.mock.method(fs, 'readdirSync', (...args) => readdirSync(...args).reverse());
+  assert.equal(fingerprint(dir), value);
+  assert.ok(mock.mock.callCount() > 0);
+});
+
+test('path and content cannot be confused', (t) => {
+  assert.notEqual(valueOf(t, { a: 'bc' }), valueOf(t, { ab: 'c' }));
+});
+
+test('files of the operating system do not count', (t) => {
+  const added = { '.DS_Store': 'x', 'scripts/Thumbs.db': 'x', 'desktop.ini': 'x' };
+  assert.equal(valueOf(t, { ...FILES, ...added }), valueOf(t, FILES));
+});
+
+test('a link that leads nowhere', (t) => {
+  const dir = folder(t, FILES);
+  fs.symlinkSync('nowhere', path.join(dir, 'scripts/lost.md'));
+  assert.throws(() => fingerprint(dir), (error) => error.message.includes('scripts/lost.md'));
+});
+
+test('SKILL_DIR is the folder of the skill', () => {
+  assert.ok(path.isAbsolute(SKILL_DIR));
+  assert.ok(fs.existsSync(path.join(SKILL_DIR, 'SKILL.md')));
+});
+
+// --- Two installed copies ---
+
+const SPEC = 'docs/superpowers/specs/2026-12-23-foo-design.md';
+
+function installedCopy(t) {
+  const dir = path.join(tempFolder(t), 'external-review');
+  fs.cpSync(SKILL_DIR, dir, { recursive: true });
+  return dir;
+}
+
+function project() {
+  const r = makeRepo();
+  r.write('.superpowers.review.json', '{}');
+  r.write(SPEC, '# Foo\n');
+  r.commit('documents');
+  return r;
+}
+
+const runCopy = (copy, r, role, ...options) => execFileSync(process.execPath, [
+  path.join(copy, 'scripts/state.cjs'), '--role', role, '--phase', 'spec', '--document', SPEC,
+  '--commit', r.head(), ...options, '-C', r.dir,
+], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+const stateOf = (...args) => JSON.parse(runCopy(...args));
+
+function assertFails(call, ...parts) {
+  assert.throws(call, ({ status, stdout, stderr }) => {
+    assert.equal(status, 2);
+    assert.equal(stdout, '');
+    assert.match(stderr, /^state\.cjs: [^\n]+\n$/);
+    for (const part of parts) assert.ok(stderr.includes(part), stderr);
+    return true;
+  });
+}
+
+function assertRefused(state, message) {
+  assert.deepEqual(state.problems, [{ code: 'skill-mismatch', message }]);
+  assert.equal(state.turn, 'none');
+  assert.equal(state.reviewFile, null);
+}
+
+test('two installed copies: identical', (t) => {
+  const r = project();
+  const { fingerprint: value } = stateOf(installedCopy(t), r, 'author').skill;
+  assert.equal(value, ownSkill);
+  const s = stateOf(installedCopy(t), r, 'reviewer', `--skill=${value}`);
+  assert.deepEqual(s.problems, []);
+  assert.equal(s.turn, 'reviewer');
+});
+
+test("two installed copies: only the reviewer's text differs", (t) => {
+  const r = project();
+  const [a, b] = [installedCopy(t), installedCopy(t)];
+  fs.appendFileSync(path.join(b, 'reviewer.md'), '\nOne more line.\n');
+  const changed = fingerprint(b);
+  assert.notEqual(changed, ownSkill);
+  assertRefused(stateOf(b, r, 'reviewer', `--skill=${ownSkill}`),
+    `this CLI runs external-review ${changed}, the command expects ${ownSkill}.`);
+  assert.equal(stateOf(a, r, 'author').skill.fingerprint, ownSkill);
+});
+
+test('two installed copies: a skill folder in the project does not count', (t) => {
+  const r = project();
+  r.write('skills/external-review/SKILL.md', '# Another version\n');
+  r.commit('skill in the project');
+  const [a, b] = [installedCopy(t), installedCopy(t)];
+  assert.equal(stateOf(a, r, 'author').skill.fingerprint, ownSkill);
+  const s = stateOf(b, r, 'reviewer', `--skill=${ownSkill}`);
+  assert.equal(s.skill.fingerprint, ownSkill);
+  assert.equal(s.turn, 'reviewer');
+});
+
+test('two installed copies: one that cannot be read', (t) => {
+  const r = project();
+  const copy = installedCopy(t);
+  const text = path.join(copy, 'reviewer.md');
+  fs.rmSync(text);
+  fs.symlinkSync('nowhere', text);
+  assertFails(() => runCopy(copy, r, 'reviewer', `--skill=${ownSkill}`), text);
+  assertFails(() => runCopy(copy, r, 'author'), text);
+});
+
+test('two installed copies: --skill for the author', (t) => {
+  const r = project();
+  assertFails(() => runCopy(installedCopy(t), r, 'author', `--skill=${ownSkill}`), '--skill is only for the reviewer');
+});
+
+test('two installed copies: a value that is cut, empty or missing', (t) => {
+  const r = project();
+  const copy = installedCopy(t);
+  const own = `this CLI runs external-review ${ownSkill}, the command`;
+  assertRefused(stateOf(copy, r, 'reviewer', '--skill=-3f9a2c'), `${own} names "-3f9a2c", which is not a fingerprint.`);
+  assertRefused(stateOf(copy, r, 'reviewer', '--skill='), `${own} names "", which is not a fingerprint.`);
+  assertRefused(stateOf(copy, r, 'reviewer'), `${own} names no fingerprint.`);
+});

@@ -1,7 +1,10 @@
 'use strict';
 // Prints the state of a feature's external review as JSON.
 // usage: node state.cjs --role <role> --phase <phase> --document <path> [--commit <id>]
-//   [--base <id> --head <id>] [--cli claude|codex] [--extra-rounds <n>] [--commits-only] [-C <dir>]
+//   [--base <id> --head <id>] [--skill=<fingerprint>] [--cli claude|codex] [--extra-rounds <n>]
+//   [--commits-only] [-C <dir>]
+// --skill is for the reviewer: the value after "skill=" in the command, attached with "=" so
+// that a malformed one, which may start with "-", is reported and not taken for an option.
 
 const fs = require('node:fs');
 const { parseArgs } = require('node:util');
@@ -18,6 +21,7 @@ function readArguments(argv) {
       commit: { type: 'string' },
       base: { type: 'string' },
       head: { type: 'string' },
+      skill: { type: 'string' },
       cli: { type: 'string' },
       'extra-rounds': { type: 'string' },
       'commits-only': { type: 'boolean' },

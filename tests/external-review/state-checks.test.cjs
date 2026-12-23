@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeRepo, reviewText } = require('./helpers/repo.cjs');
+const { makeRepo, reviewText, ownSkill } = require('./helpers/repo.cjs');
 
 const scripts = path.join(__dirname, '../../skills/external-review/scripts');
 const { computeState } = require(path.join(scripts, 'lib/state.cjs'));
@@ -18,6 +18,7 @@ const PLAN = 'docs/superpowers/plans/2026-12-23-bar.md';
 const PLAN_B = 'docs/superpowers/plans/2026-12-24-other.md';
 const PLAN_TEXT = '# Plan\n\n**Spec:** [spec](../specs/2026-12-22-foo-design.md)\n';
 const ROLES = ['author', 'reviewer'];
+const as = (role) => (role === 'reviewer' ? { role, skill: ownSkill } : { role });
 const ONLY_IMPLEMENTATION = { mode: { spec: 'off', plan: 'off', implementation: 'manual' } };
 
 const P2 = { severity: 'P2', title: 'wrong' };
@@ -98,7 +99,7 @@ const askCode = (r, base, extra) => ask(r, 'implementation', PLAN, { base, head:
 
 // The same question from a process that shares nothing with earlier calls.
 function fresh(r, role, phase, document, ids) {
-  const args = Object.entries({ role, phase, document, ...ids }).flatMap(([key, value]) => [`--${key}`, value]);
+  const args = Object.entries({ ...as(role), phase, document, ...ids }).map(([key, value]) => `--${key}=${value}`);
   const result = spawnSync(process.execPath, [path.join(scripts, 'state.cjs'), ...args, '-C', r.dir],
     { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
@@ -233,7 +234,7 @@ test('a source in a nested or a reference link changes during a wait', () => {
     assert.equal(s.review.valid, false);
     assert.equal(s.turn, 'reviewer');
   }
-  assert.deepEqual(codes(askSpec(r, { role: 'reviewer' })), ['inputs-missing']);
+  assert.deepEqual(codes(askSpec(r, { role: 'reviewer', skill: ownSkill })), ['inputs-missing']);
 });
 
 test('a link that cannot be read stops both sides', () => {
@@ -242,7 +243,7 @@ test('a link that cannot be read stops both sides', () => {
   r.write(SPEC, `# Foo\n\n**Sources:** ${link}\n`);
   r.commit('link');
   for (const role of ROLES) {
-    const s = askSpec(r, { role });
+    const s = askSpec(r, as(role));
     assert.deepEqual(codes(s), ['inputs-missing']);
     assert.ok(s.problems[0].message.includes(link));
   }
@@ -292,7 +293,7 @@ test('unrecorded change to an approved spec', () => {
   r.write(SPEC, specText('10 MiB'));
   r.commit('limit');
   for (const role of ROLES) {
-    const s = askSpec(r, { role });
+    const s = askSpec(r, as(role));
     assert.deepEqual(codes(s), ['unrecorded-change']);
     assert.match(s.problems[0].message, /\bspec\b/);
     assert.ok(s.problems[0].message.includes(SPEC));
@@ -532,7 +533,7 @@ test('approval of a document that the reviewed commit does not have under this n
   r.write(renamed, specText('500 MiB'));
   r.commit('renamed');
   for (const role of ROLES) {
-    const s = ask(r, 'spec', renamed, { role, commit: r.head() });
+    const s = ask(r, 'spec', renamed, { ...as(role), commit: r.head() });
     assert.deepEqual(codes(s), ['approval-invalid']);
     assert.ok(s.problems[0].message.includes(renamedReview));
     assert.ok(s.problems[0].message.includes(renamed));
@@ -540,7 +541,7 @@ test('approval of a document that the reviewed commit does not have under this n
   }
 
   record(r, renamedReview, 'reopens: spec');
-  assert.deepEqual(ask(r, 'spec', renamed, { role: 'reviewer', commit: r.head() }).problems, []);
+  assert.deepEqual(ask(r, 'spec', renamed, { role: 'reviewer', skill: ownSkill, commit: r.head() }).problems, []);
   answer(r, 'spec', renamed, 2, { recheck: [] });
   assert.equal(ask(r, 'spec', renamed).phases.spec.approved, true);
 });
@@ -553,7 +554,7 @@ test('approval committed together with the document it claims to have reviewed',
   r.write(SPEC, specText());
   answer(r, 'spec', SPEC, 1);
   for (const role of ROLES) {
-    const s = askSpec(r, { role });
+    const s = askSpec(r, as(role));
     assert.deepEqual(codes(s), ['approval-invalid']);
     assert.ok(s.problems[0].message.includes(SPEC));
     assert.equal(s.phases.spec.approved, false);
@@ -656,7 +657,7 @@ test('earlier response edited locally', () => {
     const before = diff();
     assert.notEqual(before, '');
     for (const role of ROLES) {
-      const s = askSpec(r, { role });
+      const s = askSpec(r, as(role));
       assert.deepEqual(codes(s), ['earlier-review-dirty'], name);
       assert.ok(s.problems[0].message.includes(file));
     }
@@ -675,7 +676,7 @@ test('wrong base', () => {
 
 test('range: empty, unrelated, later base with a matching header', () => {
   const { r, base, head } = feature();
-  for (const role of ROLES) assert.deepEqual(codes(askCode(r, head, { role })), ['range-empty']);
+  for (const role of ROLES) assert.deepEqual(codes(askCode(r, head, as(role))), ['range-empty']);
   assert.deepEqual(codes(ask(r, 'implementation', PLAN, { base: head, head: base })), ['range-empty']);
   assert.deepEqual(codes(askCode(r, '0123abc')), ['base-unrelated']);
 
@@ -683,7 +684,7 @@ test('range: empty, unrelated, later base with a matching header', () => {
   r.write('side.js', '1\n');
   const side = r.commit('side');
   r.git('checkout', '-q', 'main');
-  for (const role of ROLES) assert.deepEqual(codes(askCode(r, side, { role })), ['base-unrelated']);
+  for (const role of ROLES) assert.deepEqual(codes(askCode(r, side, as(role))), ['base-unrelated']);
 
   r.write('upload.js', 'const limit = 6;\n');
   answer(r, 'implementation', PLAN, 1, { base, commit: head, verdict: 'changes-required' });
@@ -765,7 +766,7 @@ for (const kind of ['empty', 'unrelated']) {
       };
       const stopsBoth = () => {
         stopped(ask(r, 'implementation', PLAN));
-        for (const role of ROLES) for (const asked of [base, named]) stopped(askCode(r, asked, { role }));
+        for (const role of ROLES) for (const asked of [base, named]) stopped(askCode(r, asked, as(role)));
       };
       stopsBoth();
 
@@ -784,7 +785,7 @@ for (const kind of ['empty', 'unrelated']) {
       const settled = ask(r, 'implementation', PLAN);
       assert.deepEqual(settled.problems, []);
       assert.equal(settled.turn, 'author');
-      assert.deepEqual(codes(askCode(r, named, { role: 'reviewer' })), ['base-changed']);
+      assert.deepEqual(codes(askCode(r, named, { role: 'reviewer', skill: ownSkill })), ['base-changed']);
     }
   });
 }
@@ -827,8 +828,8 @@ test('ordinary reopening keeps the base', () => {
   const { r, base, fix, file } = shortenedApproval();
   record(r, file, 'reopens: implementation');
   for (const role of ROLES) {
-    assert.deepEqual(codes(askCode(r, base, { role })), []);
-    assert.deepEqual(codes(askCode(r, fix, { role })), ['base-changed']);
+    assert.deepEqual(codes(askCode(r, base, as(role))), []);
+    assert.deepEqual(codes(askCode(r, fix, as(role))), ['base-changed']);
   }
 });
 
@@ -836,8 +837,8 @@ test('a new base recorded while the old one still holds is not taken', () => {
   const { r, base, fix, file } = shortenedApproval();
   record(r, file, `reopens: implementation (new base ${fix})`);
   for (const role of ROLES) {
-    assert.deepEqual(codes(askCode(r, base, { role })), []);
-    assert.deepEqual(codes(askCode(r, fix, { role })), ['base-changed']);
+    assert.deepEqual(codes(askCode(r, base, as(role))), []);
+    assert.deepEqual(codes(askCode(r, fix, as(role))), ['base-changed']);
   }
   r.write('upload.js', 'const limit = 7;\n');
   r.commit('more');
@@ -879,7 +880,7 @@ test('rewritten branch, old base still readable', () => {
   const { r, old, base } = rewrittenBranch();
   for (const role of ROLES) {
     for (const asked of [old, base]) {
-      const s = askCode(r, asked, { role });
+      const s = askCode(r, asked, as(role));
       assert.deepEqual(codes(s), ['base-changed']);
       assert.match(s.problems[0].message, /branch was rewritten/);
     }
@@ -911,7 +912,7 @@ test('pending review after the record, request without the range', () => {
 test('new base recorded in a fresh clone', () => {
   const { r, file, base, later } = rewrittenBranch();
   const copy = clone(r);
-  for (const role of ROLES) assert.deepEqual(codes(askCode(copy, base, { role })), ['base-changed']);
+  for (const role of ROLES) assert.deepEqual(codes(askCode(copy, base, as(role))), ['base-changed']);
   record(copy, file, `reopens: implementation (new base ${base})`);
   assert.deepEqual(codes(freshCode(copy, 'reviewer', base)), []);
   assert.deepEqual(codes(freshCode(copy, 'reviewer', later)), ['base-changed']);
@@ -999,10 +1000,10 @@ test('squash that takes the base of a pending first review out of the branch', (
     assert.equal(s.review.replaceable, true);
     assert.equal(s.phases.implementation.used, 0);
   }
-  for (const role of ROLES) assert.match(messageOf(askCode(r, first, { role }), 'base-changed'), REWRITTEN);
+  for (const role of ROLES) assert.match(messageOf(askCode(r, first, as(role)), 'base-changed'), REWRITTEN);
 
   // No review has fixed a base, so the round is asked for again without a record.
-  const again = askCode(r, documents, { role: 'reviewer' });
+  const again = askCode(r, documents, { role: 'reviewer', skill: ownSkill });
   assert.deepEqual(again.problems, []);
   assert.equal(again.round, 1);
   assert.equal(again.turn, 'reviewer');
@@ -1030,11 +1031,11 @@ test('squash that takes the base of a committed approval out of the branch', () 
       assertRewritten(ask(r, 'implementation', PLAN, range), ['approval-invalid', 'base-changed']);
     }
     for (const base of [first, documents]) {
-      assertRewritten(askCode(r, base, { role: 'reviewer' }), ['approval-invalid', 'base-changed']);
+      assertRewritten(askCode(r, base, { role: 'reviewer', skill: ownSkill }), ['approval-invalid', 'base-changed']);
     }
 
     record(r, file, `reopens: implementation (new base ${documents})`);
-    for (const role of ROLES) assert.deepEqual(askCode(r, documents, { role }).problems, []);
+    for (const role of ROLES) assert.deepEqual(askCode(r, documents, as(role)).problems, []);
     answer(r, 'implementation', PLAN, 2, { base: documents, recheck: [] });
     assert.equal(ask(r, 'implementation', PLAN).phases.implementation.approved, true);
   }
@@ -1094,7 +1095,7 @@ test('the base stays in the branch: later review files, and a rewrite after the 
 
 test('reviewer: not HEAD, unknown commit, no commit', () => {
   const r = project();
-  const reviewer = (commit) => codes(askSpec(r, { role: 'reviewer', commit }));
+  const reviewer = (commit) => codes(askSpec(r, { role: 'reviewer', skill: ownSkill, commit }));
   assert.deepEqual(reviewer('HEAD~1'), ['not-head']);
   assert.deepEqual(reviewer('0123abc'), ['commit-missing']);
   assert.deepEqual(reviewer(undefined), ['commit-missing']);
@@ -1107,7 +1108,7 @@ test('reviewer on a branch that touches neither document', () => {
   const r = project({ config: ONLY_IMPLEMENTATION, plans: [PLAN] });
   r.git('checkout', '-q', '-b', 'feature');
   const { base } = addCode(r);
-  const s = askCode(r, base, { role: 'reviewer' });
+  const s = askCode(r, base, { role: 'reviewer', skill: ownSkill });
   assert.deepEqual(s.problems, []);
   assert.equal(s.documents.spec, SPEC);
 });
@@ -1119,7 +1120,7 @@ test('head lacks the plan or the spec', () => {
       r.git('rm', '-q', ...options, file);
       r.git('commit', '-q', '-m', 'removed');
       for (const role of ROLES) {
-        const s = askCode(r, base, { role });
+        const s = askCode(r, base, as(role));
         assert.deepEqual(codes(s), ['inputs-missing']);
         assert.ok(s.problems[0].message.includes(file));
       }
@@ -1151,10 +1152,11 @@ test('reviewer, uncommitted artifact', () => {
   for (const file of [SPEC, BRIEF]) {
     const r = project();
     r.write(file, `${read(r, file)}More.\n`);
-    const s = askSpec(r, { role: 'reviewer' });
+    const s = askSpec(r, { role: 'reviewer', skill: ownSkill });
     assert.deepEqual(codes(s), ['uncommitted-artifact']);
     assert.ok(s.problems[0].message.includes(file));
-    assert.deepEqual(codes(askSpec(r, { role: 'reviewer', commitsOnly: true })), ['uncommitted-artifact']);
+    const committed = askSpec(r, { role: 'reviewer', skill: ownSkill, commitsOnly: true });
+    assert.deepEqual(codes(committed), ['uncommitted-artifact']);
   }
 });
 
@@ -1162,7 +1164,7 @@ test('wrong phase', () => {
   const r = project({ plans: [PLAN] });
   answer(r, 'spec', SPEC, 1);
   for (const role of ROLES) {
-    const s = askSpec(r, { role });
+    const s = askSpec(r, as(role));
     assert.deepEqual(codes(s), ['wrong-phase']);
     assert.match(s.problems[0].message, /\bplan\b/);
   }
@@ -1170,7 +1172,7 @@ test('wrong phase', () => {
   const { base } = addCode(r);
   answer(r, 'implementation', PLAN, 1, { base });
   for (const role of ROLES) {
-    const s = askCode(r, base, { role });
+    const s = askCode(r, base, as(role));
     assert.deepEqual(codes(s), ['wrong-phase']);
     assert.match(s.problems[0].message, /no phase is due/);
   }
@@ -1178,9 +1180,9 @@ test('wrong phase', () => {
 
 test('wrong phase: off, and not yet due', () => {
   const off = project({ config: { mode: { spec: 'off' } }, plans: [PLAN] });
-  for (const role of ROLES) assert.deepEqual(codes(askSpec(off, { role })), ['wrong-phase']);
+  for (const role of ROLES) assert.deepEqual(codes(askSpec(off, as(role))), ['wrong-phase']);
   const early = project({ plans: [PLAN] });
-  assert.deepEqual(codes(askPlan(early, { role: 'reviewer' })), ['wrong-phase']);
+  assert.deepEqual(codes(askPlan(early, { role: 'reviewer', skill: ownSkill })), ['wrong-phase']);
   assert.deepEqual(codes(askPlan(early)), []);
 });
 
@@ -1197,7 +1199,7 @@ test('retry: an invalid file may be replaced', () => {
   for (const [name, breakIt] of Object.entries(BROKEN)) {
     const r = project();
     breakIt(r);
-    const reviewer = askSpec(r, { role: 'reviewer' });
+    const reviewer = askSpec(r, { role: 'reviewer', skill: ownSkill });
     assert.equal(reviewer.review.replaceable, true, name);
     assert.equal(reviewer.turn, 'reviewer');
     assert.equal(reviewer.round, 1);
@@ -1237,7 +1239,7 @@ test('retry refused: valid, committed, or answered', () => {
   for (const [name, make] of Object.entries(refused)) {
     const r = project();
     make(r);
-    const s = askSpec(r, { role: 'reviewer' });
+    const s = askSpec(r, { role: 'reviewer', skill: ownSkill });
     assert.deepEqual(codes(s), ['author-turn'], name);
     assert.equal(s.review.replaceable, false);
     assert.equal(s.turn, 'author');

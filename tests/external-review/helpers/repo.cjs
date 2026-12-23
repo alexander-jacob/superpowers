@@ -6,6 +6,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+const { fingerprint, SKILL_DIR } = require('../../../skills/external-review/scripts/lib/fingerprint.cjs');
+
 // Keep the user's Git setup (and that of a surrounding hook) out of the tests,
 // including the Git calls of the scripts under test.
 process.env.GIT_CONFIG_GLOBAL = os.devNull;
@@ -123,4 +125,7 @@ function reviewText({
   return `${lines.join('\n')}\n`;
 }
 
-module.exports = { makeRepo, reviewText };
+// The fingerprint of the checkout under test, which every reviewer has to name.
+const ownSkill = fingerprint(SKILL_DIR);
+
+module.exports = { makeRepo, reviewText, ownSkill };

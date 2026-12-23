@@ -11,6 +11,7 @@ const { isAnswered, parseReview, validateReview } = require('./review-file.cjs')
 const {
   reviewPath, readAt, specOfPlan, sourcesOfSpec, hasOptOut, plansOfSpec,
 } = require('./documents.cjs');
+const { fingerprint, SKILL_DIR } = require('./fingerprint.cjs');
 const { changedInputs, uncommittedInputs, missingInputs } = require('./inputs.cjs');
 const {
   namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, requestFault,
@@ -20,7 +21,7 @@ const ROLES = ['author', 'reviewer'];
 
 class RequestError extends Error {}
 
-function checkRequest({ role, phase, document, commit, base, head, cli, extraRounds = 0 }) {
+function checkRequest({ role, phase, document, commit, base, head, skill, cli, extraRounds = 0 }) {
   const oneOf = (name, value, allowed) => {
     if (!allowed.includes(value)) throw new RequestError(`${name} must be one of ${allowed.join(', ')}`);
   };
@@ -28,6 +29,7 @@ function checkRequest({ role, phase, document, commit, base, head, cli, extraRou
   oneOf('phase', phase, PHASES);
   if (cli !== undefined) oneOf('cli', cli, CLIS);
   if (!document) throw new RequestError('the document is missing');
+  if (skill !== undefined && role !== 'reviewer') throw new RequestError('--skill is only for the reviewer');
   if (!Number.isInteger(extraRounds) || extraRounds < 0) {
     throw new RequestError('extra rounds must be a whole number of 0 or more');
   }
@@ -38,6 +40,17 @@ function checkRequest({ role, phase, document, commit, base, head, cli, extraRou
   } else if (commit !== undefined || (base === undefined) !== (head === undefined)) {
     throw new RequestError('implementation takes base and head together, and no commit');
   }
+}
+
+// --- The two copies of the skill ---
+
+// What is wrong with the fingerprint the command gave the reviewer, or null.
+function skillFault(own, given) {
+  if (given === own) return null;
+  const said = given === undefined ? 'names no fingerprint'
+    : /^[0-9a-f]{12}$/.test(given) ? `expects ${given}`
+      : `names "${given}", which is not a fingerprint`;
+  return `this CLI runs external-review ${own}, the command ${said}.`;
 }
 
 // --- Paths and documents ---
@@ -276,6 +289,7 @@ function computeState(cwd, request) {
   const fullId = (id) => (id === undefined ? null : resolveCommit(top, id));
   const file = repoPath(roots, request.document);
   const state = {
+    skill: { fingerprint: fingerprint(SKILL_DIR) },
     config: null,
     reviewer: null,
     request: {
@@ -303,6 +317,15 @@ function computeState(cwd, request) {
     problems: [],
   };
   const report = (code, message) => state.problems.push({ code, message });
+
+  // The skill. With another version of it, nothing below could be trusted.
+  if (request.role === 'reviewer') {
+    const mismatch = skillFault(state.skill.fingerprint, request.skill);
+    if (mismatch) {
+      report('skill-mismatch', mismatch);
+      return state;
+    }
+  }
 
   // Config. An invalid one says nothing about the phases, not even "off".
   const loaded = loadConfig(top);

@@ -9,16 +9,20 @@ file is in.
 The command states the whole request:
 
 ```
-review <phase> <document> <commit>
-review implementation <plan> <base>..<head>
+review <phase> <document> <commit> skill=<fingerprint>
+review implementation <plan> <base>..<head> skill=<fingerprint>
 ```
 
 Before you read anything else, run the state script from inside the project:
 
 ```bash
-node <skill>/scripts/state.cjs --role reviewer --phase <phase> --document <document> --commit <commit>
-node <skill>/scripts/state.cjs --role reviewer --phase implementation --document <plan> --base <base> --head <head>
+node <skill>/scripts/state.cjs --role reviewer --phase <phase> --document <document> --commit <commit> --skill=<value>
+node <skill>/scripts/state.cjs --role reviewer --phase implementation --document <plan> --base <base> --head <head> --skill=<value>
 ```
+
+`<value>` is what stands after `skill=` in the command. Pass it exactly as given,
+also when it looks wrong: the script judges it. Leave `--skill` out only when the
+command has no such argument.
 
 **Write a review only when all three hold:** `turn` is `"reviewer"`,
 `reviewFile` is a path, and `problems` is empty.
@@ -29,6 +33,7 @@ would be taken for a review.
 
 | The script reports | Say |
 |---|---|
+| `skill-mismatch` | Your whole reply is one line: `skill-mismatch: ` followed by the script's message, word for word. Which side is behind cannot be seen from here, so do not guess. The author knows what to do with the line. |
 | `turn` is `"none"` and `problems` is empty | External review is not on here. The reason: `config.status` is `none` (no config file), `config.enabled` is `false` (disabled for this project), `documents.optOut` is `true` (off for this change), or every phase is `off`. |
 | `author-turn` | The round's review is already there and may not be replaced. It is the author's turn. |
 | `not-head`, `commit-missing` | The commits of the command do not fit this checkout: wrong folder, or the work has moved on. The author has to print a new command. |

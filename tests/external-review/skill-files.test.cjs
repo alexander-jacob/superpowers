@@ -17,6 +17,7 @@ const CODES = [
   'cap-reached', 'upheld', 'artifact-missing', 'not-head', 'commit-missing', 'inputs-missing',
   'uncommitted-artifact', 'wrong-phase', 'author-turn', 'approval-invalid', 'approval-unverifiable',
   'earlier-review-dirty', 'range-empty', 'base-unrelated', 'base-changed',
+  'skill-mismatch',
 ];
 
 test('SKILL.md has name and a description that starts with "Use when"', () => {
@@ -69,4 +70,11 @@ test('the fixed markers appear exactly as in the spec', () => {
   assert.equal(OPT_OUT_LINE, 'External review: off for this change. <!-- external-review: off -->');
   assert.ok(lines('author.md').includes(OPT_OUT_LINE));
   assert.ok(read('author.md').includes('`**Sources:**`'));
+});
+
+test('reviewer.md passes the fingerprint of the command to the state script', () => {
+  const text = read('reviewer.md');
+  for (const part of ['skill=<fingerprint>', '--skill=', '`skill-mismatch`']) {
+    assert.ok(text.includes(part), `reviewer.md does not mention ${part}`);
+  }
 });
