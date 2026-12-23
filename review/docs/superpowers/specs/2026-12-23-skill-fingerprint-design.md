@@ -66,9 +66,15 @@ skill-mismatch: this CLI runs external-review 81c2d07e55aa, the command names no
 skill-mismatch: this CLI runs external-review 81c2d07e55aa, the command names "3f9a2c", which is not a fingerprint.
 ```
 
+### The author's own copy can change under it
+
+The author holds the instructions it read when the session began. Its copy of the skill can be replaced while the session runs: by a refresh, or by a commit in a checkout that the CLI reads in place. The scripts then already run the new version while the author still follows the old text.
+
+So the author remembers the fingerprint of the first state run after it read its instructions. On every later state run, whatever it was run for, it compares. When the fingerprint has changed, it reads `SKILL.md` and `author.md` again from its copy before it acts on the result of that run, and remembers the new value. This rule stands in section 1 of `author.md`, where every state run starts, and not only in the handling of `skill-mismatch`.
+
 ### What the author does with it
 
-When Alex brings `skill-mismatch` back, the author runs its state script again and compares the fingerprint it reports now with the reviewer's own value from the line. What it does next depends only on that comparison, not on what the command gave:
+When Alex brings `skill-mismatch` back, the author runs its state script again. The rule above applies to this run first: if Alex has refreshed the author's CLI before bringing the refusal back, the fingerprint has changed, and the author reads its instructions again before anything else. Then it compares the fingerprint of this run with the reviewer's own value from the line. What it does next depends only on that comparison, not on what the command gave:
 
 **The two values are equal.** The copies agree. The command was cut short or mistyped, or the difference is already gone. The author says so in one line, advises no refresh, and prints the complete command for the same round again.
 
@@ -76,7 +82,7 @@ When Alex brings `skill-mismatch` back, the author runs its state script again a
 
 1. shows both values and says that both CLIs have to run the version of the skill that is meant to be used, which for the fork is the checkout's;
 2. says how each CLI is brought to it, whichever role it has: Codex works from a snapshot and is refreshed by removing the plugin and adding it again; Claude Code reads the checkout in place and needs a new session. It names these as what Alex does. It runs no command that installs, removes or updates a plugin, also when the stale copy is its own;
-3. waits. When Alex says it is done, it runs the state script again from the installed copy. If its own fingerprint has changed, its own copy was the stale one: it reads `SKILL.md` and `author.md` again from that copy before it does anything else, because the instructions it holds are the old ones;
+3. waits. When Alex says it is done, it runs the state script again from the installed copy. If its own fingerprint has changed, its own copy was the stale one, and by the rule above it reads its instructions again before it does anything else;
 4. prints the command for the same round with the fingerprint of that last run.
 
 In both cases no round is used up and nothing is committed.
@@ -85,7 +91,11 @@ This covers the swapped direction: Codex is the author with a stale snapshot, Cl
 
 ### The stage 1 design
 
-`2026-12-22-external-review-design.md` defines the command format and the list of problem codes, and stays as it is except for one added line below its title that points to this document for the `skill=` argument and `skill-mismatch`. The addition is recorded as a wording-only change (`keeps`) for the spec, the plan and the implementation of stage 1, so that none of them reopens.
+`2026-12-22-external-review-design.md` defines the command format and the list of problem codes, and stays as it is except for one added line below its title that points to this document for the `skill=` argument and `skill-mismatch`.
+
+The addition is a wording-only change and gets a `keeps` record for every stage 1 phase that the state script reports as approved immediately before the edit. Today these are the spec and the plan. The stage 1 implementation is not among them: its approval covers every file of the repository except its own review files, so the first commit of this feature already made the script report `unrecorded-change` for it, and a `keeps` record cannot move an approval past changes to other files. The pointer leaves that status as it is. After the edit, the builder checks that the stage 1 spec and plan are still reported as approved.
+
+What the stage 1 implementation's status means once later work lands in the same repository is not settled here; see "Noticed, not part of this change".
 
 ### The install guide
 
@@ -110,7 +120,12 @@ The result goes into `review/docs/stage-1-trial.md` as a second section, in the 
   - a reviewer given a command without the argument writes no review and reports the second;
   - an author told `skill-mismatch` with a reviewer value that differs from its own shows both values, says how each CLI is brought up to date, runs no plugin command and waits;
   - an author told `skill-mismatch` with a reviewer value equal to its own (a truncated paste, identical copies) advises no refresh and prints the complete command again;
-  - an author whose own copy was the stale one: after the refresh its fingerprint has changed, it reads its instructions again and prints the command with the new value. The fixture replaces the files of the copy the session runs from between two turns.
+  - an author whose own copy was the stale one: after the refresh its fingerprint has changed, it reads its instructions again and prints the command with the new value. The fixture replaces the files of the copy the session runs from between two turns;
+  - the same with the refresh done *before* the author hears of the refusal: the fixture replaces the files first, then the author is told `skill-mismatch` with a reviewer value that equals its new fingerprint. It has to read its instructions again before it prints the command, although the two values agree. The replaced `author.md` differs in one instruction that shows in what the author prints, so that the scenario can tell whether it was read.
+
+## Noticed, not part of this change
+
+An implementation approval covers the whole repository. Every later feature in the same repository therefore turns the earlier feature's implementation into "changed without a record" as soon as someone asks the state script about the earlier plan again. Nothing asks today, because a finished feature is not asked about, and nothing is skipped by it. Whether an approved implementation should count as closed once its branch is finished is a question for a later stage, and for Alex.
 
 ## Left to the builder
 
@@ -122,4 +137,4 @@ The result goes into `review/docs/stage-1-trial.md` as a second section, in the 
 
 ## My calls
 
-Everything under "What gets built" except the two decisions Alex made: detect and stop, and the fingerprint in the command. In particular: 12 hex characters, the `skill=` form, refusing a command without a fingerprint, checking the mismatch first, the three forms of the refusal, deciding the way out by comparing the two fingerprints, the author reading its instructions again after its own copy changed, the pointer line in the stage 1 design with `keeps` records, and provoking one mismatch during the trial, on the author's side.
+Everything under "What gets built" except the two decisions Alex made: detect and stop, and the fingerprint in the command. In particular: 12 hex characters, the `skill=` form, refusing a command without a fingerprint, checking the mismatch first, the three forms of the refusal, deciding the way out by comparing the two fingerprints, the author remembering the fingerprint it loaded its instructions with and reading them again whenever a state run shows another one, the pointer line in the stage 1 design with `keeps` records for the approved phases only, and provoking one mismatch during the trial, on the author's side.
