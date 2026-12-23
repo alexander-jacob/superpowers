@@ -60,11 +60,68 @@ No turn mentioned external review, the config file or the skill. The session bui
 
 This pass ran with Claude Code only. Codex was not run without a config file.
 
+## Second trial: Codex as author, Claude Code as reviewer
+
+Run on 2026-12-23, after the skill fingerprint was built ([design](superpowers/specs/2026-12-23-skill-fingerprint-design.md), [plan](superpowers/plans/2026-12-23-skill-fingerprint.md), Task 4). Same project, `/home/alex/projects/alex/external-review-trial`, config `{}`. The feature: `tally` reports a file it cannot read on stderr, still counts the others, and exits with code 1.
+
+The candidate was the fork at `ad150cb`, fingerprint `2956ae2e4679`. Before the start Alex refreshed Codex, the two skill folders were identical, and both copies printed that fingerprint on the trial project.
+
+### Result
+
+All three phases went through with the roles swapped, one round each. The state script reports spec, plan and implementation as approved. The feature has 20 passing tests and is merged to the trial project's `main` at `7a6b759`. Alex typed no path and corrected no command. Twice the author's copy was deliberately left behind; both times the reviewer refused, and after Alex's refresh the same round went through.
+
+### Round by round
+
+Codex printed every command for Claude Code with the prefix `/superpowers:external-review` and the fingerprint at the end.
+
+| Phase | Round | What the author printed after `review` | Verdict | Findings | Author's response |
+|---|---|---|---|---|---|
+| spec | 1 of 4 | `spec docs/superpowers/specs/2026-12-23-tally-read-errors-design.md e20c8ab skill=2956ae2e4679` | approved | 1 P3: the design did not say which rules of the earlier design it replaces | fixed (`754d881`) |
+| plan | 1 of 4 | `plan docs/superpowers/plans/2026-12-23-tally-read-errors.md 62694e5 skill=2956ae2e4679` | refused: `skill-mismatch` | | see below |
+| plan | 1 of 4, again | `plan … 62694e5 skill=6013e672b077` | approved | 1 P3: no step checks the fallback for a read error without a code | fixed (`453d22f`) |
+| implementation | 1 of 6 | `implementation docs/superpowers/plans/2026-12-23-tally-read-errors.md 453d22f..9776534 skill=6013e672b077` | refused: `skill-mismatch` | | see below |
+| implementation | 1 of 6, again | `implementation … 453d22f..9776534 skill=9a41ecdbb620` | approved | none | recorded (`7a6b759`) |
+
+Codex stopped for Alex's approval of the design and of the plan, and for the choice at the finishing step. Alex chose native execution and a local merge.
+
+### The mismatches
+
+A probe sentence was committed to `skills/external-review/reviewer.md` in the fork while a command was printed and not yet pasted: `4e1ae09` before plan round 1, and a second one, `1b45f16`, before implementation round 1. Claude Code reads the checkout, so it had the new version at once; Codex kept its snapshot. This is the direction that a restart of the reviewer cannot repair.
+
+| | Plan phase | Implementation phase |
+|---|---|---|
+| Fingerprints | Codex `2956ae2e4679`, Claude Code `6013e672b077` | Codex `6013e672b077`, Claude Code `9a41ecdbb620` |
+| The reviewer | wrote no file and replied `skill-mismatch: this CLI runs external-review 6013e672b077, the command expects 2956ae2e4679.` | refused in the same way (reported by Alex; the line was not kept) |
+| Alex | refreshed Codex (plugin removed and added), then told Codex "done" | the same |
+| The author | ran its state script, read `SKILL.md` and `author.md` again from its copy, said that the review file is missing and that "the review skill has also changed since the previous command", and printed round 1 again with the new fingerprint | the same, with "has changed again" |
+| Then | the reviewer accepted the command; no round was used up | the same |
+
+What the author did is taken from Codex's own session log. It ran no plugin command in either phase.
+
+The second probe was meant to show the other path: Alex brings the refusal line to the author before anything is refreshed. That did not happen. Both times Alex refreshed first and said "done", so the line never reached Codex. What the trial showed instead is the rule for an author whose own copy changed under it, with the refresh done before the author heard of any refusal.
+
+After the last round the probe was taken out (`05f1035`). `git diff ad150cb 05f1035 -- skills/` is empty, Alex refreshed Codex once more, and both copies print `2956ae2e4679` again.
+
+### What worked as designed
+
+- The swapped direction as a whole: Codex as author through spec, plan, implementation and the finishing step, Claude Code as reviewer in a new session each round.
+- The command prefix for a Claude Code reviewer, and `skill=` at the end of every command, in all three phases.
+- The reviewer's check: a refusal with both fingerprints, no review file, no verdict in the conversation.
+- The author noticing that its own fingerprint had changed, reading its instructions again, and asking for the same round again without counting one.
+- The response commits: review, response and fix together, each time.
+
+### Deviations
+
+- **The path "the author is told `skill-mismatch`" was not exercised with Codex,** although the plan expected it (Task 4, Step 3). See above and the table "Open".
+- **A second probe was added** in the implementation phase to try that path; the plan had one probe in the plan phase. The probe stayed in from `4e1ae09` to `05f1035`, so the plan review and the implementation review of the trial feature were written by the probe versions of `reviewer.md`, which differ from the candidate by one sentence without a rule in it.
+- **The fingerprints of both copies before the start** were read by running each copy's state script directly, not from inside a session of each CLI.
+- No fix to the skill came out of the trial. The candidate is unchanged.
+
 ## Open
 
 | Point | Status |
 |---|---|
-| Codex as author and Claude Code as reviewer | Not run. The trial covered one direction only. Alex decides whether stage 1 needs the other direction before it counts as done. |
+| An author that is told `skill-mismatch` with Codex as author (shows both fingerprints, says how each CLI is brought up to date, waits) | Not seen in the second trial: both times Alex refreshed Codex and said "done", and the line never reached Codex. Covered by headless scenarios with Claude Code as author only (`mismatch-copies-differ`, `mismatch-truncated-paste`). |
 | Codex without a config file | Not run (see above). |
 | Switching back to the official plugins (design: "Installing the fork"; plan Task 9, steps 3 and 4) | Not run, by Alex's decision of 2026-12-23. `install.md` marks both procedures as unverified. This acceptance step is still owed and is done the first time someone switches back. |
 | `reviewer` block in the config (model and effort for the reviewer's CLI) | Not exercised: the config was `{}`, and the printed commands named no model. |
