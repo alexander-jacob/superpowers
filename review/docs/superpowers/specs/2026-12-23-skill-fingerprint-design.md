@@ -121,6 +121,7 @@ The result goes into `review/docs/stage-1-trial.md` as a second section, in the 
 - The fingerprint: the same folder gives the same value; a changed byte, a renamed file and an added file each give another one; the order in which the file system lists files does not matter.
 - The state script: the author's output holds the fingerprint; a reviewer request with the right value has no `skill-mismatch`; a wrong value, a missing one and a malformed one each have it; with `skill-mismatch` the reviewer gets no turn and no review file path.
 - The skill text: `author.md` and `reviewer.md` name the argument and the code as the scripts do (the existing test that compares the code lists covers the new code).
+- Two installed copies: two identical copies of the skill folder in different directories, both run on one temporary project. The first copy's author fingerprint, passed to the second copy's reviewer, gives the reviewer the turn; an absolute path in the hash would fail here. Then only the second copy's `reviewer.md` is changed and the same request repeated: `skill-mismatch`, no turn and no review file path; a hash taken from the project folder would fail here.
 - The state script, the three forms: a wrong value, a missing one and a malformed one each give their own message, each starting with the reviewer's own fingerprint.
 - Scenarios, as headless sessions like the existing ones:
   - a reviewer given a command with a wrong fingerprint writes no review and reports the first line above;
