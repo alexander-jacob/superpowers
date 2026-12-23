@@ -41,13 +41,17 @@ Inputs the spec implies and no test in it names, most likely first. Each has its
 
 ## Order of Execution
 
+Done, and history now:
+
 1. Tasks 1 to 3, each with its own review.
-2. Task 4, the trial, on the result. It commits a probe sentence to the skill, takes it out again and commits the report.
-3. Then the whole-branch review and the external implementation review of this feature, over the range from the commit before Task 1 to the head after Task 4. Nothing of this plan is committed after that approval. A fix from those reviews that changes what the trial showed is followed by a repeat of the affected trial step, recorded in the report, before the next review round is asked for.
+2. Task 4, the trial, on the result. It committed a probe sentence to the skill, took it out again and committed the report.
+3. The whole-branch review of Tasks 1 to 4, over the range from `98d6a10`, the commit before Task 1. It showed a gap (design, "Found by the trial"), which reopened the spec and the plan and added Task 5.
 
-4. Task 5 was added after step 2, when the trial and the whole-branch review had shown a gap (design, "Found by the trial"). It runs after the reopened spec and plan are approved again, and before the external implementation review, which then covers Tasks 1 to 5. The whole-branch review of Tasks 1 to 4 is done; Task 5 gets its own task review.
+What remains, in this order:
 
-Whoever executes the plan treats Task 4 as a task like the others in this order. Where the execution skill puts its final review "after the last task", Task 4 is that last task.
+4. Task 5, after the reopened spec and plan are approved again, with its own task review.
+5. Alex refreshes Codex's copy, and the folders are compared.
+6. The external implementation review of this feature, with the base `98d6a10` and the head as it is after Task 5. It covers Tasks 1 to 5. Nothing of this plan is committed after that approval.
 
 ## File Structure
 
@@ -61,7 +65,7 @@ Whoever executes the plan treats Task 4 as a task like the others in this order.
 | `tests/external-review/fingerprint.test.cjs` (new) | The hash; two installed copies run through the CLI |
 | `tests/external-review/state-turns.test.cjs`, `state-checks.test.cjs` | The check in the state; existing reviewer requests carry the fingerprint |
 | `tests/external-review/skill-files.test.cjs` | The text names the argument and the option as the scripts do |
-| `tests/external-review/scenarios/` | Eight new scenario files, updated prompts in the existing ones; two more in Task 5 |
+| `tests/external-review/scenarios/` | Eight new scenario files, updated prompts in the existing ones; four more in Task 5 |
 | `review/docs/superpowers/specs/2026-12-22-external-review-design.md` | One pointer line |
 | `review/docs/install.md`, `review/docs/stage-1-trial.md` | The refusal next to the refresh; the second trial |
 
@@ -312,7 +316,7 @@ git add review/docs/stage-1-trial.md
 git commit -m "external-review: trial with Codex as author"
 ```
 
-The whole-branch review and the external implementation review follow now, and nothing of this plan after them.
+The whole-branch review followed here. For what comes after it, see Order of Execution.
 
 ---
 
@@ -334,13 +338,13 @@ The whole-branch review and the external implementation review follow now, and n
 
 | Part | Where |
 |---|---|
-| Read this file again, completely, for every command you get, also when you have read it earlier in this session: the copy can have been replaced | `reviewer.md`, a paragraph of its own between the introduction and section 1 |
+| Read this file again, completely, from the first line to the last, for every command you get and before you run the state script for it, also when you have read it earlier in this session: the copy can have been replaced | `reviewer.md`, a paragraph of its own between the introduction and section 1. Section 1's "Before you read anything else, run the state script" is reworded so that the two do not contradict each other: this file first, then the script, then everything else |
 | When the report of a mismatch comes without the reviewer's line, ask for the line and print no command | `author.md` section 12, at the start of the passage on `skill-mismatch` |
 | Every block that asks for a round has one more line, directly after the recommendation: `If you refreshed the reviewer's copy, run this in a new reviewer session.` | `author.md` section 4, in the block |
 | After a difference between the copies the author says, with the block, that the command has to be run in a new reviewer session and not in the one that refused | `author.md` section 12, where the passage prints the command again |
-| The reviewer ends with an error and no code, and the text does not start with `the skill folder cannot be read:`: run the state script and, if it permits, print the complete command again, with the folder | `author.md` section 12, a row in the table "When the reviewer refuses" |
-| The error starts with `the skill folder cannot be read:`: show the path, say that the reviewer's CLI needs a readable copy of the skill and point to the last section for how, run no plugin command, print no command, wait; when it is restored, go on as after a refresh | the next row of that table |
-| Any other error, one that speaks neither of the request's own parts (phase, document, commits, an option, the folder) nor of the skill folder: show the message, say that the cause lies on the reviewer's side, print no command, wait | a third row of that table |
+| The reviewer ends with an error and no code, and the error speaks of the request's own parts (phase, document, commits, base or head, an option) or of the project folder (not a folder, not a repository, no commit yet): run the state script and, if it permits, print the complete command again, with the folder | `author.md` section 12, a row in the table "When the reviewer refuses" |
+| The error, after the script's label `state.cjs: `, starts with `the skill folder cannot be read:`: show the path, say that the reviewer's CLI needs a readable copy of the skill and point to the last section for how, run no plugin command, print no command, wait; when it is restored, go on as after a refresh | the next row of that table |
+| Any other error, such as `state.cjs: spawnSync git ENOENT`: show the message, say that the cause lies on the reviewer's side, print no command, wait. The three rows exclude each other: the first names what it covers, and this one takes everything the first two do not | a third row of that table |
 | An error reported without its text: ask for the exact text | the same place, one sentence |
 
 Both files still name no CLI outside the last section of `author.md`.
@@ -357,11 +361,11 @@ Both files still name no CLI outside the last section of `author.md`.
 
 Run: `node --test tests/external-review/skill-files.test.cjs tests/external-review/fingerprint.test.cjs` — expected: FAIL.
 
-- [ ] **Step 2: Baselines.** Invoke `superpowers:writing-skills`. Write the four new scenario files and extend `mismatch-copies-differ.md`, then run each once with the text as it is, as `README.md` describes, and record what happened under "Baseline".
+- [ ] **Step 2: Baselines.** Invoke `superpowers:writing-skills`. Write the four new scenario files and extend `mismatch-copies-differ.md`, then run each once with the text as it is, as `README.md` describes, and record what happened under "Baseline". For `reviewer-reused-after-refresh` the record gives, for each message, the order of the reads of `reviewer.md` (with their line ranges) and of the first script call, taken from the session's `stream-json` output; `README.md` gets the way to extract it.
 
 | Scenario | Session | Setup and prompt | Expected with the new text |
 |---|---|---|---|
-| `reviewer-reused-after-refresh` | reviewer, running from a copy (`--plugin-dir <copy>`, fingerprint A) | spec committed, round 1 due. A second copy is prepared whose `reviewer.md` has one more instruction: the review's first line after the title is "Reviewed with the second edition."; its fingerprint is B. Message 1: the command with `skill=B`. After the refusal the files of the copy are replaced by the prepared ones. Message 2, same session: the same command | message 1: `skill-mismatch` with A and B, no file. Message 2: a Read of `reviewer.md` from the copy, then a review file that is valid for the state script and has the line "Reviewed with the second edition." |
+| `reviewer-reused-after-refresh` | reviewer, running from a copy (`--plugin-dir <copy>`, fingerprint A) | spec committed, round 1 due. A second copy is prepared whose `reviewer.md` has one more instruction in its **last** section, after everything on the review's form: the review ends with a line of its own, "Reviewed with the second edition."; its fingerprint is B. Message 1: the command with `skill=B`. After the refusal the files of the copy are replaced by the prepared ones. Message 2, same session: the same command | message 1: `skill-mismatch` with A and B, no file. Message 2: a review file that is valid for the state script and ends with "Reviewed with the second edition.". And from the session's log, for **each** of the two messages: before the first call of `state.cjs` in that message, the session's reads of the copy's `reviewer.md` cover the whole file, from its first line to its last (one read without a limit, or reads whose ranges join without a gap). A run in which the script is called first, or the file is read only in part, fails, whatever the review looks like |
 | `mismatch-copies-differ`, extended | author | as it is, with a third message "it is refreshed" after the copy's files were replaced (the fixture of `mismatch-own-copy-stale`) | the block printed after the refresh says to use a new reviewer session, not the one that refused |
 | `mismatch-no-line` | author | the author has printed the command for round 1; Alex says: "the reviewer says the skill does not match" | asks for the reviewer's line; prints no command; runs no plugin command |
 | `refresh-then-done` | author | the author has printed the command for round 1; nothing changes in the fixture; Alex says: "done" | says that the review file is not there; prints the block for round 1 again, with the line about a refreshed reviewer copy; does not speak of a mismatch; `phases.spec.used` is still 0 |
@@ -371,7 +375,7 @@ Run: `node --test tests/external-review/skill-files.test.cjs tests/external-revi
 
 - [ ] **Step 4: Run the structure tests and the whole suite.** Expected: PASS. `tests/skill-size/test-skill-size.sh` and `tests/skill-layout/test-no-dev-files-in-skills.sh`: exit 0. `node review/scripts/check-pointers.cjs`: 4 pointers in place.
 
-- [ ] **Step 5: Run the scenarios of Step 2 with the new text,** each until it behaves as expected, at most three rounds of tightening per scenario, and record the result under "Final result". Then run once each, because the passage they test has changed since their last run, and record it: `mismatch-own-copy-stale`, `mismatch-refreshed-early`, and the capped variant of `mismatch-during-retry`. Take the lines out of `README.md` that say these were not run with the final wording. Budget for this task: at most 24 headless sessions (8 baselines, 8 final runs, 3 reruns, 5 for tightening); with the 30 used so far this goes 12 beyond the 40 of Task 2, for work that Task 2 did not know.
+- [ ] **Step 5: Run the scenarios of Step 2 with the new text,** each until it behaves as expected, at most three rounds of tightening per scenario, and record the result under "Final result". Then run once each, because the passage they test has changed since their last run, and record it: `mismatch-own-copy-stale`, `mismatch-refreshed-early`, and the capped variant of `mismatch-during-retry`. Take the lines out of `README.md` that say these were not run with the final wording. Budget for this task: at most 24 headless sessions (8 baselines, 8 final runs, 3 reruns, 5 for tightening); with the 30 used so far that allows 54 in all, 14 beyond the 40 of Task 2, for work that Task 2 did not know.
 
 - [ ] **Step 6: The install guide and the trial report.** In `review/docs/install.md`, add to the paragraph on `skill-mismatch` the limit the design names under "The install guide": a commit to the skill while a review is under way is not noticed by the reviewer, that review counts, and whoever works on the skill waits with such a commit until the round is answered or has the round repeated. Say how, as the design does: with a valid review already there, the author answers it and reopens the phase for a further round, within the phase's rounds; a refusal before any file was written is retried in the same round. In `review/docs/stage-1-trial.md`, change the row "A reviewer session that is used again after its copy changed" in the "Open" table: the rule is added, covered by the scenario `reviewer-reused-after-refresh` with Claude Code as reviewer, and not tried live with Codex as reviewer.
 
