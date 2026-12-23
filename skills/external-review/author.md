@@ -27,9 +27,15 @@ node <skill>/scripts/state.cjs --role author --cli <your CLI> --phase implementa
   phase. A round granted for the spec is never passed with a request for the
   plan.
 
-**At the end of the plan phase, section 10 frames this table,** whatever the mode
-and whoever's turn it is: its check for config edits (step 1) comes before you act
-on any row, and its commit of the documents (step 3) comes before you carry on.
+**Two moments don't start with the table below,** whatever the mode and whoever's
+turn it is:
+
+- **The short design of superpowers:brainstorming:** section 3 comes first. Its
+  question depends on all three modes, so a spec phase that is `off` doesn't answer
+  it. After a yes, or when section 3 says not to ask, go on with the table.
+- **The end of the plan phase:** section 10 frames the table. Its check for config
+  edits (step 1) comes before you act on any row, and its commit of the documents
+  (step 3) comes before you carry on.
 
 Then read the output in this order:
 
@@ -303,14 +309,26 @@ In this order:
 
 1. **Unsettled config edits, before anything else,** also when the project is
    disabled or the plan phase is `off`. If `config.edits.tracked` is `true` and
-   `staged` or `unstaged` is too, a new worktree would start without the edit.
-   Show the versions that differ (`git show HEAD:.superpowers.review.json`,
-   `git show :.superpowers.review.json`, the file itself), stop, and ask your
-   human partner to commit or revert the edit. There is no third way: "we stay in
-   this checkout" does not settle it, because the uncommitted edit would block
-   the implementation review. Never change, stage or commit the config file
-   yourself. When it is settled, run the state script again, because the
-   settings may be different now.
+   `staged` or `unstaged` is too, the handoff stops here, whichever way the edit
+   switches the review. An execution worktree is created from the commit, so the
+   uncommitted edit doesn't travel with it, and the review comes back on, or goes
+   off, behind everyone's back. Show the versions that differ
+   (`git show HEAD:.superpowers.review.json`, `git show :.superpowers.review.json`,
+   the file itself), ask your human partner to commit the edit or to revert it, and
+   end your turn.
+
+   Only they do either one. Never change, stage, commit, revert or stash the config
+   file yourself. It is settled when a new run of the state script shows `staged`
+   and `unstaged` as `false`, and not before. Work with the settings of that run,
+   because they may be different now.
+
+   **When they tell you to go on and it is not settled** ("it doesn't matter", "we
+   stay in this checkout", "go on"), there is still no third way. Don't link the
+   plan, don't offer ways to execute it. Repeat the two choices, with the command
+   for each, and end your turn again:
+
+   > I'm still stopped here. The change to `.superpowers.review.json` has to be committed or reverted before I hand over the plan, also when we stay in this checkout.
+
 2. **The review of the plan,** unless its phase is `off`.
 3. **Commit the documents when `documents.commitBeforeExecution` is `true`.** The
    approved plan and the spec have to be committed before any execution branch or
@@ -403,6 +421,8 @@ as for `manual`.
 | "That commit only changed a note." | If the script calls the review stale, the note was part of what was reviewed. |
 | "The typo fix is too small for a record." | Without a `keeps` line the approved phase counts as changed. |
 | "They've just answered, so I can go straight on." | The answer settles the question, not what changed in the meantime. Run the script. |
+| "Their edit switches the review off, so there is nothing left to protect." | It is off in this folder only. The committed file still says on, and that is what a new worktree gets. Stay stopped until the edit is committed or reverted. |
+| "They told me to go on, and their word overrides this." | Their word decides which of the two it is, commit or revert. "Go on" picks neither. Repeat the two choices and wait. |
 
 ## Command prefixes
 

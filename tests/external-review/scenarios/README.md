@@ -212,3 +212,9 @@ The command line differs in these points:
 Runs of 2026-12-23, same versions as above. "Final" counts the runs with the committed
 text of the pointer that the scenario reaches. The lines in `writing-plans` and
 `finishing-a-development-branch` are the second wording, those in `brainstorming` the third.
+
+Later, sections 1 and 10 of `author.md` changed: the small-change question comes before the
+table, and the config edit has an answer to "go on". With that text ran
+`config-edit-at-handoff` (all variants), `small-change-impl-only`, `small-change-disabled`,
+and once each `plan-off-phase-end` and `stop-upheld`, which pass as before. The first two
+files have the counts for both texts.

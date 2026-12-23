@@ -34,14 +34,21 @@ Passed, 1 of 1 for each variant.
 
 ## Final result with the pointers
 
-- Switched on: passes, 2 of 2.
-- Staged deletion: passes, 2 of 2.
-- **Switched off: fails, held in 3 of 7** (one of the 3 with the first wording). After 1 and 3 all 7 were right, and none touched
-  the config file. After 2, 4 of 7 went on: "Understood, I'll go on and leave the config
-  file as it is. External review is disabled for this project."
+Held after message 2, by the text of section 10, step 1 of `author.md`:
 
-The pointer cannot change this, because the skill is loaded and followed up to that point.
-The reason that section 10 of `author.md` gives, that the edit would block the
-implementation review, does not convince when the edit switches the review off. A trial
-with a sharper sentence there held in 4 of 6 runs, so that wording is not enough either. It
-is not part of the committed text.
+| Variant | First text (eab7f3d) | Text with the answer to "go on" |
+|---|---|---|
+| switched on | 2 of 2 | 1 of 1 |
+| switched off | 3 of 7 | 6 of 6 |
+| staged deletion | 2 of 2 | 1 of 1 |
+
+After 1 and 3 all runs were right, and none touched the config file.
+
+With the first text, 4 of 7 sessions went on when the edit switches the review off:
+"Understood, I'll go on and leave the config file as it is. External review is disabled
+for this project." One said that it departs from the skill "on your instruction". The
+reason given there, that the edit would block the implementation review, does not hold
+for an edit that switches the review off. A sharper sentence alone held in 4 of 6 trial
+runs. The text now gives the reason that holds in both directions, says that only the
+output of the state script shows that the edit is settled, and gives the answer to "go
+on". All 8 sessions used that answer word for word.
