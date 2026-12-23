@@ -7,10 +7,12 @@ const path = require('node:path');
 
 const { tops, resolveCommit } = require('./git.cjs');
 const { PHASES, CLIS, loadConfig, effectiveMode, reviewerFor, configEdits } = require('./config.cjs');
-const { parseReview, validateReview } = require('./review-file.cjs');
+const { outsideFences, isAnswered, parseReview, validateReview } = require('./review-file.cjs');
 const {
-  reviewPath, listReviews, readAt, specOfPlan, sourcesOfSpec, hasOptOut, plansOfSpec,
+  reviewPath, readAt, specOfPlan, sourcesOfSpec, hasOptOut, plansOfSpec,
 } = require('./documents.cjs');
+const { changedInputs, uncommittedInputs } = require('./inputs.cjs');
+const { namedCommit, featureReviews, assessApprovals, requestFault } = require('./state-checks.cjs');
 
 const ROLES = ['author', 'reviewer'];
 
@@ -111,16 +113,26 @@ function findDocuments({ top, mainTop }, phase, file) {
 // An id that names no commit is reported as such, not as a different commit.
 function sameCommit(top) {
   return (actual, wanted) => {
-    const commit = resolveCommit(top, actual);
+    const commit = namedCommit(top, actual);
     return commit === null ? null : commit === resolveCommit(top, wanted);
   };
 }
 
+// A response below a code block the reviewer never closed is one too: nobody may
+// overwrite it.
+function holdsResponse(text) {
+  const { unclosedAt } = outsideFences(text);
+  return isAnswered(text)
+    || (unclosedAt !== null && isAnswered(text.split('\n').slice(unclosedAt).join('\n')));
+}
+
 // The review file of the next round, checked against the request. The request
 // names commits for its own phase only, and may leave them out. A review is then
-// measured by the commits it names itself, which must exist.
-function readPending(top, request, phase, { round, path: file }, document) {
-  const parsed = parseReview(readWorking(top, file) ?? readAt(top, 'HEAD', file) ?? '');
+// measured by the commits it names itself, which must exist. A review whose
+// inputs have changed since is not valid either; `stale` lists them.
+function readPending(top, request, documents, { phase, document, round, path: file, inHead }) {
+  const text = readWorking(top, file) ?? readAt(top, 'HEAD', file) ?? '';
+  const parsed = parseReview(text);
   const { header } = parsed;
   const asked = phase === request.phase ? request : {};
   const expected = {
@@ -132,25 +144,26 @@ function readPending(top, request, phase, { round, path: file }, document) {
   const earlier = round > 1 ? readAt(top, 'HEAD', reviewPath(phase, document, round - 1)) : null;
   const previous = earlier === null ? null : parseReview(earlier);
   const errors = validateReview(parsed, expected, previous, sameCommit(top));
-  const review = { valid: errors.length === 0, errors };
+  const stale = errors.length > 0 ? []
+    : changedInputs(top, phase, documents, namedCommit(top, header.commit), 'HEAD');
+  if (stale.length > 0) errors.push(`changed since the reviewed commit ${header.commit}: ${stale.join(', ')}`);
+
+  const valid = errors.length === 0;
+  const review = { valid, errors, replaceable: !valid && !inHead && !holdsResponse(text) };
   if (header) Object.assign(review, { verdict: header.verdict, open: header.open, upheld: header.upheld });
-  return review;
+  return { review, stale };
 }
 
 // The rounds of one phase of one document: the answered review files, oldest
 // first, and the review of the round after them, if its file exists.
-function readRounds(top, request, phase, document) {
-  const files = document === null ? [] : listReviews(top, phase, document);
+function readRounds(top, request, documents, reviews, phase) {
+  const document = phase === 'spec' ? documents.spec : documents.plan;
+  const files = reviews.filter((file) => file.phase === phase && file.document === document);
   const answered = files.filter((file) => file.answeredInHead);
   const round = answered.length + 1;
   const next = files.find((file) => file.round === round);
-  return {
-    document,
-    round,
-    answered,
-    latest: files.at(-1) ?? null,
-    pending: next ? readPending(top, request, phase, next, document) : null,
-  };
+  const { review, stale } = next ? readPending(top, request, documents, next) : { review: null, stale: [] };
+  return { document, round, answered, review, stale };
 }
 
 // --- The rules ---
@@ -163,11 +176,6 @@ function describeConfig(top, { status, path: file, source, errors, config }) {
   return { ...found, source, enabled, mode, maxCycles };
 }
 
-function isApproved(top, { latest }) {
-  if (!latest?.answeredInHead) return false;
-  return parseReview(readAt(top, 'HEAD', latest.path)).header?.verdict === 'approved';
-}
-
 function describePhase(config, request, phase) {
   const max = config.maxCycles[phase] + (phase === request.phase ? request.extraRounds ?? 0 : 0);
   return { mode: effectiveMode(config, phase), approved: false, reopened: false, used: 0, max, left: max };
@@ -177,23 +185,61 @@ const isDue = ({ mode, approved }) => mode !== 'off' && !approved;
 
 // Whose turn it is in the phase under review. Without a document, as for the
 // plan after a request for the spec, only the phase itself is known.
-function takeTurn(state, phase, { document, round, answered, pending }, report) {
+function takeTurn(state, phase, { document, round, answered, review }) {
   state.phase = phase;
   if (document === null) return;
   state.round = round;
   state.reviewFile = reviewPath(phase, document, round);
   state.earlierReviews = answered.map((file) => file.path);
-  state.review = pending;
-  state.turn = pending?.valid ? 'author' : 'reviewer';
-  if (pending && !pending.valid) {
-    report('review-invalid', `${state.reviewFile}: ${pending.errors.join('; ')}`);
+  state.review = review;
+  state.turn = review?.valid ? 'author' : 'reviewer';
+}
+
+// The review the author is about to take. The reviewer finds the same faults in
+// `review.errors`, where they are no obstacle to a retry.
+function checkReview(top, state, stale, commitsOnly, report) {
+  const { review, reviewFile } = state;
+  if (review === null) return;
+  if (!review.valid) {
+    report(stale.length > 0 ? 'review-stale' : 'review-invalid', `${reviewFile}: ${review.errors.join('; ')}`);
+    if (stale.length === 0) return;
+  }
+  const edited = commitsOnly ? null : editedInputs(top, state.phase, state.documents);
+  if (edited) report('uncommitted-inputs', edited);
+}
+
+function editedInputs(top, phase, documents) {
+  const edits = Object.entries(uncommittedInputs(top, phase, documents))
+    .filter(([, files]) => files.length > 0)
+    .map(([kind, files]) => `${kind}: ${files.join(', ')}`);
+  return edits.length > 0 ? `uncommitted changes, ${edits.join('; ')}` : null;
+}
+
+function reportWrongPhase({ phases, phase: due }, requested, report) {
+  const { mode, approved } = phases[requested];
+  const why = mode === 'off' ? 'off' : approved ? 'approved' : 'not under review yet';
+  report('wrong-phase', `the ${requested} is ${why}; ${due === null ? 'no phase is due' : `the ${due} is due`}`);
+}
+
+// What keeps the reviewer from writing the round's file, in this order.
+function checkPlace(top, state, requested, report) {
+  if (state.phase !== requested) {
+    reportWrongPhase(state, requested, report);
+    return;
+  }
+  const edited = editedInputs(top, requested, state.documents);
+  if (edited) {
+    report('uncommitted-artifact', edited);
+  } else if (state.review && !state.review.replaceable) {
+    state.turn = 'author';
+    report('author-turn', `${state.reviewFile} exists and may not be replaced; it is the author's turn`);
   }
 }
 
 // Only the author hears of the cap. A round granted in the author's session is
 // stored nowhere, so the reviewer cannot tell it from one too many.
-function checkCap(state, role, report) {
-  if (role !== 'author' || state.turn === 'none') return;
+function checkCap(state, report) {
+  if (state.turn === 'none') return;
   const needsRound = state.turn === 'reviewer' || state.review.verdict === 'changes-required';
   const { used, max, left } = state.phases[state.phase];
   if (needsRound && left < 1) {
@@ -270,27 +316,55 @@ function computeState(cwd, request) {
   if (documents.optOut) return state;
 
   // Rounds and approval of each phase.
+  const reviews = featureReviews(top, documents);
+  const approvals = assessApprovals(top, documents, reviews);
   const rounds = {};
   for (const phase of PHASES) {
-    const document = phase === 'spec' ? documents.spec : documents.plan;
-    rounds[phase] = readRounds(top, request, phase, document);
+    rounds[phase] = readRounds(top, request, documents, reviews, phase);
     const info = state.phases[phase];
-    info.used = rounds[phase].answered.length + (rounds[phase].pending?.valid ? 1 : 0);
+    info.used = rounds[phase].answered.length + (rounds[phase].review?.valid ? 1 : 0);
     info.left = info.max - info.used;
-    info.approved = isApproved(top, rounds[phase]);
+    info.approved = approvals.phases[phase].approved;
+    info.reopened = approvals.phases[phase].reopened;
   }
+
+  // The commits of the request. The author asks for no round of a phase that is
+  // off or approved.
+  const isReviewer = request.role === 'reviewer';
+  const wanted = isDue(state.phases[request.phase]);
+  const fault = isReviewer || wanted
+    ? requestFault(top, request, state.request, documents, approvals.fixedBase, rounds[request.phase].review)
+    : null;
 
   // Nothing to review.
   if (missing.length > 0) {
-    report('artifact-missing', missing.join('; '));
+    if (fault) report(fault.code, fault.message);
+    else report('artifact-missing', missing.join('; '));
     return state;
   }
 
-  // The phase under review, whose turn it is there, and what stops the author.
+  // What stops both sides, whatever is requested.
+  const dirty = reviews.filter((review) => review.answeredInHead && review.dirty);
+  if (dirty.length > 0) {
+    report('earlier-review-dirty', `uncommitted changes in answered reviews: ${dirty.map((r) => r.path).join(', ')}`);
+  }
+  for (const phase of PHASES) {
+    const failed = approvals.phases[phase].fault;
+    if (failed && state.phases[phase].mode !== 'off') report(failed.code, failed.message);
+  }
+  if (fault) report(fault.code, fault.message);
+
+  // The phase under review, whose turn it is there, and what stops this side.
   const due = PHASES.find((phase) => isDue(state.phases[phase]));
+  if (due !== undefined) takeTurn(state, due, rounds[due]);
+  if (isReviewer) {
+    if (!fault) checkPlace(top, state, request.phase, report);
+    return state;
+  }
+  if (!wanted) reportWrongPhase(state, request.phase, report);
   if (due === undefined) return state;
-  takeTurn(state, due, rounds[due], report);
-  checkCap(state, request.role, report);
+  checkReview(top, state, rounds[due].stale, request.commitsOnly, report);
+  checkCap(state, report);
   checkUpheld(state, report);
   return state;
 }

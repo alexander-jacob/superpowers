@@ -1,0 +1,905 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const { makeRepo, reviewText } = require('./helpers/repo.cjs');
+
+const scripts = path.join(__dirname, '../../skills/external-review/scripts');
+const { computeState } = require(path.join(scripts, 'lib/state.cjs'));
+const { reviewPath } = require(path.join(scripts, 'lib/documents.cjs'));
+
+const CONFIG = '.superpowers.review.json';
+const BRIEF = 'docs/superpowers/brief.md';
+const SPEC = 'docs/superpowers/specs/2026-12-22-foo-design.md';
+const PLAN = 'docs/superpowers/plans/2026-12-23-bar.md';
+const PLAN_B = 'docs/superpowers/plans/2026-12-24-other.md';
+const PLAN_TEXT = '# Plan\n\n**Spec:** [spec](../specs/2026-12-22-foo-design.md)\n';
+const ROLES = ['author', 'reviewer'];
+const ONLY_IMPLEMENTATION = { mode: { spec: 'off', plan: 'off', implementation: 'manual' } };
+
+const P2 = { severity: 'P2', title: 'wrong' };
+const RESOLVED = [{ id: '1.1', status: 'resolved' }];
+
+const specText = (limit = '5 MiB') =>
+  `# Foo\n\n**Sources:** [brief](../brief.md)\n\nThe limit is ${limit}.\n`;
+const codes = (state) => state.problems.map((problem) => problem.code);
+const messageOf = (state, code) => state.problems.find((problem) => problem.code === code)?.message;
+
+// --- Fixtures ---
+
+function project({ config = {}, plans = [] } = {}) {
+  const r = makeRepo();
+  r.write(CONFIG, JSON.stringify(config));
+  r.write(BRIEF, 'Uploads up to 5 MiB.\n');
+  r.write('other.txt', 'one\n');
+  r.write(SPEC, specText());
+  for (const plan of plans) r.write(plan, PLAN_TEXT);
+  r.commit('documents');
+  return r;
+}
+
+function review(r, phase, document, round, options = {}) {
+  const file = reviewPath(phase, document, round);
+  const findings = options.verdict === 'changes-required' ? [P2] : [];
+  r.write(file, reviewText({ phase, round, commit: r.head(), verdict: 'approved', findings, ...options }));
+  return file;
+}
+
+// Commits the review with its response, and whatever else has changed.
+function answer(r, phase, document, round, options = {}) {
+  const file = review(r, phase, document, round, { response: true, ...options });
+  r.commit(`${phase} review ${round}`);
+  return file;
+}
+
+const read = (r, file) => fs.readFileSync(path.join(r.dir, file), 'utf8');
+const append = (r, file, line) => fs.appendFileSync(path.join(r.dir, file), `\n${line}\n`);
+
+function record(r, file, line) {
+  append(r, file, line);
+  return r.commit(line, file);
+}
+
+function approvedDocuments(options = {}) {
+  const r = project({ plans: [PLAN], ...options });
+  answer(r, 'spec', SPEC, 1);
+  answer(r, 'plan', PLAN, 1);
+  return r;
+}
+
+function addCode(r) {
+  const base = r.head();
+  r.write('upload.js', 'const limit = 5;\n');
+  return { r, base, head: r.commit('upload') };
+}
+
+const feature = (config = ONLY_IMPLEMENTATION) => addCode(project({ config, plans: [PLAN] }));
+
+function clone(r) {
+  const copy = makeRepo();
+  for (const name of fs.readdirSync(copy.dir)) fs.rmSync(path.join(copy.dir, name), { recursive: true });
+  copy.git('clone', '-q', '--no-local', r.dir, '.');
+  copy.git('config', 'user.name', 'Test');
+  copy.git('config', 'user.email', 'test@example.com');
+  copy.git('config', 'commit.gpgsign', 'false');
+  return copy;
+}
+
+// --- Requests ---
+
+const ask = (r, phase, document, extra = {}) =>
+  computeState(r.dir, { role: 'author', phase, document, ...extra });
+const askSpec = (r, extra) => ask(r, 'spec', SPEC, { commit: r.head(), ...extra });
+const askPlan = (r, extra) => ask(r, 'plan', PLAN, { commit: r.head(), ...extra });
+const askCode = (r, base, extra) => ask(r, 'implementation', PLAN, { base, head: r.head(), ...extra });
+
+// The same question from a process that shares nothing with earlier calls.
+function fresh(r, role, phase, document, ids) {
+  const args = Object.entries({ role, phase, document, ...ids }).flatMap(([key, value]) => [`--${key}`, value]);
+  const result = spawnSync(process.execPath, [path.join(scripts, 'state.cjs'), ...args, '-C', r.dir],
+    { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+const freshSpec = (r, role) => fresh(r, role, 'spec', SPEC, { commit: r.head() });
+const freshCode = (r, role, base) => fresh(r, role, 'implementation', PLAN, { base, head: r.head() });
+
+// --- Stale reviews ---
+
+test('stale, code commit', () => {
+  const { r, base, head } = feature();
+  review(r, 'implementation', PLAN, 1, { base });
+  assert.equal(ask(r, 'implementation', PLAN, { base, head }).turn, 'author');
+  r.write('upload.js', 'const limit = 10;\n');
+  r.commit('limit', 'upload.js');
+  const s = ask(r, 'implementation', PLAN, { base, head });
+  assert.deepEqual(codes(s), ['review-stale']);
+  assert.match(s.problems[0].message, /upload\.js/);
+  assert.equal(s.turn, 'reviewer');
+  assert.equal(s.round, 1);
+  assert.equal(s.review.valid, false);
+  assert.match(s.review.errors.join(), /upload\.js/);
+  assert.equal(s.phases.implementation.used, 0);
+});
+
+test('stale, staged and unstaged edits to the reviewed document', () => {
+  for (const staged of [true, false]) {
+    const r = project();
+    review(r, 'spec', SPEC, 1);
+    r.write(SPEC, specText('10 MiB'));
+    if (staged) r.git('add', SPEC);
+    const s = askSpec(r);
+    assert.deepEqual(codes(s), ['uncommitted-inputs']);
+    assert.ok(s.problems[0].message.includes(SPEC));
+    assert.equal(s.turn, 'author');
+    assert.equal(s.review.valid, true);
+  }
+});
+
+test('stale, spec changed while a plan review is pending, spec phase off', () => {
+  const r = project({ config: { mode: { spec: 'off' } }, plans: [PLAN] });
+  const commit = r.head();
+  review(r, 'plan', PLAN, 1);
+  r.write(SPEC, specText('10 MiB'));
+  r.commit('limit', SPEC);
+  const s = askPlan(r, { commit });
+  assert.deepEqual(codes(s), ['review-stale']);
+  assert.ok(s.problems[0].message.includes(SPEC));
+});
+
+test('not stale, unrelated commit', () => {
+  const r = project();
+  const commit = r.head();
+  review(r, 'spec', SPEC, 1);
+  r.write('other.txt', 'two\n');
+  r.commit('note', 'other.txt');
+  const s = askSpec(r, { commit });
+  assert.deepEqual(s.problems, []);
+  assert.equal(s.turn, 'author');
+});
+
+test('not stale, plan commit after spec approval', () => {
+  const r = project();
+  answer(r, 'spec', SPEC, 1);
+  r.write(PLAN, PLAN_TEXT);
+  r.commit('plan');
+  const s = askPlan(r);
+  assert.equal(s.phases.spec.approved, true);
+  assert.deepEqual(s.problems, []);
+});
+
+test('a source or an unrelated file changes during a wait', () => {
+  for (const [file, expected] of [[BRIEF, ['review-stale']], ['other.txt', []]]) {
+    const r = project();
+    const commit = r.head();
+    review(r, 'spec', SPEC, 1);
+    const before = askSpec(r, { commit });
+    assert.equal(before.turn, 'author');
+    assert.deepEqual(before.problems, []);
+    r.write(file, 'changed\n');
+    r.commit('change', file);
+    const after = askSpec(r, { commit });
+    assert.deepEqual(codes(after), expected);
+    assert.equal(after.round, 1);
+    if (expected.length > 0) assert.ok(after.problems[0].message.includes(file));
+  }
+});
+
+test('commits only', () => {
+  const r = project();
+  const commit = r.head();
+  const file = review(r, 'spec', SPEC, 1, { verdict: 'changes-required' });
+  r.write(SPEC, specText('10 MiB'));
+  assert.deepEqual(codes(askSpec(r, { commit })), ['uncommitted-inputs']);
+  assert.deepEqual(askSpec(r, { commit, commitsOnly: true }).problems, []);
+
+  r.write(BRIEF, 'Uploads up to 20 MiB.\n');
+  r.commit('brief', BRIEF);
+  assert.deepEqual(codes(askSpec(r, { commit, commitsOnly: true })), ['review-stale']);
+  assert.equal(read(r, SPEC), specText('10 MiB'));
+  assert.doesNotMatch(read(r, file), /author-response/);
+});
+
+// --- Records and the approved state ---
+
+test('recorded keeps', () => {
+  const r = project({ plans: [PLAN] });
+  answer(r, 'spec', SPEC, 1);
+  review(r, 'plan', PLAN, 1, {
+    findings: [{ severity: 'P3', title: 'typo' }],
+    response: { rows: [{ finding: 1, decision: 'fixed' }], records: ['keeps: spec (wording only)'] },
+  });
+  r.write(SPEC, `${specText()}Reworded.\n`);
+  r.commit('plan review 1');
+  const s = askPlan(r);
+  assert.equal(s.phases.spec.approved, true);
+  assert.equal(s.phases.plan.approved, true);
+  assert.equal(messageOf(s, 'unrecorded-change'), undefined);
+  assert.deepEqual(askSpec(r).phases.spec.approved, true);
+});
+
+test('unrecorded change to an approved spec', () => {
+  const r = project();
+  answer(r, 'spec', SPEC, 1);
+  r.write(SPEC, specText('10 MiB'));
+  r.commit('limit');
+  for (const role of ROLES) {
+    const s = askSpec(r, { role });
+    assert.deepEqual(codes(s), ['unrecorded-change']);
+    assert.match(s.problems[0].message, /\bspec\b/);
+    assert.ok(s.problems[0].message.includes(SPEC));
+    assert.equal(s.phases.spec.approved, false);
+  }
+});
+
+test('a change after a recorded one needs its own record', () => {
+  const r = project();
+  const file = answer(r, 'spec', SPEC, 1);
+  r.write(SPEC, specText('6 MiB'));
+  append(r, file, 'keeps: spec (Alex: no new round)');
+  r.commit('recorded');
+  assert.equal(askSpec(r).phases.spec.approved, true);
+  r.write(SPEC, specText('7 MiB'));
+  r.commit('unrecorded');
+  assert.deepEqual(codes(askSpec(r)), ['unrecorded-change']);
+});
+
+test('keeps: implementation covers the documents and never the code', () => {
+  const approved = () => {
+    const f = feature();
+    return { ...f, file: answer(f.r, 'implementation', PLAN, 1, { base: f.base }) };
+  };
+  const documents = approved();
+  documents.r.write(SPEC, `${specText()}Reworded.\n`);
+  append(documents.r, documents.file, 'keeps: implementation (wording only)');
+  documents.r.commit('spec wording');
+  assert.equal(askCode(documents.r, documents.base).phases.implementation.approved, true);
+
+  const code = approved();
+  code.r.write('upload.js', 'const limit = 10;\n');
+  append(code.r, code.file, 'keeps: implementation (small)');
+  code.r.commit('limit');
+  const s = askCode(code.r, code.base);
+  assert.deepEqual(codes(s), ['unrecorded-change']);
+  assert.equal(s.phases.implementation.approved, false);
+});
+
+test('keeps without a reason', () => {
+  for (const line of ['keeps: spec', 'keeps: spec ()']) {
+    const r = project();
+    const file = answer(r, 'spec', SPEC, 1);
+    r.write(SPEC, specText('10 MiB'));
+    append(r, file, line);
+    r.commit('limit');
+    const s = askSpec(r);
+    assert.deepEqual(codes(s), ['unrecorded-change']);
+    assert.equal(s.phases.spec.approved, false);
+  }
+});
+
+test('keeps without a reason in a later response', () => {
+  const { r, base } = addCode(approvedDocuments());
+  review(r, 'implementation', PLAN, 1,
+    { base, verdict: 'changes-required', response: { records: ['keeps: spec'] } });
+  r.write(SPEC, specText('10 MiB'));
+  r.commit('implementation review 1');
+  const s = askSpec(r);
+  assert.deepEqual(codes(s), ['unrecorded-change']);
+  assert.match(s.problems[0].message, /\bspec\b/);
+  assert.equal(s.phases.spec.approved, false);
+});
+
+// --- Reopening ---
+
+function reopenedDocuments() {
+  const { r, base } = addCode(approvedDocuments());
+  review(r, 'implementation', PLAN, 1,
+    { base, verdict: 'changes-required', response: { records: ['reopens: spec, plan'] } });
+  r.write(SPEC, specText('10 MiB'));
+  r.write(PLAN, `${PLAN_TEXT}\nThe limit is 10 MiB.\n`);
+  r.commit('implementation review 1');
+  return { r, base };
+}
+
+test('one response reopens spec and plan, reviewed in order', () => {
+  const { r, base } = reopenedDocuments();
+  const s = askCode(r, base);
+  assert.equal(s.phases.spec.reopened, true);
+  assert.equal(s.phases.spec.approved, false);
+  assert.equal(s.phases.plan.reopened, true);
+  assert.equal(s.phase, 'spec');
+  assert.equal(s.round, 2);
+  assert.deepEqual(s.problems, []);
+
+  answer(r, 'spec', SPEC, 2, { recheck: [] });
+  const second = askPlan(r);
+  assert.equal(second.phases.spec.approved, true);
+  assert.equal(second.phases.spec.reopened, false);
+  assert.equal(second.phase, 'plan');
+  assert.equal(second.round, 2);
+  assert.deepEqual(second.problems, []);
+
+  answer(r, 'plan', PLAN, 2, { recheck: [] });
+  const third = askCode(r, base);
+  assert.equal(third.phase, 'implementation');
+  assert.equal(third.round, 2);
+  assert.deepEqual(third.problems, []);
+});
+
+test('reopening found from the spec alone', () => {
+  const { r } = reopenedDocuments();
+  for (const role of ROLES) {
+    const s = freshSpec(r, role);
+    assert.deepEqual(s.problems, []);
+    assert.equal(s.phases.spec.reopened, true);
+    assert.equal(s.phase, 'spec');
+    assert.equal(s.turn, 'reviewer');
+  }
+});
+
+test('reopened phase with no rounds left', () => {
+  const r = project({ config: { maxCycles: { spec: 1 } } });
+  record(r, answer(r, 'spec', SPEC, 1), 'reopens: spec');
+  const s = askSpec(r);
+  assert.equal(s.phase, 'spec');
+  assert.equal(s.round, 2);
+  assert.deepEqual(codes(s), ['cap-reached']);
+});
+
+test('reopens in the approving file itself', () => {
+  const r = project();
+  const file = answer(r, 'spec', SPEC, 1);
+  assert.equal(askSpec(r).phases.spec.approved, true);
+  record(r, file, 'reopens: spec');
+  assert.equal(askSpec(r).phases.spec.reopened, true);
+  assert.equal(askSpec(r).phases.spec.approved, false);
+  answer(r, 'spec', SPEC, 2, { recheck: [] });
+  const s = askSpec(r);
+  assert.equal(s.phases.spec.reopened, false);
+  assert.equal(s.phases.spec.approved, true);
+});
+
+test('an old keeps does not move the approved state back', () => {
+  const r = project();
+  const file = answer(r, 'spec', SPEC, 1);
+  record(r, file, 'keeps: spec (checked by Alex)');
+  r.write(SPEC, specText('10 MiB'));
+  record(r, file, 'reopens: spec');
+  r.commit('limit');
+  answer(r, 'spec', SPEC, 2, { recheck: [] });
+  const s = ask(r, 'spec', SPEC);
+  assert.equal(s.phases.spec.approved, true);
+  assert.deepEqual(codes(s), ['wrong-phase']);
+});
+
+test('an approved phase with a further review file is not approved', () => {
+  const r = project();
+  answer(r, 'spec', SPEC, 1);
+  review(r, 'spec', SPEC, 2, { verdict: 'changes-required', recheck: [] });
+  const s = askSpec(r);
+  assert.equal(s.phases.spec.approved, false);
+  assert.equal(s.turn, 'author');
+});
+
+test('a review does not settle the reopening recorded in its own commit', () => {
+  const r = project();
+  answer(r, 'spec', SPEC, 1, { response: { records: ['reopens: spec'] } });
+  assert.equal(askSpec(r).phases.spec.reopened, true);
+  assert.equal(askSpec(r).phases.spec.approved, false);
+});
+
+test('reopening not yet committed', () => {
+  const { r, base } = addCode(approvedDocuments());
+  review(r, 'implementation', PLAN, 1,
+    { base, verdict: 'changes-required', response: { records: ['reopens: spec'] } });
+  const s = askCode(r, base);
+  assert.equal(s.phase, 'implementation');
+  assert.equal(s.turn, 'author');
+  assert.equal(s.phases.spec.reopened, false);
+});
+
+test("records in another plan's reviews count for the spec only", () => {
+  const r = approvedDocuments({ plans: [PLAN, PLAN_B] });
+  record(r, answer(r, 'plan', PLAN_B, 1), 'reopens: spec, plan');
+  const s = askPlan(r);
+  assert.equal(s.phases.spec.reopened, true);
+  assert.equal(s.phases.plan.reopened, false);
+  assert.equal(s.phases.plan.approved, true);
+});
+
+// --- Approvals that do not hold ---
+
+test('invalid approval, committed', () => {
+  const r = project();
+  const file = answer(r, 'spec', SPEC, 1, { findings: [P2] });
+  for (const role of ROLES) {
+    const s = freshSpec(r, role);
+    assert.deepEqual(codes(s), ['approval-invalid']);
+    assert.ok(s.problems[0].message.includes(file));
+    assert.equal(s.phases.spec.approved, false);
+    assert.equal(s.phase, 'spec');
+  }
+});
+
+test('committed review with an unreadable header', () => {
+  const r = project();
+  const file = review(r, 'spec', SPEC, 1, { response: true });
+  r.write(file, read(r, file).replace('round: 1', 'round: one'));
+  r.commit('review');
+  const s = askSpec(r);
+  assert.deepEqual(codes(s), ['approval-invalid']);
+  assert.equal(s.phases.spec.approved, false);
+});
+
+test('approval that names a branch instead of a commit', () => {
+  const r = project();
+  r.git('branch', 'cafe');
+  answer(r, 'spec', SPEC, 1, { commit: 'cafe' });
+  const s = askSpec(r);
+  assert.deepEqual(codes(s), ['approval-unverifiable']);
+  assert.equal(s.phases.spec.approved, false);
+});
+
+test('a phase that is off reports no failed approval', () => {
+  const r = project({ config: { mode: { spec: 'off' } }, plans: [PLAN] });
+  answer(r, 'spec', SPEC, 1, { findings: [P2] });
+  assert.deepEqual(askPlan(r).problems, []);
+});
+
+// A spec approved on a branch, which is then rebased onto a change in main.
+function rebasedApproval(changed, config = {}) {
+  const r = makeRepo();
+  r.write(CONFIG, JSON.stringify(config));
+  r.write(BRIEF, 'Uploads up to 5 MiB.\n');
+  r.write('other.txt', 'one\n');
+  r.commit('brief');
+  r.git('checkout', '-q', '-b', 'topic');
+  r.write(SPEC, specText());
+  r.commit('spec');
+  const file = answer(r, 'spec', SPEC, 1);
+  r.git('checkout', '-q', 'main');
+  r.write(changed, 'Uploads up to 10 MiB.\n');
+  r.commit('changed on main');
+  r.git('checkout', '-q', 'topic');
+  r.git('rebase', '-q', 'main');
+  return { r, file };
+}
+
+test('approval after a rebase onto a changed source', () => {
+  const s = askSpec(rebasedApproval(BRIEF).r);
+  assert.deepEqual(codes(s), ['approval-invalid']);
+  assert.ok(s.problems[0].message.includes(BRIEF));
+  assert.equal(s.phases.spec.approved, false);
+});
+
+test('approval after a rebase onto an unrelated edit', () => {
+  const { r } = rebasedApproval('other.txt');
+  r.write(PLAN, PLAN_TEXT);
+  r.commit('plan');
+  const s = askPlan(r);
+  assert.equal(s.phases.spec.approved, true);
+  assert.deepEqual(s.problems, []);
+});
+
+test('approval in a fresh clone after a rebase', () => {
+  const copy = clone(rebasedApproval('other.txt').r);
+  for (const role of ROLES) {
+    const s = freshSpec(copy, role);
+    assert.deepEqual(codes(s), ['approval-unverifiable']);
+    assert.equal(s.phases.spec.approved, false);
+  }
+});
+
+test('new round after a failed approval', () => {
+  const unverifiable = rebasedApproval('other.txt');
+  const invalid = rebasedApproval(BRIEF);
+  for (const [r, file] of [[clone(unverifiable.r), unverifiable.file], [invalid.r, invalid.file]]) {
+    record(r, file, 'reopens: spec');
+    const s = freshSpec(r, 'reviewer');
+    assert.deepEqual(s.problems, []);
+    assert.equal(s.phases.spec.reopened, true);
+    assert.equal(s.round, 2);
+    assert.equal(s.turn, 'reviewer');
+    answer(r, 'spec', SPEC, 2, { recheck: [] });
+    assert.equal(freshSpec(r, 'author').phases.spec.approved, true);
+  }
+});
+
+test('new round, cap still holds', () => {
+  const { r, file } = rebasedApproval(BRIEF, { maxCycles: { spec: 1 } });
+  record(r, file, 'reopens: spec');
+  assert.deepEqual(codes(askSpec(r)), ['cap-reached']);
+});
+
+test('earlier response edited locally', () => {
+  const edits = {
+    unstaged: (r, file, text) => r.write(file, text),
+    staged: (r, file, text) => {
+      r.write(file, text);
+      r.git('add', file);
+    },
+    'staged, working copy restored': (r, file, text) => {
+      const committed = read(r, file);
+      r.write(file, text);
+      r.git('add', file);
+      r.write(file, committed);
+    },
+  };
+  for (const [name, edit] of Object.entries(edits)) {
+    const r = project();
+    const file = answer(r, 'spec', SPEC, 1, {
+      verdict: 'changes-required', response: { rows: [{ finding: 1, decision: 'rejected' }] },
+    });
+    edit(r, file, read(r, file).replace('| rejected |', '| fixed |'));
+    const status = r.git('status', '--short');
+    const diff = () => r.git('diff') + r.git('diff', '--cached');
+    const before = diff();
+    assert.notEqual(before, '');
+    for (const role of ROLES) {
+      const s = askSpec(r, { role });
+      assert.deepEqual(codes(s), ['earlier-review-dirty'], name);
+      assert.ok(s.problems[0].message.includes(file));
+    }
+    assert.equal(r.git('status', '--short'), status);
+    assert.equal(diff(), before);
+  }
+});
+
+// --- The implementation range ---
+
+test('wrong base', () => {
+  const { r, base } = feature();
+  review(r, 'implementation', PLAN, 1, { base: r.git('rev-parse', `${base}~1`) });
+  assert.deepEqual(codes(askCode(r, base)), ['review-invalid']);
+});
+
+test('range: empty, unrelated, later base with a matching header', () => {
+  const { r, base, head } = feature();
+  for (const role of ROLES) assert.deepEqual(codes(askCode(r, head, { role })), ['range-empty']);
+  assert.deepEqual(codes(ask(r, 'implementation', PLAN, { base: head, head: base })), ['range-empty']);
+  assert.deepEqual(codes(askCode(r, '0123abc')), ['base-unrelated']);
+
+  r.git('checkout', '-q', '-b', 'side', base);
+  r.write('side.js', '1\n');
+  const side = r.commit('side');
+  r.git('checkout', '-q', 'main');
+  for (const role of ROLES) assert.deepEqual(codes(askCode(r, side, { role })), ['base-unrelated']);
+
+  r.write('upload.js', 'const limit = 6;\n');
+  answer(r, 'implementation', PLAN, 1, { base, commit: head, verdict: 'changes-required' });
+  review(r, 'implementation', PLAN, 2, { base: head, recheck: RESOLVED });
+  const s = askCode(r, head);
+  assert.deepEqual(codes(s), ['base-changed']);
+  assert.ok(s.problems[0].message.includes(base));
+});
+
+function shortenedApproval() {
+  const { r, base, head } = feature();
+  review(r, 'implementation', PLAN, 1, { base, verdict: 'changes-required', response: true });
+  r.write('upload.js', 'const limit = 6;\n');
+  const fix = r.commit('implementation review 1');
+  const file = answer(r, 'implementation', PLAN, 2, { base: head, recheck: RESOLVED });
+  return { r, base, fix, file };
+}
+
+test('shortened approval, committed', () => {
+  const { r, base } = shortenedApproval();
+  const s = freshCode(r, 'author', base);
+  assert.deepEqual(codes(s), ['approval-invalid']);
+  assert.equal(s.phases.implementation.approved, false);
+});
+
+test('ordinary reopening keeps the base', () => {
+  const { r, base, fix, file } = shortenedApproval();
+  record(r, file, 'reopens: implementation');
+  for (const role of ROLES) {
+    assert.deepEqual(codes(askCode(r, base, { role })), []);
+    assert.deepEqual(codes(askCode(r, fix, { role })), ['base-changed']);
+  }
+});
+
+test('a new base recorded while the old one still holds is not taken', () => {
+  const { r, base, fix, file } = shortenedApproval();
+  record(r, file, `reopens: implementation (new base ${fix})`);
+  for (const role of ROLES) {
+    assert.deepEqual(codes(askCode(r, base, { role })), []);
+    assert.deepEqual(codes(askCode(r, fix, { role })), ['base-changed']);
+  }
+  r.write('upload.js', 'const limit = 7;\n');
+  r.commit('more');
+  answer(r, 'implementation', PLAN, 3, { base: fix, recheck: [] });
+  const s = askCode(r, base);
+  assert.deepEqual(codes(s), ['approval-invalid']);
+  assert.equal(s.phases.implementation.approved, false);
+});
+
+// The documents and the feature branch are moved onto an edited main. `old` is
+// the base of round 1, `base` the new merge base, `later` a commit after it.
+function rewrittenBranch() {
+  const r = makeRepo();
+  r.write('other.txt', 'one\n');
+  r.write(CONFIG, JSON.stringify(ONLY_IMPLEMENTATION));
+  r.commit('start');
+  r.git('checkout', '-q', '-b', 'docs');
+  r.write(BRIEF, 'Uploads up to 5 MiB.\n');
+  r.write(SPEC, specText());
+  r.write(PLAN, PLAN_TEXT);
+  const old = r.commit('documents');
+  r.git('checkout', '-q', '-b', 'feature');
+  addCode(r);
+  const file = review(r, 'implementation', PLAN, 1,
+    { base: old, verdict: 'changes-required', response: true });
+  r.write('upload.js', 'const limit = 6;\n');
+  r.commit('implementation review 1');
+  r.git('checkout', '-q', 'main');
+  r.write('other.txt', 'two\n');
+  r.commit('edited');
+  r.git('checkout', '-q', 'docs');
+  r.git('rebase', '-q', 'main');
+  r.git('rebase', '-q', '--onto', 'docs', old, 'feature');
+  const base = r.git('merge-base', 'docs', 'feature');
+  return { r, file, old, base, later: r.git('rev-parse', 'HEAD~1') };
+}
+
+test('rewritten branch, old base still readable', () => {
+  const { r, old, base } = rewrittenBranch();
+  for (const role of ROLES) {
+    for (const asked of [old, base]) {
+      const s = askCode(r, asked, { role });
+      assert.deepEqual(codes(s), ['base-changed']);
+      assert.match(s.problems[0].message, /branch was rewritten/);
+    }
+  }
+});
+
+test('rewritten branch, after the record', () => {
+  const { r, file, old, base, later } = rewrittenBranch();
+  record(r, file, `reopens: implementation (new base ${base.slice(0, 10)})`);
+  for (const [repo, forOld] of [[r, 'base-changed'], [clone(r), 'commit-missing']]) {
+    const s = freshCode(repo, 'reviewer', base);
+    assert.deepEqual(s.problems, []);
+    assert.equal(s.round, 2);
+    assert.equal(s.turn, 'reviewer');
+    assert.deepEqual(codes(freshCode(repo, 'reviewer', later)), ['base-changed']);
+    assert.deepEqual(codes(freshCode(repo, 'reviewer', old)), [forOld]);
+  }
+});
+
+test('new base recorded in a fresh clone', () => {
+  const { r, file, base, later } = rewrittenBranch();
+  const copy = clone(r);
+  for (const role of ROLES) assert.deepEqual(codes(askCode(copy, base, { role })), ['base-changed']);
+  record(copy, file, `reopens: implementation (new base ${base})`);
+  assert.deepEqual(codes(freshCode(copy, 'reviewer', base)), []);
+  assert.deepEqual(codes(freshCode(copy, 'reviewer', later)), ['base-changed']);
+  answer(copy, 'implementation', PLAN, 2, { base, verdict: 'changes-required', recheck: RESOLVED });
+  assert.deepEqual(codes(freshCode(copy, 'reviewer', base)), []);
+  assert.deepEqual(codes(freshCode(copy, 'reviewer', later)), ['base-changed']);
+});
+
+test('the newest record names the base, wherever it stands in the file', () => {
+  const { r, file } = rewrittenBranch();
+  r.git('branch', 'side', 'main');
+  r.git('checkout', '-q', 'side');
+  r.write('side.js', '1\n');
+  const mistaken = r.commit('side');
+  r.git('checkout', '-q', 'feature');
+  const line = (base) => `reopens: implementation (new base ${base})`;
+  record(r, file, line(mistaken));
+  assert.deepEqual(codes(askCode(r, mistaken)), ['base-changed']);
+  r.write('upload.js', 'const limit = 7;\n');
+  const base = r.commit('more');
+  r.write(file, read(r, file).replace(line(mistaken), `${line(base)}\n${line(mistaken)}`));
+  r.write('upload.js', 'const limit = 8;\n');
+  r.commit('corrected');
+  assert.deepEqual(askCode(r, base).problems, []);
+  assert.deepEqual(codes(askCode(r, mistaken)), ['base-changed']);
+});
+
+test('only the exact form of the record names a new base', () => {
+  for (const line of ['reopens: implementation (the new base BASE)', 'reopens: implementation (new base BASE) as Alex said',
+    'reopens: plan, implementation (new base BASE)']) {
+    const { r, file, base } = rewrittenBranch();
+    record(r, file, line.replace('BASE', base));
+    assert.deepEqual(codes(askCode(r, base)), ['base-changed'], line);
+  }
+});
+
+test('approval with a base other than the recorded one', () => {
+  const { r, file, base, later } = rewrittenBranch();
+  record(r, file, `reopens: implementation (new base ${base})`);
+  answer(r, 'implementation', PLAN, 2, { base: later, recheck: RESOLVED });
+  const s = askCode(r, base);
+  assert.deepEqual(codes(s), ['approval-invalid']);
+  assert.equal(s.phases.implementation.approved, false);
+});
+
+// --- The request ---
+
+test('reviewer: not HEAD, unknown commit, no commit', () => {
+  const r = project();
+  const reviewer = (commit) => codes(askSpec(r, { role: 'reviewer', commit }));
+  assert.deepEqual(reviewer('HEAD~1'), ['not-head']);
+  assert.deepEqual(reviewer('0123abc'), ['commit-missing']);
+  assert.deepEqual(reviewer(undefined), ['commit-missing']);
+  assert.deepEqual(reviewer('HEAD'), []);
+  r.write(SPEC, specText('10 MiB'));
+  assert.deepEqual(reviewer('HEAD~1'), ['not-head'], 'only the first failure');
+});
+
+test('reviewer on a branch that touches neither document', () => {
+  const r = project({ config: ONLY_IMPLEMENTATION, plans: [PLAN] });
+  r.git('checkout', '-q', '-b', 'feature');
+  const { base } = addCode(r);
+  const s = askCode(r, base, { role: 'reviewer' });
+  assert.deepEqual(s.problems, []);
+  assert.equal(s.documents.spec, SPEC);
+});
+
+test('head lacks the plan or the spec', () => {
+  for (const file of [PLAN, SPEC]) {
+    for (const options of [['--cached'], []]) {
+      const { r, base } = feature();
+      r.git('rm', '-q', ...options, file);
+      r.git('commit', '-q', '-m', 'removed');
+      for (const role of ROLES) {
+        const s = askCode(r, base, { role });
+        assert.deepEqual(codes(s), ['inputs-missing']);
+        assert.ok(s.problems[0].message.includes(file));
+      }
+    }
+  }
+});
+
+test('author, inputs missing before a round is asked for', () => {
+  const r = project();
+  r.git('rm', '-q', '--cached', BRIEF);
+  r.git('commit', '-q', '-m', 'no brief');
+  assert.deepEqual(codes(askSpec(r)), ['inputs-missing']);
+  review(r, 'spec', SPEC, 1, { findings: [P2] });
+  assert.deepEqual(codes(askSpec(r)).sort(), ['inputs-missing', 'review-invalid']);
+  assert.deepEqual(codes(askSpec(project(), { commit: '0123abc' })), ['inputs-missing']);
+});
+
+test('plan off, implementation manual, from a linked worktree', () => {
+  const r = project({ config: ONLY_IMPLEMENTATION, plans: [PLAN] });
+  const { r: other, base } = addCode(r.addWorktree('feature'));
+  const s = askCode(other, base);
+  assert.equal(s.documents.inHead.plan, true);
+  assert.equal(s.phases.plan.used, 0);
+  assert.equal(s.phase, 'implementation');
+  assert.deepEqual(s.problems, []);
+});
+
+test('reviewer, uncommitted artifact', () => {
+  for (const file of [SPEC, BRIEF]) {
+    const r = project();
+    r.write(file, `${read(r, file)}More.\n`);
+    const s = askSpec(r, { role: 'reviewer' });
+    assert.deepEqual(codes(s), ['uncommitted-artifact']);
+    assert.ok(s.problems[0].message.includes(file));
+    assert.deepEqual(codes(askSpec(r, { role: 'reviewer', commitsOnly: true })), ['uncommitted-artifact']);
+  }
+});
+
+test('wrong phase', () => {
+  const r = project({ plans: [PLAN] });
+  answer(r, 'spec', SPEC, 1);
+  for (const role of ROLES) {
+    const s = askSpec(r, { role });
+    assert.deepEqual(codes(s), ['wrong-phase']);
+    assert.match(s.problems[0].message, /\bplan\b/);
+  }
+  answer(r, 'plan', PLAN, 1);
+  const { base } = addCode(r);
+  answer(r, 'implementation', PLAN, 1, { base });
+  for (const role of ROLES) {
+    const s = askCode(r, base, { role });
+    assert.deepEqual(codes(s), ['wrong-phase']);
+    assert.match(s.problems[0].message, /no phase is due/);
+  }
+});
+
+test('wrong phase: off, and not yet due', () => {
+  const off = project({ config: { mode: { spec: 'off' } }, plans: [PLAN] });
+  for (const role of ROLES) assert.deepEqual(codes(askSpec(off, { role })), ['wrong-phase']);
+  const early = project({ plans: [PLAN] });
+  assert.deepEqual(codes(askPlan(early, { role: 'reviewer' })), ['wrong-phase']);
+  assert.deepEqual(codes(askPlan(early)), []);
+});
+
+// --- Retrying a review ---
+
+const BROKEN = {
+  'malformed file': (r) => r.write(reviewPath('spec', SPEC, 1), 'Looks good.\n'),
+  'well-formed file for an older commit': (r) =>
+    review(r, 'spec', SPEC, 1, { commit: r.git('rev-parse', '--short=7', 'HEAD~1') }),
+  'unclosed fence': (r) => append(r, review(r, 'spec', SPEC, 1), '```js\nconst open = 1;'),
+};
+
+test('retry: an invalid file may be replaced', () => {
+  for (const [name, breakIt] of Object.entries(BROKEN)) {
+    const r = project();
+    breakIt(r);
+    const reviewer = askSpec(r, { role: 'reviewer' });
+    assert.equal(reviewer.review.replaceable, true, name);
+    assert.equal(reviewer.turn, 'reviewer');
+    assert.equal(reviewer.round, 1);
+    assert.deepEqual(reviewer.problems, []);
+    assert.notDeepEqual(reviewer.review.errors, []);
+
+    const author = askSpec(r);
+    assert.deepEqual(codes(author), ['review-invalid']);
+    if (name === 'unclosed fence') assert.match(author.problems[0].message, /opened in line \d+/);
+
+    review(r, 'spec', SPEC, 1);
+    const after = askSpec(r);
+    assert.equal(after.turn, 'author');
+    assert.equal(after.review.valid, true);
+    assert.equal(after.phases.spec.used, 1);
+    assert.deepEqual(after.problems, []);
+  }
+});
+
+test('retry refused: valid, committed, or answered', () => {
+  const refused = {
+    valid: (r) => review(r, 'spec', SPEC, 1),
+    committed: (r) => {
+      review(r, 'spec', SPEC, 1, { findings: [P2] });
+      r.commit('invalid review');
+    },
+    'answered, not committed': (r) => review(r, 'spec', SPEC, 1, { findings: [P2], response: true }),
+    'answered below an unclosed fence': (r) =>
+      append(r, review(r, 'spec', SPEC, 1), '```js\nopen\n\n<!-- author-response -->\nNothing to answer.'),
+  };
+  for (const [name, make] of Object.entries(refused)) {
+    const r = project();
+    make(r);
+    const s = askSpec(r, { role: 'reviewer' });
+    assert.deepEqual(codes(s), ['author-turn'], name);
+    assert.equal(s.review.replaceable, false);
+    assert.equal(s.turn, 'author');
+  }
+});
+
+// --- Config edits at the handoff ---
+
+test('handoff: the switch is edited, then committed or reverted', () => {
+  for (const enabled of [false, true]) {
+    const config = (value) => JSON.stringify({ enabled: value, ...ONLY_IMPLEMENTATION });
+    const clean = { tracked: true, staged: false, unstaged: false };
+    const edited = () => {
+      const r = project({ config: JSON.parse(config(enabled)), plans: [PLAN] });
+      r.write(CONFIG, config(!enabled));
+      assert.deepEqual(askPlan(r).config.edits, { ...clean, unstaged: true });
+      return r;
+    };
+    const committed = edited();
+    committed.commit('switch', CONFIG);
+    assert.deepEqual(askPlan(committed).config.edits, clean);
+    assert.equal(askPlan(committed).documents.commitBeforeExecution, !enabled);
+
+    const reverted = edited();
+    reverted.git('checkout', '-q', '--', CONFIG);
+    assert.deepEqual(askPlan(reverted).config.edits, clean);
+    assert.equal(askPlan(reverted).documents.commitBeforeExecution, enabled);
+  }
+});
+
+test('handoff: staged deletion, untracked config', () => {
+  const deleted = project({ plans: [PLAN] });
+  deleted.git('rm', '-q', '--cached', CONFIG);
+  const { edits } = askPlan(deleted).config;
+  assert.equal(edits.tracked, true);
+  assert.equal(edits.staged, true);
+
+  const r = makeRepo();
+  r.write(SPEC, '# Foo\n');
+  r.commit('spec');
+  r.write(CONFIG, '{}');
+  assert.deepEqual(askSpec(r).config.edits, { tracked: false, staged: false, unstaged: false });
+});

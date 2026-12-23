@@ -134,7 +134,7 @@ test('spec, review 1 pending', () => {
   assert.equal(s.round, 1);
   assert.equal(s.reviewFile, file);
   assert.deepEqual(s.review, {
-    valid: true, errors: [], verdict: 'changes-required',
+    valid: true, errors: [], replaceable: false, verdict: 'changes-required',
     open: { P0: 0, P1: 0, P2: 1, P3: 0 }, upheld: [],
   });
   assert.deepEqual(s.problems, []);
@@ -188,12 +188,14 @@ test('review file without a readable header', () => {
   r.write(reviewPath('spec', SPEC, 1), 'Looks good.\n');
   const s = askSpec(r);
   assert.deepEqual(codes(s), ['review-invalid']);
-  assert.deepEqual(Object.keys(s.review), ['valid', 'errors']);
+  assert.deepEqual(Object.keys(s.review), ['valid', 'errors', 'replaceable']);
 });
 
 test('review of another commit than the requested one', () => {
   const r = project();
-  const commit = r.git('rev-parse', '--short=7', 'HEAD~1');
+  const commit = r.head();
+  r.write('note.md', 'x\n');
+  r.commit('note');
   writeReview(r, 'spec', SPEC, 1);
   assert.deepEqual(codes(askSpec(r, { commit })), ['review-invalid']);
   const unknown = askSpec(r, { commit: '0123abc' });
@@ -360,7 +362,7 @@ test("cap reached, author's turn", () => {
   const s = askSpec(r);
   assert.equal(s.turn, 'author');
   assert.deepEqual(codes(s), ['cap-reached']);
-  assert.deepEqual(codes(askSpec(r, { role: 'reviewer' })), []);
+  assert.deepEqual(codes(askSpec(r, { role: 'reviewer' })), ['author-turn']);
 });
 
 test('last allowed review approves', () => {
