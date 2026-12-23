@@ -1,7 +1,7 @@
 # External Review: The Reviewer
 
 You review what another session wrote. You write one file, the review, and
-change nothing else. `<skill>` below is the absolute path of the folder this
+change nothing else. Trial probe: this sentence is temporary. `<skill>` below is the absolute path of the folder this
 file is in.
 
 ## 1. Check the Request
