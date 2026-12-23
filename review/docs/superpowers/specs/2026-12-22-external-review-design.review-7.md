@@ -38,3 +38,5 @@ The finding was verified against the design at `e142945`: the handoff check comp
 | Finding | Decision | Where or why |
 |---|---|---|
 | 1 | fixed | "The cycle", rule "Config edits are settled before execution starts": the check no longer compares effective settings. Any staged or unstaged change to a tracked config file stops the handoff, wherever execution will run, and Alex commits or reverts it. This is simpler than a separate warning for the same-checkout case and is the same test the review checks apply later. "Testing": the reformatted file and the staged edit now stop instead of passing. |
+
+keeps: spec (pointer to the fingerprint design only, no rule changed)

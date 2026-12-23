@@ -98,6 +98,8 @@ This was run once, after later commits, and the copy was identical to the checko
 diff -rq skills/external-review ~/.codex/plugins/cache/superpowers-dev/superpowers/7.1.0/skills/external-review
 ```
 
+A reviewer whose copy of the skill differs from the author's writes no review: it refuses with `skill-mismatch` and names both fingerprints. When Codex's copy is the one behind, the refresh above is the way out, whether Codex is the author or the reviewer. The fingerprint is taken from the files as they are on disk, so a checkout with other line endings (`core.autocrlf`) never matches a copy without them.
+
 ### Which one is active
 
 `codex plugin list` is slow and prints hundreds of lines. Shorter:

@@ -1,5 +1,7 @@
 # External review, stage 1 (manual mode): design
 
+**Amended by:** [`2026-12-23-skill-fingerprint-design.md`](2026-12-23-skill-fingerprint-design.md) adds the `skill=<fingerprint>` argument at the end of the review command and the problem code `skill-mismatch`.
+
 **Sources:** [`review/docs/prompts/2026-12-22-initial.md`](../../prompts/2026-12-22-initial.md)
 Items marked *(my call)* were decided by the design's author, not by Alex. Everything else Alex decided, in the brief or in the brainstorming conversation.
 

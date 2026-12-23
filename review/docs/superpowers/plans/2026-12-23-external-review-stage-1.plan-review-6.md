@@ -43,3 +43,5 @@ Both findings were verified against the plan at `9280fc7`. The design is unchang
 |---|---|---|
 | 1 | fixed | Task 6, test "rewritten branch, after the record": the old base `B` gives `base-changed` in the original checkout and `commit-missing` in the clone. The shared `base-changed` assertion and the wrong-base approval test use a later ancestor `Y` that exists in both. The successful round 2 request with `X` stays in both. |
 | 2 | fixed | Task 2, parsing rules: an unclosed code block that opens before the response marker goes into `errors`, one that opens after it into `responseErrors`. New test "unclosed fence in the response": the review stays valid and answered, the verdict is unchanged, and the line is reported. |
+
+keeps: plan (the spec gained a pointer line only)
