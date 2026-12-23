@@ -125,7 +125,7 @@ After the last round the probe was taken out (`05f1035`). `git diff ad150cb 05f1
 
 | Point | Status |
 |---|---|
-| A reviewer session that is used again after its copy changed | Seen in the second trial: the fingerprint is taken from the files on disk, not from what the session has read. The author rereads its instructions when its fingerprint changes; the reviewer has no such rule, and nothing asks for a new reviewer session after a refresh. Found by the whole-branch review of the fingerprint work. Alex decides whether the rule is added now. |
+| A reviewer session that is used again after its copy changed | Seen in the second trial, and a rule added since: the reviewer reads `reviewer.md` again, completely, for every command, and the author asks for a new reviewer session after a refresh. Covered by the headless scenario `reviewer-reused-after-refresh` with Claude Code as reviewer. Not tried live with Codex as reviewer. |
 | An author that is told `skill-mismatch` with Codex as author (shows both fingerprints, says how each CLI is brought up to date, waits) | Not seen in the second trial: both times Alex refreshed Codex and said "done", and the line never reached Codex. Covered by headless scenarios with Claude Code as author only (`mismatch-copies-differ`, `mismatch-truncated-paste`). |
 | Codex without a config file | Not run (see above). |
 | Switching back to the official plugins (design: "Installing the fork"; plan Task 9, steps 3 and 4) | Not run, by Alex's decision of 2026-12-23. `install.md` marks both procedures as unverified. This acceptance step is still owed and is done the first time someone switches back. |

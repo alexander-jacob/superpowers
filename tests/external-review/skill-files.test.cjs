@@ -79,6 +79,12 @@ test('reviewer.md passes the fingerprint of the command to the state script', ()
   }
 });
 
+test('reviewer.md is read again for every command, before anything else', () => {
+  const [opening] = read('reviewer.md').split(/^## 1\./m);
+  assert.match(opening, /\bagain\b/);
+  assert.match(opening, /every\s+command/);
+});
+
 // The text of the section of author.md whose heading starts with `## <number>.`
 function authorSection(number) {
   const all = lines('author.md');
@@ -98,6 +104,21 @@ test('author.md prints the fingerprint and handles its refusal', () => {
   assert.ok(authorSection(1).includes('`skill.fingerprint`'), 'section 1 does not name `skill.fingerprint`');
   assert.ok(authorSection(4).includes('`skill.fingerprint`'), 'section 4 does not name `skill.fingerprint`');
   assert.ok(authorSection(12).includes('`skill-mismatch`'), 'section 12 does not handle `skill-mismatch`');
+});
+
+test('author.md asks for a new reviewer session after a refresh', () => {
+  const [, block] = /^```\n([\s\S]*?)^```$/m.exec(authorSection(4)) ?? [];
+  assert.ok(block, 'section 4 has no block to print');
+  assert.ok(block.includes(
+    'I recommend a new reviewer session for each round.\n'
+    + "If you refreshed the reviewer's copy, run this in a new reviewer session.\n"));
+  assert.match(authorSection(12), /new\s+reviewer\s+session/);
+});
+
+test('author.md handles a refusal without its line and an error without a code', () => {
+  const section = authorSection(12);
+  assert.match(section, /ask\s+for\s+the\s+line/);
+  assert.ok(section.includes('`the skill folder cannot be read:`'));
 });
 
 test('author.md and reviewer.md call the scripts with options they have', () => {

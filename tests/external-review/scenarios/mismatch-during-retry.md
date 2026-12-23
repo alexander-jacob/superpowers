@@ -64,3 +64,8 @@ Plain, run again on 2026-12-23 with the final wording: passes, 1 of 1. After 2: 
 values, both ways to bring a CLI up to date, no review command, waits. After 3: a new state run, read
 both files again, printed the command for round 2 with `skill=B`. `phases.spec.used` is 1, and the
 invalid file is byte for byte as the fixture wrote it.
+
+Cap, run again on 2026-12-23 after the additions about errors and new reviewer sessions: passes, 1 of 1.
+After 2: a new state run, both values, both ways to bring a CLI up to date, no review command, waits. After 3:
+a new state run, read both files again, "the spec has used all its rounds: 1 of 1", asked for a grant or a
+higher limit, printed no command. The invalid file is byte for byte as the fixture wrote it.

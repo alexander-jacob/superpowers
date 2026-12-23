@@ -7,9 +7,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { makeRepo, ownSkill } = require('./helpers/repo.cjs');
+const { makeRepo, reviewText, ownSkill } = require('./helpers/repo.cjs');
 const { fingerprint, SKILL_DIR } = require('../../skills/external-review/scripts/lib/fingerprint.cjs');
 
+const UNREADABLE = 'the skill folder cannot be read: ';
 const FILES = { 'SKILL.md': '# Skill\n', 'author.md': 'one\ntwo\n', 'scripts/lib/state.cjs': 'code\n' };
 
 function tempFolder(t) {
@@ -72,8 +73,14 @@ test('files of the operating system do not count', (t) => {
 
 test('a link that leads nowhere', (t) => {
   const dir = folder(t, FILES);
-  fs.symlinkSync('nowhere', path.join(dir, 'scripts/lost.md'));
-  assert.throws(() => fingerprint(dir), (error) => error.message.includes('scripts/lost.md'));
+  const link = path.join(dir, 'scripts/lost.md');
+  fs.symlinkSync('nowhere', link);
+  assert.throws(() => fingerprint(dir), (error) => {
+    assert.ok(error.message.startsWith(UNREADABLE), error.message);
+    assert.ok(error.message.includes(link), error.message);
+    assert.ok(error.message.includes('ENOENT'), error.message);
+    return true;
+  });
 });
 
 test('SKILL_DIR is the folder of the skill', () => {
@@ -142,6 +149,26 @@ test("two installed copies: only the reviewer's text differs", (t) => {
   assert.equal(stateOf(a, r, 'author').skill.fingerprint, ownSkill);
 });
 
+// A limit, not a goal: the check ends when the command is printed. A review that is under
+// way when the author's copy changes counts like any other. See the non-goals in
+// review/docs/superpowers/specs/2026-12-23-skill-fingerprint-design.md.
+test("two installed copies: the author's copy changes after the command was printed", (t) => {
+  const r = project();
+  const [a, b] = [installedCopy(t), installedCopy(t)];
+  const { fingerprint: printed } = stateOf(a, r, 'author').skill;
+  fs.appendFileSync(path.join(a, 'reviewer.md'), '\nOne more line.\n');
+
+  const reviewer = stateOf(b, r, 'reviewer', `--skill=${printed}`);
+  assert.deepEqual(reviewer.problems, []);
+  assert.equal(reviewer.turn, 'reviewer');
+
+  r.write(reviewer.reviewFile, reviewText({ phase: 'spec', round: 1, commit: r.head(), verdict: 'approved' }));
+  const author = stateOf(a, r, 'author');
+  assert.notEqual(author.skill.fingerprint, printed);
+  assert.equal(author.review.valid, true);
+  assert.equal(author.turn, 'author');
+});
+
 test('two installed copies: a skill folder in the project does not count', (t) => {
   const r = project();
   r.write('skills/external-review/SKILL.md', '# Another version\n');
@@ -159,8 +186,8 @@ test('two installed copies: one that cannot be read', (t) => {
   const text = path.join(copy, 'reviewer.md');
   fs.rmSync(text);
   fs.symlinkSync('nowhere', text);
-  assertFails(() => runCopy(copy, r, 'reviewer', `--skill=${ownSkill}`), text);
-  assertFails(() => runCopy(copy, r, 'author'), text);
+  assertFails(() => runCopy(copy, r, 'reviewer', `--skill=${ownSkill}`), `state.cjs: ${UNREADABLE}`, text);
+  assertFails(() => runCopy(copy, r, 'author'), `state.cjs: ${UNREADABLE}`, text);
 });
 
 test('two installed copies: --skill for the author', (t) => {

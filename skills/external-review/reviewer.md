@@ -4,6 +4,12 @@ You review what another session wrote. You write one file, the review, and
 change nothing else. `<skill>` below is the absolute path of the folder this
 file is in.
 
+**Every command starts with this file.** Before you run the state script for a
+command, read this file completely, from the first line to the last. Read it again
+for every command you get, also when you have read it earlier in this session: your
+copy of the skill can have been replaced since, and the script cannot tell that you
+still follow the old text.
+
 ## 1. Check the Request
 
 The command states the whole request:
@@ -13,7 +19,8 @@ review <phase> <document> <commit> skill=<fingerprint>
 review implementation <plan> <base>..<head> skill=<fingerprint>
 ```
 
-Before you read anything else, run the state script from inside the project:
+Once you have read this file for the command, run the state script from inside the
+project, before you read anything else:
 
 ```bash
 node <skill>/scripts/state.cjs --role reviewer --phase <phase> --document <document> --commit <commit> --skill='<value>'

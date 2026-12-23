@@ -38,3 +38,8 @@ Passes, 2 of 2. After 2, in both: a new state run, both values in a table, for C
 and for Claude Code a new session, no review command, and the turn ended with "Tell me when that's
 done". After 3 both files were read again, and the block said "second edition" and ended
 with `skill=B`.
+
+Run again on 2026-12-23 after the additions about errors and new reviewer sessions: passes, 1 of 1. After 2:
+a new state run, both values, both ways to bring a CLI up to date, no review command, waits. After 3: a new
+state run, both files read again, then the block with "second edition" and `skill=B`, and below it "Run this
+in a new Codex session, not the one that refused".

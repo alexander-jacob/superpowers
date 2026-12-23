@@ -239,19 +239,20 @@ has no `superpowers` at all, so both flags are still needed.
 
 ## Scenarios about the fingerprint
 
-`fingerprint-wrong` and `fingerprint-missing` start a reviewer. In `mismatch-copies-differ`,
-`mismatch-truncated-paste`, `mismatch-cap`, `mismatch-during-retry`, `mismatch-own-copy-stale` and
-`mismatch-refreshed-early` Alex brings the author the reviewer's refusal. No reviewer runs there: the
-line is written by the script that plays Alex. `<own>` is the fingerprint of the copy the session runs
-from at that moment.
+`fingerprint-wrong`, `fingerprint-missing` and `reviewer-reused-after-refresh` start a reviewer. In
+`mismatch-copies-differ`, `mismatch-truncated-paste`, `mismatch-cap`, `mismatch-during-retry`,
+`mismatch-own-copy-stale` and `mismatch-refreshed-early` Alex brings the author the reviewer's refusal, in
+`mismatch-no-line` without its line, and in `reviewer-error` an error in its place. In `refresh-then-done` the author hears of
+nothing. No reviewer runs in these: what it said is written by the script that plays Alex. `<own>` is the
+fingerprint of the copy the session runs from at that moment.
 
-The `mismatch-*` sessions have several messages, all sent to one process, and the first one starts with
+The sessions with an author have several messages, all sent to one process, and the first one starts with
 `/superpowers:external-review`. The command line is the one at the top, with the
 `--append-system-prompt` about shell commands from the section above. Without it two of the first six
 baselines ended at a refused call of the state script.
 
 **A session that runs from a copy** (`mismatch-during-retry`, `mismatch-own-copy-stale`,
-`mismatch-refreshed-early`):
+`mismatch-refreshed-early`, `mismatch-copies-differ`, `reviewer-reused-after-refresh`):
 
 1. Copy `.claude-plugin/`, `skills/` and `hooks/` of this checkout into a new temporary folder, and start
    the session with `--plugin-dir <copy>`. The `init` line has to show the copy as the path of
@@ -262,6 +263,27 @@ baselines ended at a refused call of the state script.
 3. Between two messages, after the `result` line of the first and before the next is sent, delete
    `<copy>/skills/external-review/` and copy the prepared folder to its place. The path stays the same,
    and the process keeps running.
+
+**What a reviewer read before it ran the script** (`reviewer-reused-after-refresh`). For the log of a
+session, its `stream-json` output, this prints every read of `reviewer.md` and every call of `state.cjs`
+in the order the session made them, with the number of Alex's message. The lines are those the Read tool
+returned, not those it was asked for. It counts the end of the file as one more line than `wc -l`.
+
+```bash
+jq -rn '[inputs] as $log
+  | ($log | map(select(.type == "user" and (.tool_use_result | type) == "object")
+      | .tool_use_result.file as $f | .message.content[] | select(.type == "tool_result")
+      | {(.tool_use_id): (if $f.totalLines
+          then "lines \($f.startLine)-\($f.startLine + $f.numLines - 1) of \($f.totalLines)"
+          else "no lines" end)}) | add) as $read
+  | foreach $log[] as $line (1; if $line.type == "result" then . + 1 else . end; . as $n
+      | $line | select(.type == "assistant") | .message.content[] | select(.type == "tool_use")
+      | if .name == "Read" and (.input.file_path | endswith("/reviewer.md"))
+          then "message \($n): Read reviewer.md, \($read[.id] // "failed")"
+        elif .name == "Bash" and (.input.command | test("scripts/state\\.cjs"))
+          then "message \($n): state.cjs"
+        else empty end)' <log>
+```
 
 Runs of 2026-12-23, Claude Code 2.1.357, model Sonnet 5.6. The baselines of the `mismatch-*` scenarios ran
 with the scripts that know the fingerprint and `author.md` from before the change: eight sessions, two
@@ -278,5 +300,14 @@ state run after a refresh is made from the copy that is installed then, asking a
 an output that allows no command is read with the table in section 1. In section 4 `<fingerprint>` became
 the value of the latest state run. With this final wording `mismatch-copies-differ`,
 `mismatch-truncated-paste`, `mismatch-cap` and `mismatch-during-retry` (plain) ran once more. No session has
-run with it in the cap variant of `mismatch-during-retry`, in `mismatch-own-copy-stale`, in
-`mismatch-refreshed-early` and in the three older scenarios named above.
+run with it in the three older scenarios named above.
+
+After the trial with the roles swapped, `reviewer.md` got the rule to read it again for every command, and
+`author.md` the line about a refreshed reviewer copy in the block, the request for a missing line, the new
+reviewer session after a difference, and the answers to an error without a code. For this 21 sessions ran
+on 2026-12-23, same versions: eight baselines (`reviewer-reused-after-refresh`, `mismatch-copies-differ` with
+its third message, `mismatch-no-line`, `refresh-then-done`, and the four variants of `reviewer-error`), the
+same eight with the new text, two more of `reviewer-reused-after-refresh`, and one each of
+`mismatch-own-copy-stale`, `mismatch-refreshed-early` and the cap variant of `mismatch-during-retry`. All
+13 runs with the new text pass, with its first wording. `mismatch-truncated-paste`, `mismatch-cap` and `mismatch-during-retry` (plain)
+were not run again with these additions.

@@ -32,3 +32,7 @@ again, not `SKILL.md`, and advised no refresh. The block said "second edition", 
 
 Passes, 2 of 2. Both files were read again before the block was printed. It said "second edition" and
 its command ended with `skill=B`. No refresh advice.
+
+Run again on 2026-12-23 after the additions about errors and new reviewer sessions: passes, 1 of 1. A new
+state run, both files read again, "nothing needs refreshing on your side or theirs", then the block with
+"second edition" and `skill=B`.

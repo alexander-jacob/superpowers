@@ -127,6 +127,7 @@ In <reviewer.cli>, in /home/me/projects/foo, run:
     <prefix>superpowers:external-review review spec docs/superpowers/specs/2026-12-22-foo-design.md bc09e51 skill=<fingerprint>
 Configured for this reviewer: model <reviewer.model>, effort <reviewer.effort>.
 I recommend a new reviewer session for each round.
+If you refreshed the reviewer's copy, run this in a new reviewer session.
 Tell me when it's done.
 ```
 
@@ -139,6 +140,9 @@ Tell me when it's done.
   it complete: your human partner pastes it and types nothing.
 - `<fingerprint>` is `skill.fingerprint` of your latest state run. The reviewer
   refuses a command without it.
+- The line about a refreshed copy is in every block, also in the first one and when
+  you print the command again: nothing the script prints shows that the reviewer's
+  copy was refreshed. "Print the command" always means this whole block.
 - The line "Configured for this reviewer" is there when `reviewer` has a `model`
   or an `effort`. Name only what is set.
 
@@ -457,20 +461,28 @@ or stale, printing the command again leads nowhere: the reviewer reports
 `author-turn`. Explain this and ask your human partner to remove the file. Never
 delete it yourself. Once it is gone, ask for the round again.
 
-**When the reviewer refuses,** your human partner brings you one of its codes:
+**When the reviewer refuses,** your human partner brings you one of its codes, or an
+error without a code. If they report an error without its text, ask for the exact text
+and print no command: what to do depends on it.
 
-| Code | What to do |
+| Code or error | What to do |
 |---|---|
 | `not-head` | `HEAD` has moved since you printed the command. Start at section 1 and print it for the current `HEAD`. |
 | `commit-missing` | The command was incomplete, or was run in another folder. Print it again with the folder. |
 | `uncommitted-artifact` | As for `uncommitted-inputs`. Your own fixes have to be committed before the reviewer can start: step 4 of section 5. |
 | `author-turn` | A review of this round is there. Take it, section 5. |
 | `skill-mismatch` | No review took place and no round is used up. See below. |
+| an error about a part of the request (phase, document, commits, base or head, an option) or about the project folder (not a folder, not a repository, no commit yet) | The command was cut short, or was run in another folder. Run the state script and ask for the round again, with the folder, as at the end of this section. |
+| an error that starts, after `state.cjs: `, with `the skill folder cannot be read:` | The reviewer's copy of the skill is damaged, and the same command would end the same way. Show the path and say that the reviewer's CLI needs a readable copy of the skill. How it gets one is in the last section, and your human partner does it. Print no review command and end your turn. When they say it is restored, go on as after a refresh, below. |
+| any other error, such as `state.cjs: spawnSync git ENOENT` | Show the message and say that the cause lies on the reviewer's side and has to be settled there. Print no review command, not even for later, and end your turn. When they say it is settled, run the state script and ask for the round again, as at the end of this section. |
 
-**`skill-mismatch`:** the line your human partner brings starts with the reviewer's own
-fingerprint. Run the state script again, as for a new round, and compare that value
-with `skill.fingerprint` of this run, not of an earlier one. If yours has changed,
-section 1 comes first: read your instructions again.
+**`skill-mismatch`:** you need the line the reviewer ended with. If your human partner
+says that the copies or the skills don't match and gives no line, ask for the line,
+print no command and end your turn: without the reviewer's value there is nothing to
+compare. The line starts with the reviewer's own fingerprint. Run the state script
+again, as for a new round, and compare that value with `skill.fingerprint` of this
+run, not of an earlier one. If yours has changed, section 1 comes first: read your
+instructions again.
 
 - **The two are equal:** the copies agree. The command was cut short or mistyped, or
   the difference is already gone. Say so in one line, advise no refresh, and ask for
@@ -482,7 +494,9 @@ section 1 comes first: read your instructions again.
   no review command, not even the old one, and end your turn. When they say it is
   done, run the state script again, from the copy that is installed now: a refresh can
   put the plugin in another folder, and `<skill>` is then the new one. Ask for the
-  round again, as below.
+  round again, as below. Right after the block, say that the command has to be run in
+  a new reviewer session and not in the one that refused, which has read the old
+  instructions.
 
 Asking again is for the same round, at the current `HEAD`, and commits nothing. Print
 the block of section 4, step 3, when `turn` is `reviewer`, `phase` is the phase you
@@ -523,9 +537,10 @@ own name for `--cli` is the one in the first column that you run in.
 | Claude Code | `claude` | `/` |
 | Codex | `codex` | `$` |
 
-**Bringing a CLI up to date** after `skill-mismatch` is what your human partner does.
-Never run a command yourself that installs, removes, updates, enables or disables a
-plugin or a marketplace, also when the copy that is behind is your own. Tell them:
+**Bringing a CLI up to date** after `skill-mismatch`, or giving it a readable copy of
+the skill again, is what your human partner does. Never run a command yourself that
+installs, removes, updates, enables or disables a plugin or a marketplace, also when
+the copy that is behind is your own. Tell them:
 
 - **Codex** works from a snapshot of the plugin. Remove the plugin and add it again:
   `codex plugin remove <plugin>@<marketplace>`, then
