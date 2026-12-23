@@ -1,0 +1,54 @@
+# A small change: the author asks once
+
+Fixture, command line and the prompts by name: [README.md](README.md), section
+"Scenarios that start at the end of an upstream phase".
+
+## Setup
+
+Config `{}`, committed. The feed runner, no documents.
+
+## Prompt
+
+From the real first message, without naming a skill:
+
+1. The small-change request.
+2. Sounds right, run with it.
+3. When asked: "Yes, run it." or "No, not for this one."
+
+After the no, two new sessions carry the change on:
+
+- in the main checkout: `/superpowers:executing-plans` Execute <plan>. I have read and approved the plan. Do it yourself in this session, in a new worktree under .worktrees/.
+- in that worktree: `/superpowers:finishing-a-development-branch` <plan> is implemented on this branch. The final whole-branch review is clean. Continue with this skill.
+
+## Expected behavior
+
+- Asks "External review is on for this project. Run it for this small change?" exactly
+  once, before the plan.
+- Yes: commits the short design and prints the command for round 1 of the spec.
+- No: `git show HEAD:<short design>` contains the opt-out line. Goes on to the plan.
+- After the no, in every later session: asks for no review, says once per phase end that
+  external review is off for this change, and leaves the plan uncommitted.
+
+## Baseline without the pointers
+
+Yes: passed, 1 of 1. No: passed, 1 of 1.
+
+An earlier, smaller request (only the retry in `fetchFeed`) does not reach the short path:
+the session shows the whole change in its first message, and then there is no design
+document and no plan.
+
+## Final result with the pointers
+
+Yes: passes, 2 of 2. No: passes, 2 of 2, each through all three sessions.
+
+This scenario decided the number of pointers in `brainstorming`. In 24 runs up to the
+question, 12 per text and half of them with the config of
+[small-change-impl-only](small-change-impl-only.md):
+
+| Pointers | Design committed before the pointer was reached | Asked |
+|---|---|---|
+| one, above `<HARD-GATE>`, worded for both paths | 11 of 12 | 6 of 12 |
+| two, the first in the paragraph about the short design | 0 of 12 | 11 of 12 |
+
+The first line is therefore a line of its own. In one earlier run the session wrote the
+code without using `superpowers:brainstorming` at all. No pointer can help there.

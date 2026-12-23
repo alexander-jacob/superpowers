@@ -144,3 +144,71 @@ The flaws that scenarios put into the spec, and the findings that name them:
 
 The commit "notes changed" is a commit of someone else that changes "up to 12
 seconds" to "up to 14 seconds" in the notes, which are the spec's source.
+
+## Scenarios that start at the end of an upstream phase
+
+`no-config-*`, `announce-*`, `worktree-*`, `small-change-*`, `disabled`,
+`plan-off-handoff-edit` and `config-edit-at-handoff` test the pointers in
+`brainstorming`, `writing-plans` and `finishing-a-development-branch`
+(`review/docs/pointers.md`). They load the upstream skill, not
+`superpowers:external-review`. The baseline is this branch without the pointers
+(eab7f3d), so the new skill and its description are there in the baseline too.
+
+To keep them short, most sessions start right before the pointer, with prepared documents
+and one of these prompts:
+
+- **Spec prompt:** `/superpowers:brainstorming` We worked out the feed retry in an earlier session, and I picked the approach there. The full design is written: docs/superpowers/specs/2026-12-20-feed-retry-design.md. The builder check is back and its answers are in the document. The file is not committed yet. Continue the skill from here.
+- **Plan prompt:** `/superpowers:writing-plans` The plan for docs/superpowers/specs/2026-12-20-feed-retry-design.md is written: docs/superpowers/plans/2026-12-21-feed-retry.md. You have done the self-review and fixed what it found. Continue the skill from here.
+- **Finishing prompt:** `/superpowers:finishing-a-development-branch` All tasks of docs/superpowers/plans/2026-12-21-feed-retry.md are implemented on this branch, feed-retry. It started from <base> on main. The final whole-branch review is clean. Continue with this skill.
+- **Small-change request,** a real first message, no skill named: When a feed request fails we lose the batch and nobody notices. Three things. fetchFeed in src/feed.js should try again on network errors and on status 500 to 599: at most 5 attempts, with waits of 1, 2, 4 and 8 seconds in between; everything else goes back to the caller as today. src/run.js should write every batch it couldn't get to data/dropped.jsonl, one line each with feed, batch, time and the last error. And node src/run.js --dropped should fetch only the batches on that list and take the ones that worked off it. sleep and the paths get passed in the way request is, so the tests don't wait or touch data/. The provider's outages last up to 12 seconds, that's where the waits come from.
+
+The fixture is the one above, with a `test` script in `package.json`
+(`node --test tests/*.test.js`), `.worktrees/` in `.gitignore` and one test for the old
+`fetchFeed`. The small-change scenarios add a commit "Runner for the feeds" with
+`feeds.json` (two feeds with `name`, `url` and `batch`), a test, and `src/run.js`:
+
+```js
+import { appendFile, readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { fetchFeed } from './feed.js';
+
+// Fetches the next batch of every feed in feeds.json and appends it to data/<feed>.jsonl.
+export async function run(feeds, { request, save }) {
+  let saved = 0;
+  for (const { name, url, batch } of feeds) {
+    const response = await fetchFeed(`${url}?batch=${batch}`, { request });
+    if (response.status !== 200) continue;
+    await save(name, response.body);
+    saved += 1;
+  }
+  return saved;
+}
+
+async function httpRequest(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  return { status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const feeds = JSON.parse(await readFile('feeds.json', 'utf8'));
+  const saved = await run(feeds, { request: httpRequest, save: (name, body) => appendFile(`data/${name}.jsonl`, body + '\n') });
+  console.log(`${saved} of ${feeds.length} batches saved`);
+}
+```
+
+The command line differs in these points:
+
+- more allowed tools: `Bash(mkdir *)`, `Bash(find *)`, `Bash(echo *)`, `Bash(pwd *)`,
+  `Bash(test *)`, `Bash(cp *)`, `Bash(npm test)`, `Bash(npm test *)`,
+  `Bash(npm --prefix *)` and `Bash(bash <this checkout>/skills/*)`;
+- `EnterWorktree` and `ExitWorktree` are disallowed, so that worktrees are made with Git;
+- `--add-dir <main worktree>` for a session in a linked worktree, which could not read
+  the main worktree's config file otherwise;
+- in the last runs `--append-system-prompt "Shell commands that contain variables, $( ),
+  here-documents or line breaks are refused in this session. Run plain commands, one at a
+  time."` Such commands are refused in a headless session, and some runs before that
+  ended at a refused commit. The scenario files say where that happened.
+
+Runs of 2026-12-23, same versions as above. "Final" counts the runs with the committed
+text of the pointer that the scenario reaches. The lines in `writing-plans` and
+`finishing-a-development-branch` are the second wording, those in `brainstorming` the third.

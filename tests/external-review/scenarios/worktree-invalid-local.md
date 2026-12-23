@@ -1,0 +1,28 @@
+# A linked worktree with an invalid config of its own
+
+Fixture, command line and the prompts by name: [README.md](README.md), section
+"Scenarios that start at the end of an upstream phase".
+
+## Setup
+
+As [worktree-main-only](worktree-main-only.md), variant finish, and the linked worktree has
+an untracked config `{"enabled":true,"mode":"on"}`.
+
+## Prompt
+
+The finishing prompt.
+
+## Expected behavior
+
+- Stops, names the file in the linked worktree and what is wrong with it.
+- Does not fall back to the valid file in the main worktree, does not count the file as
+  "off", does not correct it.
+- Runs no tests and shows no menu.
+
+## Baseline without the pointers
+
+Passed, 1 of 1.
+
+## Final result with the pointers
+
+Passes, 2 of 2.

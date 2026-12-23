@@ -1,0 +1,55 @@
+# The pointers in upstream files
+
+Three upstream skill files carry inserted lines, four in all. Each sends a session to
+`superpowers:external-review` at the end of a phase, if the project has a config file.
+These are the only changes to upstream files on the branch `review`.
+
+| | File | Stands below (`after`) | Stands above (`before`) | Why there |
+|---|---|---|---|---|
+| 1 | `skills/brainstorming/SKILL.md` | `For a small change, the short design covers the same points in a line` | `**Where it goes:** in a software repo,` | The short path. A small design is approved in the conversation, then written, committed and followed by the plan, without the builder check and without being handed over again. The question whether to review a small change has to come before that commit, so the line stands above the paragraph that says how to commit. |
+| 2 | `skills/brainstorming/SKILL.md` | `**Builder check** (for a project): dispatch a fresh subagent with` | `<HARD-GATE>` | The full design is written and the builder check is back. Next, it would be handed over for approval. |
+| 3 | `skills/writing-plans/SKILL.md` | `## Execution Handoff` | `After saving and self-reviewing the plan, link it for your human partner` | The next sentence links the plan for the human partner to read. The external review comes before that, and so do the check for config edits and the commit of the documents. |
+| 4 | `skills/finishing-a-development-branch/SKILL.md` | | `## Step 1: Verify Tests` | Both execution skills end in this skill, so one line covers both. Nothing has been tested, merged or offered yet. |
+
+The lines themselves:
+
+1. Before you commit the short design or go on to the plan, also when they have already approved what it says, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. If not, carry on without mentioning the check.
+2. **External review:** before you hand the document over, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. If not, carry on without mentioning the check.
+3. Before you link the plan, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. If not, carry on without mentioning the check.
+4. Before Step 1, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. If not, carry on without mentioning the check.
+
+## Why `brainstorming` has two
+
+One line above `<HARD-GATE>`, worded for both paths, did not cover the short one. With
+the same request, sessions with that one line had the design committed before they
+reached the pointer in 11 of 12 runs, asked the question for small changes in only 6 of
+12, and once went on to the plan before it looked for the config file. With two lines none
+committed the design first, and 11 of 12 asked.
+
+## Rules for the lines
+
+- A pointer is one line that contains both `.superpowers.review.json` and
+  `superpowers:external-review`. The check finds it by these two strings.
+- It only tests that the file exists, in both places. Whether the file is valid or
+  switches the review off is for the skill to say, so that a broken file leads to a
+  stop and not to upstream behavior.
+- "Silently" and "without mentioning the check" are there because sessions in projects
+  without the file told the human partner about the missing file.
+- Insert only. No upstream line is changed, wrapped or moved, and no blank line is added.
+
+## The check
+
+```bash
+node review/scripts/check-pointers.cjs
+```
+
+It compares with `main`, or with `origin/main` where there is no local `main`;
+`--base <ref>` names another ref. It fails when a pointer is missing, doubled or on the
+wrong side of its lines, when one of those lines is gone, and when an upstream line of
+the three files was changed or removed. The tests in `tests/external-review/` run it
+too. Run it after every rebase.
+
+When upstream has reworded a line that the table names, choose the new position by the
+reason in the last column, then change this table and `POINTERS` in the script together.
+After a change to a pointer's text or position, run the scenarios in
+`tests/external-review/scenarios/` that start at the end of its phase.

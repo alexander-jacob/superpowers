@@ -177,6 +177,7 @@ After writing the complete plan, look at the spec with fresh eyes and check the 
 If you find issues, fix them inline. No need to re-review — just fix and move on. If you find a spec requirement with no task, add the task.
 
 ## Execution Handoff
+Before you link the plan, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. If not, carry on without mentioning the check.
 
 After saving and self-reviewing the plan, link it for your human partner
 to read. If they have already explicitly supplied an execution method, ask

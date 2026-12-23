@@ -276,6 +276,7 @@ from without going back to your human partner. Cover:
 For a small change, the short design covers the same points in a line
 or two each and goes straight to your human partner, without the
 builder check.
+Before you commit the short design or go on to the plan, also when they have already approved what it says, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. If not, carry on without mentioning the check.
 
 **Where it goes:** in a software repo,
 `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`, committed by path
@@ -303,6 +304,7 @@ calls you made so they can check those while reading. That's the only
 round of questions the check produces. Without a subagent tool, read the
 document as that builder yourself.
 
+**External review:** before you hand the document over, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. If not, carry on without mentioning the check.
 <HARD-GATE>
 Nothing gets built until your human partner approves the design: the
 change itself when you showed it whole, the short design doc for a small

@@ -26,6 +26,7 @@ non-interactive, or they don't reply), the answer is **keep them**: leave
 the files and their worktree in place, finish the rest of the work, and
 end your turn with the file list and the question.
 
+Before Step 1, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. If not, carry on without mentioning the check.
 ## Step 1: Verify Tests
 
 Run the project's full test suite (`npm test` / `cargo test` / `pytest` / `go test ./...`).
