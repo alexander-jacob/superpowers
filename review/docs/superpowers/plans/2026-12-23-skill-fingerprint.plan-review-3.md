@@ -45,3 +45,5 @@ The implementer and task reviewer both work from the first brief (`skills/subage
 | Finding | Decision | Where or why |
 |---|---|---|
 | 1 | fixed | The two reviewer rows, with prompt and expected reply, stand in Task 1 Step 8; the table in Task 2 keeps the six author rows |
+
+reopens: plan

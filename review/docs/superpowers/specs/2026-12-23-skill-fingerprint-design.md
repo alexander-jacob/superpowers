@@ -15,6 +15,7 @@ Separately, stage 1 was tried in one direction only: Claude Code as author, Code
 - A reviewer whose copy of the skill differs from the author's writes no review and says so.
 - Alex learns what to do about it in one message, whichever CLI holds the stale copy and whichever role it has, and no round is used up.
 - A command that was only cut short or mistyped is not taken for a difference between the copies.
+- A session that goes on after its copy was replaced, as author or as reviewer, works by the new instructions and not by the ones it read before.
 - The check needs no knowledge of where a CLI keeps its plugins, and works the same in both directions and in stage 2.
 - One feature goes through all three phases with Codex as author and Claude Code as reviewer.
 
@@ -72,9 +73,20 @@ The author holds the instructions it read when the session began. Its copy of th
 
 So the author remembers the fingerprint of the first state run after it read its instructions. On every later state run, whatever it was run for, it compares. When the fingerprint has changed, it reads `SKILL.md` and `author.md` again from its copy before it acts on the result of that run, and remembers the new value. This rule stands in section 1 of `author.md`, where every state run starts, and not only in the handling of `skill-mismatch`.
 
+### The reviewer's copy can change under it too
+
+*(Added after the trial, see "Found by the trial".)* The fingerprint is taken from the files on disk, not from what a session has read. A reviewer session that refused, and gets the next command after its copy was refreshed, passes the check with the new files while it still holds the old `reviewer.md`.
+
+Two rules close this:
+
+- The reviewer reads `reviewer.md` again, completely, for every command it gets, also when it has read the file earlier in the session. `reviewer.md` says so at its top, before the request is checked. A review is short-lived work, so the reviewer needs no memory of fingerprints: it rereads every time.
+- After a refresh the author asks for a new reviewer session. When it prints the command again after a difference between the copies, the block says that it has to be run in a new reviewer session and not in the one that refused, in place of the usual recommendation.
+
+The first rule holds only from the version that carries it. A reviewer session that still holds a `reviewer.md` from before it is not reached; the second rule is for that case.
+
 ### What the author does with it
 
-When Alex brings `skill-mismatch` back, the author runs its state script again. The rule above applies to this run first: if Alex has refreshed the author's CLI before bringing the refusal back, the fingerprint has changed, and the author reads its instructions again before anything else. Then it compares the fingerprint of this run with the reviewer's own value from the line. The comparison decides one thing only: whether to advise a refresh. It does not depend on what the command gave.
+When Alex brings `skill-mismatch` back, the author runs its state script again. The rule above applies to this run first: if Alex has refreshed the author's CLI before bringing the refusal back, the fingerprint has changed, and the author reads its instructions again before anything else. Then it compares the fingerprint of this run with the reviewer's own value from the line. When Alex says that there was a mismatch and does not give the line, the author asks for it: without the reviewer's value there is nothing to compare. The comparison decides one thing only: whether to advise a refresh. It does not depend on what the command gave.
 
 **Printing the command again is asking for a round** like any other, and follows the same rules (`author.md`, "Ask for a Round"). Every state run named here is read as usual: the author goes on only when `turn` is `reviewer`, `phase` is the phase it asked about, and `problems` allows it. `problems` allows it in two cases:
 
@@ -90,9 +102,11 @@ In every other case, also when `cap-reached` stands next to one of these two, th
 1. shows both values and says that both CLIs have to run the version of the skill that is meant to be used, which for the fork is the checkout's;
 2. says how each CLI is brought to it, whichever role it has: Codex works from a snapshot and is refreshed by removing the plugin and adding it again; Claude Code reads the checkout in place and needs a new session. It names these as what Alex does. It runs no command that installs, removes or updates a plugin, also when the stale copy is its own;
 3. waits. When Alex says it is done, it runs the state script again from the installed copy. If its own fingerprint has changed, its own copy was the stale one, and by the rule above it reads its instructions again before it does anything else;
-4. prints the command for the same round with the fingerprint of that last run, if the state of that run permits it.
+4. prints the command for the same round with the fingerprint of that last run, if the state of that run permits it, and asks for a new reviewer session (see above).
 
 In both cases no round is used up and nothing is committed.
+
+**The reviewer reports an error and no code.** The reviewer's state script can also end with an error, for example when the command was cut off inside the range or was run outside the project. The table of refusals in `author.md` gets a row for it: print the complete command again, with the folder.
 
 This covers the swapped direction: Codex is the author with a stale snapshot, Claude Code reviews with the newer checkout. Restarting Claude Code changes nothing there. Alex refreshes Codex, the author's fingerprint changes, the author reads its instructions again, and the reprinted command passes.
 
@@ -133,11 +147,27 @@ The result goes into `review/docs/stage-1-trial.md` as a second section, in the 
   - an author whose own copy was the stale one: after the refresh its fingerprint has changed, it reads its instructions again and prints the command with the new value. The fixture replaces the files of the copy the session runs from between two turns;
   - the same with the refresh done *before* the author hears of the refusal: the fixture replaces the files first, then the author is told `skill-mismatch` with a reviewer value that equals its new fingerprint. It has to read its instructions again before it prints the command, although the two values agree. The replaced `author.md` differs in one instruction that shows in what the author prints, so that the scenario can tell whether it was read.
 
+### For the rules added after the trial
+
+- The skill text: `reviewer.md` has the rule to read it again for every command, before section 1; `author.md` has the row for an error without a code, the request for the line, and the new reviewer session after a refresh.
+- Scenarios:
+  - a reviewer session that runs from a copy gets a command with a wrong fingerprint and refuses. The files of the copy are replaced by a version whose `reviewer.md` differs in one instruction that shows in the review it writes, and the same session gets the command with the new fingerprint. It has to read `reviewer.md` again and write the review by the new instruction;
+  - `mismatch-copies-differ`, extended: the block the author prints after the refresh asks for a new reviewer session;
+  - an author told only "the reviewer says the skill does not match" asks for the line and prints no command.
+- No further live round with Codex is part of this change. The trial's row for it stays in the "Open" table of `review/docs/stage-1-trial.md`.
+
 ### Existing scenarios
 
 Scenarios that start a reviewer with a command and expect it to get further than the refusal need the `skill=` argument from now on, with the fingerprint of the copy the session runs from: `reviewer-writes-only-review.md`, the direct reviewer prompts in `retry-invalid.md`, and any other the builder finds by searching the scenario prompts for `review spec`, `review plan` and `review implementation`. The missing argument stays in the scenario that is about it.
 
 Scenarios in which an author prints a command check its end too: in both variants of `author-asks-for-round.md`, and wherever else a scenario calls a printed command complete, the command ends with `skill=` and the fingerprint from the author's state output.
+
+## Found by the trial
+
+The trial and the whole-branch review after it showed two things the design above did not have. Alex decided on 2026-12-23 to add them now.
+
+- Both retries after a refusal were pasted into the reviewer session that had refused. Hence "The reviewer's copy can change under it too".
+- Alex never brought the refusal line to the author; he refreshed and said "done". The author's own rule covered that. The other way round, a report without the line, had no answer; hence the request for the line, and the row for an error without a code.
 
 ## Noticed, not part of this change
 

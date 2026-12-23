@@ -39,3 +39,5 @@ Add a state CLI test that runs two identical skill copies in different directori
 | Finding | Decision | Where or why |
 |---|---|---|
 | 1 | fixed | "Tests", new item "Two installed copies": two identical copies in different directories run on one temporary project; the first copy's fingerprint gives the second copy's reviewer the turn, and after a change to only the second copy's `reviewer.md` the same request gives `skill-mismatch`, no turn and no file path |
+
+reopens: spec

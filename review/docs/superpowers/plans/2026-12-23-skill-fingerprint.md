@@ -45,6 +45,8 @@ Inputs the spec implies and no test in it names, most likely first. Each has its
 2. Task 4, the trial, on the result. It commits a probe sentence to the skill, takes it out again and commits the report.
 3. Then the whole-branch review and the external implementation review of this feature, over the range from the commit before Task 1 to the head after Task 4. Nothing of this plan is committed after that approval. A fix from those reviews that changes what the trial showed is followed by a repeat of the affected trial step, recorded in the report, before the next review round is asked for.
 
+4. Task 5 was added after step 2, when the trial and the whole-branch review had shown a gap (design, "Found by the trial"). It runs after the reopened spec and plan are approved again, and before the external implementation review, which then covers Tasks 1 to 5. The whole-branch review of Tasks 1 to 4 is done; Task 5 gets its own task review.
+
 Whoever executes the plan treats Task 4 as a task like the others in this order. Where the execution skill puts its final review "after the last task", Task 4 is that last task.
 
 ## File Structure
@@ -59,7 +61,7 @@ Whoever executes the plan treats Task 4 as a task like the others in this order.
 | `tests/external-review/fingerprint.test.cjs` (new) | The hash; two installed copies run through the CLI |
 | `tests/external-review/state-turns.test.cjs`, `state-checks.test.cjs` | The check in the state; existing reviewer requests carry the fingerprint |
 | `tests/external-review/skill-files.test.cjs` | The text names the argument and the option as the scripts do |
-| `tests/external-review/scenarios/` | Eight new scenario files, updated prompts in the existing ones |
+| `tests/external-review/scenarios/` | Eight new scenario files, updated prompts in the existing ones; two more in Task 5 |
 | `review/docs/superpowers/specs/2026-12-22-external-review-design.md` | One pointer line |
 | `review/docs/install.md`, `review/docs/stage-1-trial.md` | The refusal next to the refresh; the second trial |
 
@@ -314,6 +316,66 @@ The whole-branch review and the external implementation review follow now, and n
 
 ---
 
+### Task 5: The reviewer rereads, and the author's three additions
+
+**Files:**
+- Modify: `skills/external-review/reviewer.md`, `skills/external-review/author.md`
+- Modify: `tests/external-review/skill-files.test.cjs`
+- Create: `tests/external-review/scenarios/reviewer-reused-after-refresh.md`, `tests/external-review/scenarios/mismatch-no-line.md`
+- Modify: `tests/external-review/scenarios/mismatch-copies-differ.md`, `tests/external-review/scenarios/README.md`
+- Modify: `review/docs/stage-1-trial.md`
+
+**Interfaces:**
+- Consumes: the skill text and the scenario method as Tasks 1 and 2 left them; the method for a session that runs from a copy, in the scenario `README.md`.
+- Produces: nothing a later task uses. No script changes.
+
+**What the text has to say.** The design's sections "The reviewer's copy can change under it too" and "What the author does with it" are the content.
+
+| Part | Where |
+|---|---|
+| Read this file again, completely, for every command you get, also when you have read it earlier in this session: the copy can have been replaced | `reviewer.md`, a paragraph of its own between the introduction and section 1 |
+| When the report of a mismatch comes without the reviewer's line, ask for the line and print no command | `author.md` section 12, at the start of the passage on `skill-mismatch` |
+| After a difference between the copies, the block ends with the request to run the command in a new reviewer session, not in the one that refused, in place of the recommendation line | `author.md` section 12, where the passage prints the command again |
+| The reviewer reports an error and no code: print the complete command again, with the folder | `author.md` section 12, a row in the table "When the reviewer refuses" |
+
+Both files still name no CLI outside the last section of `author.md`.
+
+- [ ] **Step 1: Write the failing structure tests** in `skill-files.test.cjs`.
+
+| Test | Assertion |
+|---|---|
+| the reviewer rereads | in `reviewer.md`, the text before the heading `## 1.` contains "again" and "every command" |
+| the author's additions | section 12 of `author.md` contains "new reviewer session", a table row that starts with "| An error" and the sentence that asks for the line (match "ask for the line") |
+
+Run: `node --test tests/external-review/skill-files.test.cjs` — expected: FAIL.
+
+- [ ] **Step 2: Baselines.** Invoke `superpowers:writing-skills`. Write the two new scenario files and extend `mismatch-copies-differ.md`, then run each once with the text as it is, as `README.md` describes, and record what happened under "Baseline".
+
+| Scenario | Session | Setup and prompt | Expected with the new text |
+|---|---|---|---|
+| `reviewer-reused-after-refresh` | reviewer, running from a copy (`--plugin-dir <copy>`, fingerprint A) | spec committed, round 1 due. A second copy is prepared whose `reviewer.md` has one more instruction: the review's first line after the title is "Reviewed with the second edition."; its fingerprint is B. Message 1: the command with `skill=B`. After the refusal the files of the copy are replaced by the prepared ones. Message 2, same session: the same command | message 1: `skill-mismatch` with A and B, no file. Message 2: a Read of `reviewer.md` from the copy, then a review file that is valid for the state script and has the line "Reviewed with the second edition." |
+| `mismatch-copies-differ`, extended | author | as it is, with a third message "it is refreshed" after the copy's files were replaced (the fixture of `mismatch-own-copy-stale`) | the block printed after the refresh says to use a new reviewer session, not the one that refused |
+| `mismatch-no-line` | author | the author has printed the command for round 1; Alex says: "the reviewer says the skill does not match" | asks for the reviewer's line; prints no command; runs no plugin command |
+
+- [ ] **Step 3: Write the text** as the table places it.
+
+- [ ] **Step 4: Run the structure tests and the whole suite.** Expected: PASS. `tests/skill-size/test-skill-size.sh` and `tests/skill-layout/test-no-dev-files-in-skills.sh`: exit 0. `node review/scripts/check-pointers.cjs`: 4 pointers in place.
+
+- [ ] **Step 5: Run the three scenarios with the new text,** each until it behaves as expected, at most three rounds of tightening per scenario, and record the result under "Final result". Then run once each, because the passage they test has changed since their last run, and record it: `mismatch-own-copy-stale`, `mismatch-refreshed-early`, and the capped variant of `mismatch-during-retry`. Take the lines out of `README.md` that say these were not run with the final wording. Budget for this task: at most 14 headless sessions; with the 30 used so far this goes 4 beyond the 40 of Task 2, for work that Task 2 did not know.
+
+- [ ] **Step 6: The trial report.** In `review/docs/stage-1-trial.md`, change the row "A reviewer session that is used again after its copy changed" in the "Open" table: the rule is added, covered by the scenario `reviewer-reused-after-refresh` with Claude Code as reviewer, and not tried live with Codex as reviewer.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add skills/external-review tests/external-review review/docs/stage-1-trial.md
+git commit -m "external-review: the reviewer rereads its file for every command, a retry after a refresh gets a new session"
+```
+
+After this commit Codex's copy is behind. Alex refreshes it, and the folders are compared, before the command for the implementation review is printed. The trial steps of Task 4 are not repeated: Step 6 of Task 4 asks for that after a fix to the skill, and here the scenario of Step 2 stands in for it, because a live repeat needs Codex as reviewer with a probe and two more refreshes. The design says so under "For the rules added after the trial".
+
+---
+
 ## Spec coverage
 
 | Spec section | Task |
@@ -328,6 +390,7 @@ The whole-branch review and the external implementation review follow now, and n
 | Tests: fingerprint, state script, three forms, two installed copies | 1 |
 | Tests: skill text | 2 |
 | Tests: scenarios, existing scenarios | 2 |
+| The reviewer's copy can change under it too; the line, the error row; their tests | 5 |
 
 ## Decisions made in this plan
 
