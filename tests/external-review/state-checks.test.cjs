@@ -957,6 +957,139 @@ test('approval with a base other than the recorded one', () => {
   assert.equal(s.phases.implementation.approved, false);
 });
 
+// Two commits after the documents: `first` adds a.js, `second` b.js. The base of
+// a review of first..second leaves a.js out.
+function twoCommits() {
+  const r = project({ config: ONLY_IMPLEMENTATION, plans: [PLAN] });
+  const documents = r.head();
+  r.write('a.js', '1\n');
+  const first = r.commit('a');
+  r.write('b.js', '1\n');
+  return { r, documents, first, second: r.commit('b') };
+}
+
+// One commit in place of all that follow `onto`, with the same files. What is
+// not committed stays as it is.
+function squash(r, onto) {
+  r.git('reset', '-q', '--soft', onto);
+  r.git('commit', '-q', '-m', 'squashed');
+}
+
+const REWRITTEN = /the branch was rewritten: the base \w+, given in \S+, is no longer an ancestor of HEAD/;
+
+function assertRewritten(s, expected) {
+  assert.deepEqual(codes(s), expected);
+  assert.match(messageOf(s, 'base-changed'), REWRITTEN);
+  assert.equal(s.phases.implementation.approved, false);
+  assert.equal(s.turn, 'reviewer');
+}
+
+test('squash that takes the base of a pending first review out of the branch', () => {
+  const { r, documents, first, second } = twoCommits();
+  const file = review(r, 'implementation', PLAN, 1, { base: first });
+  const requests = [{ base: first, head: second }, {}];
+  for (const range of requests) assert.deepEqual(ask(r, 'implementation', PLAN, range).problems, []);
+
+  squash(r, documents);
+  for (const range of requests) {
+    const s = ask(r, 'implementation', PLAN, range);
+    assertRewritten(s, ['base-changed', 'review-invalid']);
+    assert.ok(messageOf(s, 'base-changed').includes(file));
+    assert.equal(s.review.valid, false);
+    assert.equal(s.review.replaceable, true);
+    assert.equal(s.phases.implementation.used, 0);
+  }
+  for (const role of ROLES) assert.match(messageOf(askCode(r, first, { role }), 'base-changed'), REWRITTEN);
+
+  // No review has fixed a base, so the round is asked for again without a record.
+  const again = askCode(r, documents, { role: 'reviewer' });
+  assert.deepEqual(again.problems, []);
+  assert.equal(again.round, 1);
+  assert.equal(again.turn, 'reviewer');
+  assert.deepEqual(codes(askCode(r, documents)), ['review-invalid']);
+  review(r, 'implementation', PLAN, 1, { base: documents });
+  assert.deepEqual(ask(r, 'implementation', PLAN).problems, []);
+});
+
+test('squash that takes the base of a committed approval out of the branch', () => {
+  // The review is committed after the squash, or before it.
+  for (const late of [true, false]) {
+    const { r, documents, first, second } = twoCommits();
+    const file = review(r, 'implementation', PLAN, 1, { base: first, response: true });
+    if (late) squash(r, documents);
+    r.commit('implementation review 1');
+    if (!late) {
+      assert.equal(ask(r, 'implementation', PLAN).phases.implementation.approved, true);
+      r.git('reset', '-q', '--soft', documents);
+      r.git('reset', '-q', '--', file);
+      r.git('commit', '-q', '-m', 'squashed');
+      r.commit('implementation review 1');
+    }
+    const requests = [{ base: first, head: second }, {}, { base: documents, head: r.head() }];
+    for (const range of requests) {
+      assertRewritten(ask(r, 'implementation', PLAN, range), ['approval-invalid', 'base-changed']);
+    }
+    for (const base of [first, documents]) {
+      assertRewritten(askCode(r, base, { role: 'reviewer' }), ['approval-invalid', 'base-changed']);
+    }
+
+    record(r, file, `reopens: implementation (new base ${documents})`);
+    for (const role of ROLES) assert.deepEqual(askCode(r, documents, { role }).problems, []);
+    answer(r, 'implementation', PLAN, 2, { base: documents, recheck: [] });
+    assert.equal(ask(r, 'implementation', PLAN).phases.implementation.approved, true);
+  }
+});
+
+test('squash that takes the fixed base out while a later review is pending', () => {
+  const { r, documents, first } = twoCommits();
+  const file = answer(r, 'implementation', PLAN, 1, { base: first, verdict: 'changes-required' });
+  const head = r.head();
+  const second = review(r, 'implementation', PLAN, 2, { base: first, recheck: RESOLVED });
+  assert.deepEqual(ask(r, 'implementation', PLAN).problems, []);
+  squash(r, documents);
+  for (const range of [{ base: first, head }, {}]) {
+    const s = ask(r, 'implementation', PLAN, range);
+    assertRewritten(s, ['base-changed', 'review-invalid']);
+    assert.equal(s.review.valid, false);
+  }
+
+  // The right base in the review does not settle it, only the record does.
+  r.write(second, read(r, second).replace(/^base: .*$/m, `base: ${documents}`));
+  for (const range of [{ base: documents, head }, {}]) {
+    const s = ask(r, 'implementation', PLAN, range);
+    assertRewritten(s, ['base-changed', 'review-invalid']);
+    assert.equal(s.review.valid, false);
+  }
+  record(r, file, `reopens: implementation (new base ${documents})`);
+  assert.deepEqual(ask(r, 'implementation', PLAN).problems, []);
+});
+
+test('the base stays in the branch: later review files, and a rewrite after the base', () => {
+  const changes = {
+    'only review files change': (r) => {
+      r.write(reviewPath('spec', SPEC, 1), reviewText({ phase: 'spec', round: 1, commit: r.head(), verdict: 'approved', response: true }));
+      r.commit('spec review', reviewPath('spec', SPEC, 1));
+    },
+    'the reviewed commit is rewritten, its files are not': (r, base) => squash(r, base),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    const { r, documents, second } = twoCommits();
+    const file = review(r, 'implementation', PLAN, 1, { base: documents });
+    change(r, documents);
+    for (const range of [{ base: documents, head: second }, {}]) {
+      const s = ask(r, 'implementation', PLAN, range);
+      assert.deepEqual(s.problems, [], name);
+      assert.equal(s.review.valid, true);
+      assert.equal(s.turn, 'author');
+    }
+    append(r, file, '<!-- author-response -->\nNothing to answer.');
+    r.commit('implementation review 1');
+    const s = ask(r, 'implementation', PLAN);
+    assert.equal(s.phases.implementation.approved, true, name);
+    assert.deepEqual(codes(s), ['wrong-phase']);
+  }
+});
+
 // --- The request ---
 
 test('reviewer: not HEAD, unknown commit, no commit', () => {

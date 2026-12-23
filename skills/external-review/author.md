@@ -408,7 +408,7 @@ stopped.
 | `cap-reached` | Say how many rounds are used, `used` of `max`, and what is still open. Ask whether to grant further rounds, and how many, or to raise `maxCycles` in the config file. Don't fix the findings first. The phase is not approved. After a grant, run the script again with `--extra-rounds`. |
 | `upheld` | Put both positions side by side for each id, and ask for a ruling: does the rejection hold, or is a fix required? Don't give in and don't insist on your own: a further round will not settle it either way. |
 | `unrecorded-change` | Say which approved phase is affected and which files changed. Ask whether it needs another round. Record the answer as in section 8. For a change to the code only `reopens: implementation` is possible, and when you committed that change yourself, there is nothing to ask. |
-| `approval-invalid`, `approval-unverifiable` | Say which approval no longer holds and why. Ask whether the phase gets a new round. On a yes, append `reopens: <phase>` to the response of that phase's latest review, commit it by path and ask for the round. For the implementation the base of round 1 stays. |
+| `approval-invalid`, `approval-unverifiable` | Say which approval no longer holds and why. Ask whether the phase gets a new round. On a yes, append `reopens: <phase>` to the response of that phase's latest review, commit it by path and ask for the round. For the implementation the base of round 1 stays, unless `base-changed` is reported too: then settle that first, as below. |
 | `earlier-review-dirty` | An answered review file has uncommitted changes. If they are the record you have just added, commit them. Otherwise leave them and ask. |
 | `artifact-missing` | Say what is missing, for example the plan or its `**Spec:**` line, and ask how to go on. Don't skip the review and don't invent the document. |
 | `inputs-missing` | The commit lacks the spec, the plan or a source document. Commit your own document as in section 4. For any other file, say what is missing and ask. |
@@ -428,6 +428,11 @@ stopped.
   of the latest implementation review, commit it by path, and use that base from
   then on. The script ignores such a record while the old base is still in the
   branch's history, so it cannot shorten the reviewed range.
+
+  When the message ends with "no committed review has fixed it", only the review
+  that waits names the lost base. There is no response to append a record to, and
+  none is needed: ask for the base of the whole branch, and print the command for
+  the same round with it.
 - "no base is fixed, because …": the first committed implementation review names
   a range that covers nothing, so it fixes no base and no later implementation
   review counts. Say so, ask for the base of the whole branch, and record it in

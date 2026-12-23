@@ -13,7 +13,7 @@ const {
 } = require('./documents.cjs');
 const { changedInputs, uncommittedInputs, missingInputs } = require('./inputs.cjs');
 const {
-  namedCommit, ownRangeFault, featureReviews, assessApprovals, requestFault,
+  namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, requestFault,
 } = require('./state-checks.cjs');
 
 const ROLES = ['author', 'reviewer'];
@@ -131,6 +131,8 @@ const holdsResponse = (text) => text.split('\n').some((line) => isAnswered(line)
 // otherwise by the commits it names itself, which must exist. Its range and its
 // inputs are checked in any case, because the request may not name them. A review
 // whose inputs have changed since is not valid either; `stale` lists them.
+// `lostBase` is the review's own base, if a rewrite took it out of the branch and
+// the request does not name another one.
 function readPending(top, request, documents, fixedBase, { phase, document, round, path: file, inHead }) {
   const text = readWorking(top, file) ?? readAt(top, 'HEAD', file) ?? '';
   const parsed = parseReview(text);
@@ -145,6 +147,10 @@ function readPending(top, request, documents, fixedBase, { phase, document, roun
   const earlier = round > 1 ? readAt(top, 'HEAD', reviewPath(phase, document, round - 1)) : null;
   const previous = earlier === null ? null : parseReview(earlier);
   const errors = validateReview(parsed, expected, previous, sameCommit(top));
+  const ownBaseCounts = phase === 'implementation' && fixedBase === null && header?.base !== undefined
+    && sameCommit(top)(header.base, expected.base);
+  const lostBase = ownBaseCounts ? lostOwnBase(top, file, header) : null;
+  if (lostBase) errors.push(lostBase.unsettled);
   if (errors.length === 0) {
     const useless = phase === 'implementation' ? ownRangeFault(top, header) ?? fixedBase?.unsettled : null;
     if (useless) errors.push(useless);
@@ -158,7 +164,7 @@ function readPending(top, request, documents, fixedBase, { phase, document, roun
   const valid = errors.length === 0;
   const review = { valid, errors, replaceable: !valid && !inHead && !holdsResponse(text) };
   if (header) Object.assign(review, { verdict: header.verdict, open: header.open, upheld: header.upheld });
-  return { review, stale };
+  return { review, stale, lostBase };
 }
 
 // The rounds of one phase of one document: the answered review files, oldest
@@ -169,8 +175,9 @@ function readRounds(top, request, documents, reviews, fixedBase, phase) {
   const answered = files.filter((file) => file.answeredInHead);
   const round = answered.length + 1;
   const next = files.find((file) => file.round === round);
-  const { review, stale } = next ? readPending(top, request, documents, fixedBase, next) : { review: null, stale: [] };
-  return { document, round, answered, review, stale };
+  const pending = next ? readPending(top, request, documents, fixedBase, next)
+    : { review: null, stale: [], lostBase: null };
+  return { document, round, answered, ...pending };
 }
 
 // --- The rules ---
@@ -339,8 +346,9 @@ function computeState(cwd, request) {
   // off or approved.
   const isReviewer = request.role === 'reviewer';
   const wanted = isDue(state.phases[request.phase]);
+  const { review, lostBase } = rounds[request.phase];
   const fault = isReviewer || wanted
-    ? requestFault(top, request, state.request, documents, approvals.fixedBase, rounds[request.phase].review)
+    ? requestFault(top, request, state.request, documents, approvals.fixedBase ?? lostBase, review)
     : null;
 
   // Nothing to review.

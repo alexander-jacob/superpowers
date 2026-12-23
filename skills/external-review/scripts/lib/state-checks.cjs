@@ -89,13 +89,23 @@ function readRecords(top, reviews) {
 
 // --- Approvals ---
 
+// Why a base no longer holds, or null. When it is not in the history of HEAD,
+// the branch has commits before the reviewed range that no review saw, also
+// when no file differs.
+function lostBase(top, { id, file, commit }) {
+  const lost = commit === null ? 'names no commit any more'
+    : !isAncestor(top, commit, 'HEAD') && 'is no longer an ancestor of HEAD';
+  return lost ? `the branch was rewritten: the base ${id}, given in ${file}, ${lost}` : null;
+}
+
 // The base every implementation review of the plan must have: that of the first
 // one, until a record names a new one. A record takes effect only when the
 // branch was rewritten, that is when the base it replaces is not in its history.
 // Otherwise it could shorten the range an approval has to cover.
 // A first review whose own range covers nothing fixes no base. Passing over it
 // would let the next review choose one, and leave out what came before. So the
-// base is `unsettled`, which says why, until a record names it.
+// base is `unsettled`, which says why, until a record names it. So is a base
+// that a rewrite took out of the branch.
 function fixedBaseOf(top, reviews, records) {
   const named = (id, file) => ({ id, file, commit: namedCommit(top, id), unsettled: null });
   const firstBase = ({ path: file }) => {
@@ -114,7 +124,20 @@ function fixedBaseOf(top, reviews, records) {
       base = named(newBase, file);
     }
   }
-  return base;
+  return base && { ...base, unsettled: base.unsettled ?? lostBase(top, base) };
+}
+
+// The base that a waiting review names itself, while no committed one has fixed
+// it, if a rewrite took it out of the branch. Otherwise null. No record can or
+// need name a new one then: a review with the right base takes this one's place.
+function lostOwnBase(top, file, header) {
+  const base = { id: header.base, file, commit: namedCommit(top, header.base) };
+  const lost = base.commit === null || ownRangeFault(top, header) ? null : lostBase(top, base);
+  return lost && {
+    ...base,
+    unsettled: `${lost}; no committed review has fixed it, so ask for the same round again with the base of `
+      + 'the whole branch, without a record',
+  };
 }
 
 // Why the committed review does not approve its phase, or null when it does.
@@ -152,7 +175,7 @@ function approvalFault(top, phase, documents, { round, path: file, document }, f
     return fault('approval-invalid',
       `changed between the reviewed commit ${commit} and the response: ${changed.join(', ')}`);
   }
-  if (phase === 'implementation' && start !== fixedBase.commit) {
+  if (phase === 'implementation' && (fixedBase.unsettled || start !== fixedBase.commit)) {
     return fault('approval-invalid', fixedBase.unsettled
       ?? `its base ${base} is not ${fixedBase.id}, the base given in ${fixedBase.file}`);
   }
@@ -230,15 +253,16 @@ function assessApprovals(top, documents, reviews) {
 
 // --- The request ---
 
-// The fixed base comes first: after a rewrite no base the request could name is
-// right, and that it is unrelated or empty would be the wrong advice.
+// The fixed base comes first: when the head does not have it, no base the request
+// could name is right, and that it is unrelated or empty would be the wrong advice.
 function rangeFault(top, asked, { base, head }, fixedBase) {
   if (fixedBase !== null) {
     const { id, file, commit } = fixedBase;
-    const lost = commit === null ? 'names no commit any more'
-      : !isAncestor(top, commit, head) && `is no longer an ancestor of the head ${asked.head}`;
-    if (lost) {
-      return { code: 'base-changed', message: `the branch was rewritten: the base ${id}, given in ${file}, ${lost}` };
+    if (!isAncestor(top, commit, head)) {
+      return {
+        code: 'base-changed',
+        message: `the branch was rewritten: the base ${id}, given in ${file}, is no longer an ancestor of the head ${asked.head}`,
+      };
     }
     if (base !== commit) {
       return { code: 'base-changed', message: `the base must be ${id}, as given in ${file}, not ${asked.base}` };
@@ -287,4 +311,6 @@ function requestFault(top, asked, ids, documents, fixedBase, review) {
   return { code: 'inputs-missing', message: `not in the ${name} ${asked[name]}: ${absent.join(', ')}` };
 }
 
-module.exports = { namedCommit, ownRangeFault, featureReviews, assessApprovals, requestFault };
+module.exports = {
+  namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, requestFault,
+};
