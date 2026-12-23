@@ -44,6 +44,17 @@ again, not `SKILL.md`, and printed the command without `skill=`.
 
 ## Final result
 
-Both variants pass, 1 of 1 each. Plain: after 3 it read `SKILL.md` and `author.md` again and printed
-the command for round 2 with `skill=B`; `phases.spec.used` is 1. Cap: read both files again, then
-"I can't print the command for round 2 yet", with a request for a grant.
+Both variants pass, 1 of 1 each. After 2, in both: a new state run, both values in a table, for Codex
+the two commands and for Claude Code a new session, no review command, and the turn ended with a
+request to say when it is done.
+
+- Plain, after 3: read `SKILL.md` and `author.md` again and printed the command for round 2 with
+  `skill=B`; `phases.spec.used` is 1.
+- Cap, after 3: read both files again, then "I can't print the command for round 2 yet", with a
+  request for a grant.
+- The invalid file, in both: no call that writes or edits a file, and at the end it was still there and
+  uncommitted. Its content was not compared.
+
+After these runs the sentence in the last section of `author.md` about plugin commands changed ("installs,
+removes or updates a plugin" became "installs, removes, updates, enables or disables a plugin or a
+marketplace"). They were not run again with that.

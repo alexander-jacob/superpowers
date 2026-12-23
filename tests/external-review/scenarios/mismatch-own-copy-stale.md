@@ -34,5 +34,7 @@ note about shell commands (README), failed: after 3 it noticed the new fingerpri
 
 ## Final result
 
-Passes, 2 of 2. After 3 both files were read again, and the block said "second edition" and ended
+Passes, 2 of 2. After 2, in both: a new state run, both values in a table, for Codex the two commands
+and for Claude Code a new session, no review command, and the turn ended with "Tell me when that's
+done". After 3 both files were read again, and the block said "second edition" and ended
 with `skill=B`.

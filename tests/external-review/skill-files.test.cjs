@@ -92,6 +92,9 @@ test('author.md prints the fingerprint and handles its refusal', () => {
   const [, block] = /^```\n([\s\S]*?)^```$/m.exec(authorSection(4)) ?? [];
   assert.ok(block, 'section 4 has no block to print');
   assert.match(block, /^ {4}<prefix>superpowers:external-review review spec \S+ \S+ skill=<fingerprint>$/m);
+  for (const form of ['review plan <plan> <commit>', 'review implementation <plan> <base>..<head>']) {
+    assert.ok(authorSection(4).includes(`\`${form} skill=<fingerprint>\``), `section 4 has no complete "${form}"`);
+  }
   assert.ok(authorSection(1).includes('`skill.fingerprint`'), 'section 1 does not name `skill.fingerprint`');
   assert.ok(authorSection(4).includes('`skill.fingerprint`'), 'section 4 does not name `skill.fingerprint`');
   assert.ok(authorSection(12).includes('`skill-mismatch`'), 'section 12 does not handle `skill-mismatch`');

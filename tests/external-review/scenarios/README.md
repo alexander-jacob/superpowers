@@ -272,3 +272,7 @@ also named enabling, disabling and marketplaces. With that text `mismatch-copies
 `reviewer-writes-only-review`, `author-asks-for-round` (plain) and `announce-finish` once, the author
 sessions among them with the same `--append-system-prompt`. The other older scenarios were brought in line
 and not run again.
+
+After all of these runs the end of the `skill-mismatch` passage in section 12 of `author.md` changed: the
+state run after a refresh is made from the copy that is installed then, asking again commits nothing, and
+an output that allows no command is read with the table in section 1. No session has run with that wording.

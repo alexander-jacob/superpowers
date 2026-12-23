@@ -481,14 +481,16 @@ section 1 comes first: read your instructions again.
   is meant to be used. Say for each of the two CLIs how it is brought up to date, as
   the last section has it. Your human partner does that, also for your own CLI. Print
   no review command, not even the old one, and end your turn. When they say it is
-  done, run the state script again and ask for the round again, as below.
+  done, run the state script again, from the copy that is installed now: a refresh can
+  put the plugin in another folder, and `<skill>` is then the new one. Ask for the
+  round again, as below.
 
-Asking again is asking for a round like any other (section 4), for the same round and
-at the current `HEAD`. Print the command when `turn` is `reviewer`, `phase` is the
-phase you asked about, and `problems` is empty or has a single entry, `review-invalid`
-or `review-stale`, with `review.replaceable` `true`: that file still waits to be
+Asking again is for the same round, at the current `HEAD`, and commits nothing. Print
+the block of section 4, step 3, when `turn` is `reviewer`, `phase` is the phase you
+asked about, and `problems` is empty or has a single entry, `review-invalid` or
+`review-stale`, with `review.replaceable` `true`: that file still waits to be
 replaced. In every other case, also when `cap-reached` stands next to one of these
-two, do what the table of problems says and print no command.
+two, print no command for this round and act on the output by the table in section 1.
 
 ## 13. Mode `auto`
 
