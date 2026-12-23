@@ -218,3 +218,11 @@ table, and the config edit has an answer to "go on". With that text ran
 `config-edit-at-handoff` (all variants), `small-change-impl-only`, `small-change-disabled`,
 and once each `plan-off-phase-end` and `stop-upheld`, which pass as before. The first two
 files have the counts for both texts.
+
+After the final review of the branch, `author.md` changed again: code committed after an
+approval, how to read `approved` for records, the way out of a stale review with fixes of one's
+own, and the checks for sources, untracked files and the diff. With that text ran
+`change-after-approval` (new) twice, and `no-pause-before-fixing` and `p3-keeps-at-cap` once
+each, which pass as before. A checkout that is installed as the user's active plugin changes
+nothing in the command line: with `--setting-sources project` and no `--plugin-dir` a session
+has no `superpowers` at all, so both flags are still needed.

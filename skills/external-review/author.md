@@ -21,11 +21,16 @@ node <skill>/scripts/state.cjs --role author --cli <your CLI> --phase implementa
   round. The commit that stood in the command when you take a review, also when
   `HEAD` has moved since. If you don't know it, leave `--commit`, or `--base`
   and `--head`, out.
+- `<plan>`: when there is no plan yet, pass the path it would have. Without
+  `--document` the script reports nothing, not even that the project is disabled.
 - `--extra-rounds <n>`: only when your human partner has granted extra rounds in
   this session. Count grants per feature and phase, and pass the total granted
   for the phase you name in `--phase`, also when you come back to a reopened
   phase. A round granted for the spec is never passed with a request for the
   plan.
+
+On exit code 2 the script prints an error and no JSON. Stop and say what it
+printed. It does not mean that external review is off.
 
 **Two moments don't start with the table below,** whatever the mode and whoever's
 turn it is:
@@ -67,6 +72,11 @@ Name only what the request came from, not every file the spec mentions: a change
 to a source makes a review of the spec stale. A source has to be committed. If
 one is not, ask your human partner before you commit it.
 
+Only links on that one line count. A file in backticks without a link, or in a
+list below the line, is no source, and no problem is reported for it. So run the
+state script once the line is written: `documents.sources` has to list every file
+you named.
+
 ## 3. Small Changes: Ask Once
 
 On the short path of superpowers:brainstorming, do this before you commit the
@@ -97,8 +107,11 @@ The line carries the answer to all later phases and sessions. Don't ask again.
 
 1. Commit what is to be reviewed, by path: `git add -- <document>` and
    `git commit -m "<message>" -- <document>`. For the implementation,
-   `git status --porcelain --untracked-files=no` must print nothing. If it lists
-   changes that are not yours, stop and ask.
+   `git status --porcelain` may list only untracked files that are not part of the
+   work, such as an invalid review that stays uncommitted. Commit a new file you
+   forgot to add: the tests pass here without it in the commit, and the reviewer
+   gets no sign that it is missing. If the output lists changes that are not
+   yours, stop and ask.
 2. Run the state script with the new `HEAD`. Go on only when `problems` is empty,
    `turn` is `reviewer` and `phase` is the phase you asked about.
 3. Print this block and end your turn:
@@ -153,7 +166,13 @@ fix. Do these five steps in order. **Steps 1 and 2 come before your first edit.*
    the same command as in step 1 with `--commits-only` added. If it reports
    `review-stale`, something was committed while you worked: leave your fixes in
    the working tree as they are, write no response, commit nothing, and ask. Say
-   which files changed. Otherwise append the response, section 6, also when
+   which files changed, and propose to commit your fixes and have the same round
+   reviewed again at that commit. Once they agree, commit the fixes by path,
+   without the stale review file. If they change an approved document, its record
+   goes into that phase's latest review file (section 8). Then print the command,
+   as `review-stale` in section 12 says.
+
+   If it reports nothing of the kind, append the response, section 6, also when
    there are no findings.
 5. **Commit,** section 7.
 
@@ -209,8 +228,14 @@ covers. For every file you changed, look up who is affected:
 | anything else | implementation |
 
 Leave out the phase whose review you are answering, and every phase for which
-`phases.<phase>.approved` is `false` in the output of the state script. Each
-phase that is left gets exactly one record, below the table, on a line of its
+`phases.<phase>.approved` is `false` in the output of the state script. Read it
+before you commit the change, because afterwards a phase without its record shows
+`false` too. A run with `--phase spec` knows no plan and always shows `false` for
+the plan and the implementation. So when you answer a review of the spec, or change
+the spec under section 8, take these two from a run with `--phase plan` for each
+plan in `documents.plans`, and look only at `approved` there.
+
+Each phase that is left gets exactly one record, below the table, on a line of its
 own and outside code blocks:
 
 - `reopens` when the change was made for a finding of P2 or worse:
@@ -245,15 +270,18 @@ node <skill>/scripts/check-review.cjs <reviewFile> --phase implementation --roun
 ```
 
 Correct your response until `responseErrors` is empty and `answered` is `true`.
+`valid` and the exit code are about the review alone and don't show a fault in
+your response.
 
 ## 7. The Response Commit
 
-1. Read the whole diff of the files you are about to commit:
-   `git diff HEAD -- <files>`. Every change has to belong to a decision in the
-   response. Take out what does not. If it is not yours, stop and ask.
+1. Read the whole diff of the files you are about to commit, new files such as
+   the review included: `git add -- <files>`, then `git diff --cached -- <files>`.
+   Every change has to belong to a decision in the response. Take out what does
+   not, and add and read again. If it is not yours, stop and ask.
 2. Commit the review with its response and all the fixes together, by path, in
-   one commit: `git add -- <files>` and `git commit -m "<message>" -- <files>`.
-   The message follows the project's own conventions.
+   one commit: `git commit -m "<message>" -- <files>`. The message follows the
+   project's own conventions.
 3. Run the state script with the new `HEAD` and report:
 
 ```
@@ -279,8 +307,21 @@ a P2 or worse gets a confirming round. After `approved`, go to section 8.
   line: "Does the changed spec need another external round?" Append the answer to
   the response in that phase's latest review file: `reopens: spec` for a yes,
   `keeps: spec (<reason>)` for a no. The other approved phases the change affects
-  need a record too (the table in section 6). Commit the change and the records
+  need a record too ("Records" in section 6). Commit the change and the records
   together, by path. After `reopens`, go to section 4.
+- **Any change to the code after the response commit of an approved implementation
+  needs another round,** however small it is: a fix for a failing test, an answer
+  to feedback on the pull request, a change they asked for. There is nothing to
+  ask. Append
+  `reopens: implementation` to the response in the latest
+  `<plan>.implementation-review-N.md` and commit it by path, with the change or
+  right after it.
+
+  Finishing the branch does not lead back here. So after every commit that follows
+  the approval, run the state script for the implementation with the new `HEAD`
+  before you merge, push, open a pull request or show the finishing menu, and act
+  on what it reports. This holds also when they have told you to merge: say that
+  the change has to be reviewed first, and print the command.
 
 ## 9. Reopened Phases and Their Order
 
@@ -362,11 +403,11 @@ stopped.
 |---|---|
 | `config-invalid` | Name the file and the errors, and ask your human partner to correct it. Don't correct it yourself, don't treat it as "off", and don't fall back to the main worktree's file. |
 | `review-invalid` | Name the errors. If `review.replaceable` is `true`, print the command again, for the same round. The invalid file stays where it is, unedited and uncommitted. If it is `false`, see "Files the reviewer may not replace" below. |
-| `review-stale` | Say which files changed after the reviewed commit. Print the command for the same round at the current `HEAD`, without running the script again: at the new commit it calls the old file `review-invalid`, which is the same thing. It uses up no round. If `review.replaceable` is `false`, as for `review-invalid`. When `--commits-only` reported it, step 4 of section 5 holds instead. |
-| `uncommitted-inputs` | Name the files with staged or unstaged changes, leave them as they are and ask. Only when `git diff HEAD` shows nothing but fixes you made yourself for this review is there nothing to ask. |
+| `review-stale` | Say which files changed after the reviewed commit. Print the command for the same round at the current `HEAD`, without running the script again: at the new commit it calls the old file `review-invalid`, which is the same thing. It uses up no round. If `review.replaceable` is `false`, as for `review-invalid`. With fixes of your own in the working tree, step 4 of section 5 holds instead. |
+| `uncommitted-inputs` | Name the files with staged or unstaged changes, leave them as they are and ask. Only when `git diff HEAD` shows nothing but fixes you made yourself for this review, and `review-stale` is not reported as well, is there nothing to ask. |
 | `cap-reached` | Say how many rounds are used, `used` of `max`, and what is still open. Ask whether to grant further rounds, and how many, or to raise `maxCycles` in the config file. Don't fix the findings first. The phase is not approved. After a grant, run the script again with `--extra-rounds`. |
 | `upheld` | Put both positions side by side for each id, and ask for a ruling: does the rejection hold, or is a fix required? Don't give in and don't insist on your own: a further round will not settle it either way. |
-| `unrecorded-change` | Say which approved phase is affected and which files changed. Ask whether it needs another round. Record the answer as in section 8. For a change to the code only `reopens: implementation` is possible. |
+| `unrecorded-change` | Say which approved phase is affected and which files changed. Ask whether it needs another round. Record the answer as in section 8. For a change to the code only `reopens: implementation` is possible, and when you committed that change yourself, there is nothing to ask. |
 | `approval-invalid`, `approval-unverifiable` | Say which approval no longer holds and why. Ask whether the phase gets a new round. On a yes, append `reopens: <phase>` to the response of that phase's latest review, commit it by path and ask for the round. For the implementation the base of round 1 stays. |
 | `earlier-review-dirty` | An answered review file has uncommitted changes. If they are the record you have just added, commit them. Otherwise leave them and ask. |
 | `artifact-missing` | Say what is missing, for example the plan or its `**Spec:**` line, and ask how to go on. Don't skip the review and don't invent the document. |
@@ -401,7 +442,7 @@ delete it yourself. Once it is gone, ask for the round again.
 |---|---|
 | `not-head` | `HEAD` has moved since you printed the command. Start at section 1 and print it for the current `HEAD`. |
 | `commit-missing` | The command was incomplete, or was run in another folder. Print it again with the folder. |
-| `uncommitted-artifact` | As for `uncommitted-inputs`. |
+| `uncommitted-artifact` | As for `uncommitted-inputs`. Your own fixes have to be committed before the reviewer can start: step 4 of section 5. |
 | `author-turn` | A review of this round is there. Take it, section 5. |
 
 ## 13. Mode `auto`

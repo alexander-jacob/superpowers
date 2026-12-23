@@ -27,6 +27,24 @@ reached the pointer in 11 of 12 runs, asked the question for small changes in on
 12, and once went on to the plan before it looked for the config file. With two lines none
 committed the design first, and 11 of 12 asked.
 
+## Paths that reach no pointer
+
+An accepted limit, decided by the human partner on 2026-12-23. The paths of `brainstorming`
+without a written design reach neither of its two lines, nor the one in `writing-plans`:
+
+- **A change shown whole.** When the whole change fits in a message, showing it is the
+  design. It is made after a yes, without a design document and without a plan.
+- **A quick, clear task** ("make the icon cornflower blue"), which is done at once. The same
+  goes for a new standalone thing that fits in one file.
+- **"Just build it."** When the human partner opts out of the questions, the skill is done and
+  the work goes on without a design document.
+
+With review switched on, such a change is built without an external review and without a
+message. No third line is added: `brainstorming` keeps its two. Whoever wants a review anyway
+asks for a design document, and the change then takes a path with a pointer, or invokes
+`superpowers:external-review` directly. A review always needs a document, so without one the
+author says what is missing and asks how to go on.
+
 ## Rules for the lines
 
 - A pointer is one line that contains both `.superpowers.review.json` and
