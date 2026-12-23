@@ -15,6 +15,9 @@ const { parseArgs } = require('node:util');
 const SKILL_DIR = path.resolve(process.argv[1], '../..');
 const LIB = path.join(SKILL_DIR, 'scripts/lib');
 
+// The real path of SKILL_DIR, set by checkStart().
+let root;
+
 function readArguments(argv) {
   const { values } = parseArgs({
     args: argv,
@@ -42,25 +45,41 @@ function readArguments(argv) {
   return { dir, request: { ...request, extraRounds: Number(extraRounds), commitsOnly } };
 }
 
-// Whether this script and the module with the check for all others are where they were
-// called, and not links. That has to be known before anything is loaded: what a linked
-// script requires comes from beside its target. After this, scriptsInPlace() comes from
-// the called skill and can vouch for the rest. A missing module is left to load().
+// Whether this script and the module with the check for all others are plain files of the
+// called skill, from its folder downwards. That has to be known before anything is loaded:
+// what a linked script requires comes from beside its target. After this, scriptsInPlace()
+// comes from the called skill and can vouch for the rest.
+//
+// All paths of the skill are resolved with realpathSync.native, by the operating system,
+// as every read of a file is. realpathSync, which Node loads modules with, takes ".." out
+// of the target of a link before it follows the links in it. So the two can follow one
+// link to two folders, and the fingerprint of one says nothing about the code of the other.
 function checkStart() {
-  const root = fs.realpathSync(SKILL_DIR);
-  const start = { 'state.cjs': process.argv[1], 'lib/fingerprint.cjs': path.join(LIB, 'fingerprint.cjs') };
-  for (const [name, file] of Object.entries(start)) {
-    const real = fs.existsSync(file) ? fs.realpathSync(file) : null;
-    if (real !== null && real !== path.join(root, 'scripts', name)) {
+  root = fs.realpathSync.native(SKILL_DIR);
+  for (const name of ['scripts', 'scripts/lib', 'scripts/state.cjs', 'scripts/lib/fingerprint.cjs']) {
+    const file = path.join(SKILL_DIR, name);
+    // A missing module is left to load().
+    const real = fs.existsSync(file) ? fs.realpathSync.native(file) : null;
+    if (real !== null && real !== path.join(root, name)) {
       throw new Error(`the skill folder cannot be used: ${file} is a link (${real}), and links below scripts/ are not supported`);
     }
+  }
+  checkRuns('state.cjs', __filename);
+}
+
+// Throws unless the file that Node takes for a script is the one that file reads reach.
+function checkRuns(name, file) {
+  if (fs.realpathSync.native(file) !== path.join(root, 'scripts', name)) {
+    throw new Error(`the skill folder cannot be used: ${SKILL_DIR} leads to ${root}, but the script that runs is ${file}`);
   }
 }
 
 // Only loading is covered here. What the module does later has its own errors.
 function load(name) {
   try {
-    return require(`./lib/${name}`);
+    const file = require.resolve(`./lib/${name}`);
+    checkRuns(`lib/${name}`, file);
+    return require(file);
   } catch (error) {
     // Anything else is a bug in a module, also when it has a code, and keeps its message.
     if (error.code !== 'MODULE_NOT_FOUND' && !error.syscall) throw error;
@@ -79,7 +98,7 @@ function run(argv) {
   const { fingerprint, scriptsInPlace } = load('fingerprint.cjs');
   scriptsInPlace(SKILL_DIR);
   const { dir, request } = readArguments(argv);
-  const opened = load('request.cjs').openRequest(dir, request, fingerprint(SKILL_DIR));
+  const opened = load('request.cjs').openRequest(dir, request, fingerprint(root));
   return opened.refused ? opened.state : load('state.cjs').completeState(opened, request);
 }
 

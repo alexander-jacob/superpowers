@@ -231,8 +231,8 @@ function checkUpheld(state, report) {
 // Throws unless the code of this process is that of the skill in `dir` as it is now.
 function checkOwnCode(dir) {
   scriptsInPlace(dir);
-  const [file, own] = [path.resolve(dir, 'scripts/lib/state.cjs'), fs.realpathSync(__filename)];
-  if (fs.realpathSync(file) !== own) {
+  const [file, own] = [path.resolve(dir, 'scripts/lib/state.cjs'), fs.realpathSync.native(__filename)];
+  if (fs.realpathSync.native(file) !== own) {
     throw new Error(`the skill folder cannot be used: ${file} is not the file that runs (${own})`);
   }
   if (fingerprint(path.resolve(dir, 'scripts')) !== LOADED_SCRIPTS) {
@@ -245,7 +245,7 @@ function checkOwnCode(dir) {
 // because the default is the skill the link leads to.
 function computeState(cwd, request, skillDir = OWN_SKILL) {
   checkOwnCode(skillDir);
-  const opened = openRequest(cwd, request, fingerprint(skillDir));
+  const opened = openRequest(cwd, request, fingerprint(fs.realpathSync.native(skillDir)));
   return opened.refused ? opened.state : completeState(opened, request);
 }
 

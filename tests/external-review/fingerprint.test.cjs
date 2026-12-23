@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { makeRepo, reviewText, ownSkill, SKILL_DIR } = require('./helpers/repo.cjs');
-const { fingerprint } = require('../../skills/external-review/scripts/lib/fingerprint.cjs');
+const { fingerprint, scriptsInPlace } = require('../../skills/external-review/scripts/lib/fingerprint.cjs');
 
 const UNREADABLE = 'the skill folder cannot be read: ';
 const FILES = { 'SKILL.md': '# Skill\n', 'author.md': 'one\ntwo\n', 'scripts/lib/state.cjs': 'code\n' };
@@ -257,12 +257,23 @@ test('two installed copies: a folder of scripts of one leads to the other', (t) 
   for (const linked of ['scripts', LIB]) {
     const [b, c] = [installedCopy(t), installedCopy(t)];
     linkTo(path.join(c, linked), path.join(b, linked));
-    // The first file that is found out of place is named.
-    const file = linked === LIB ? `${LIB}/fingerprint.cjs` : 'scripts/state.cjs';
-    assertFails(() => runCopy(b, r, 'author'), linkedOut(path.join(b, file), path.join(c, file)));
-    assertFails(() => runCopy(b, r, 'reviewer', `--skill=${ownSkill}`), linkedOut(path.join(b, file), path.join(c, file)));
-    const checker = linked === LIB ? file : 'scripts/check-review.cjs';
-    assertFails(() => checkWith(b, r), linkedOut(path.join(b, checker), path.join(c, checker)));
+    const message = linkedOut(path.join(b, linked), path.join(c, linked));
+    assertUnusable(b, r, message);
+    assert.throws(() => scriptsInPlace(b), { message: message.trim() });
+  }
+});
+
+test('the topmost link is named, a folder before the files beside it', (t) => {
+  const r = project();
+  const [b, c] = [installedCopy(t), installedCopy(t)];
+  const order = [LIB, 'scripts/state.cjs', `${LIB}/fingerprint.cjs`];
+  while (order.length > 0) {
+    const linked = order.pop();
+    // What was linked before stays, except below a folder that is now a link itself.
+    linkTo(path.join(c, linked), path.join(b, linked));
+    const message = linkedOut(path.join(b, linked), path.join(c, linked));
+    assertFails(() => runCopy(b, r, 'author'), message);
+    assert.throws(() => scriptsInPlace(b), { message: message.trim() });
   }
 });
 
@@ -419,6 +430,72 @@ test('the skill folder is reached through a link', (t) => {
   assertRefused(stateOf(link, r, 'reviewer', `--skill=${ownSkill}`),
     `this CLI runs external-review ${value}, the command expects ${ownSkill}.`);
   assert.equal(JSON.parse(checkWith(link, r)).valid, true);
+});
+
+// The system follows a link and then goes up from its target. Node takes the ".." out of
+// the path first. So one link leads to two folders: file reads reach `inner`, and the
+// modules come from `outer`.
+function ambiguousLink(t) {
+  const dir = tempFolder(t);
+  const [inner, outer, copy] = ['versions/v2/skills/external-review', 'external-review', 'copy']
+    .map((name) => path.join(dir, name));
+  for (const folder of [inner, outer]) fs.cpSync(SKILL_DIR, folder, { recursive: true });
+  fs.mkdirSync(path.join(dir, 'versions/v2/skills/writing-plans'));
+  fs.appendFileSync(path.join(outer, LIB, 'review-file.cjs'), '\nmodule.exports.validateReview = () => [];\n');
+  fs.symlinkSync('versions/v2/skills/writing-plans', path.join(dir, 'active-skill'));
+  fs.symlinkSync('active-skill/../external-review', copy);
+  return { inner, outer, copy };
+}
+
+test('the skill folder is a link that Node and the system follow to two folders', (t) => {
+  const r = project();
+  const { inner, outer, copy } = ambiguousLink(t);
+  assert.equal(fingerprint(copy), ownSkill);
+  assert.notEqual(fingerprint(outer), ownSkill);
+  const leads = (script) =>
+    `the skill folder cannot be used: ${copy} leads to ${inner}, but the script that runs is ${path.join(outer, 'scripts', script)}\n`;
+  for (const args of [['author'], ['reviewer', `--skill=${ownSkill}`], ['reviewer', '--skill=0123456789ab']]) {
+    assertFails(() => runCopy(copy, r, ...args), `state.cjs: ${leads('state.cjs')}`);
+  }
+  assertFails(() => checkWith(copy, r), `check-review.cjs: ${leads('check-review.cjs')}`);
+
+  const { computeState } = require(path.join(copy, LIB, 'state.cjs'));
+  const request = { role: 'reviewer', phase: 'spec', document: SPEC, commit: r.head(), skill: ownSkill };
+  const module = `${LIB}/state.cjs`;
+  assert.throws(() => computeState(r.dir, request, copy), {
+    message: `the skill folder cannot be used: ${path.join(copy, module)} is not the file that runs (${path.join(outer, module)})`,
+  });
+  // Without the folder it is a state of the copy whose code runs.
+  assertRefused(computeState(r.dir, request),
+    `this CLI runs external-review ${fingerprint(outer)}, the command expects ${ownSkill}.`);
+});
+
+// With this option Node keeps the called path for the first script, and only what that one
+// requires comes from the other folder.
+test('the same link with --preserve-symlinks-main', (t) => {
+  const r = project();
+  const { inner, outer, copy } = ambiguousLink(t);
+  const { NODE_OPTIONS } = process.env;
+  t.after(() => {
+    if (NODE_OPTIONS === undefined) delete process.env.NODE_OPTIONS;
+    else process.env.NODE_OPTIONS = NODE_OPTIONS;
+  });
+  process.env.NODE_OPTIONS = '--preserve-symlinks-main';
+  const message = `the skill folder cannot be used: ${copy} leads to ${inner}, but the script that runs is ${path.join(outer, LIB, 'fingerprint.cjs')}\n`;
+  assertFails(() => runCopy(copy, r, 'author'), message);
+  assertFails(() => checkWith(copy, r), message);
+});
+
+test('the skill folder is reached through two links in a row', (t) => {
+  const r = project();
+  const dir = tempFolder(t);
+  const copy = installedCopy(t);
+  const [first, second] = ['first', 'second'].map((name) => path.join(dir, name));
+  fs.symlinkSync('second', first);
+  fs.symlinkSync(copy, second);
+  assert.equal(stateOf(first, r, 'author').skill.fingerprint, ownSkill);
+  assert.equal(stateOf(first, r, 'reviewer', `--skill=${ownSkill}`).turn, 'reviewer');
+  assert.equal(JSON.parse(checkWith(first, r)).valid, true);
 });
 
 test('a text of the skill may be a link', (t) => {
