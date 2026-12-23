@@ -108,6 +108,12 @@ function approvalFault(top, phase, documents, { round, path: file, document }, f
   const { commit, base } = parsed.header;
   const reviewed = namedCommit(top, commit);
   if (reviewed === null) return fault('approval-unverifiable', `its commit ${commit} no longer exists`);
+  // A path that is missing here and in the parent below shows no difference
+  // there, as after a rename.
+  const absent = missingInputs(top, phase, documents, reviewed);
+  if (absent.length > 0) {
+    return fault('approval-invalid', `not in the reviewed commit ${commit}: ${absent.join(', ')}`);
+  }
   const start = phase === 'implementation' ? namedCommit(top, base) : null;
   if (phase === 'implementation' && start === null) {
     return fault('approval-unverifiable', `its base ${base} no longer exists`);

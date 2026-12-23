@@ -444,6 +444,44 @@ test('approval that names a branch instead of a commit', () => {
   assert.equal(s.phases.spec.approved, false);
 });
 
+test('approval of a document that the reviewed commit does not have under this name', () => {
+  const r = project();
+  const file = answer(r, 'spec', SPEC, 1);
+  const renamed = 'docs/superpowers/specs/2026-12-22-renamed-design.md';
+  const renamedReview = reviewPath('spec', renamed, 1);
+  r.git('mv', SPEC, renamed);
+  r.git('mv', file, renamedReview);
+  r.write(renamed, specText('500 MiB'));
+  r.commit('renamed');
+  for (const role of ROLES) {
+    const s = ask(r, 'spec', renamed, { role, commit: r.head() });
+    assert.deepEqual(codes(s), ['approval-invalid']);
+    assert.ok(s.problems[0].message.includes(renamedReview));
+    assert.ok(s.problems[0].message.includes(renamed));
+    assert.equal(s.phases.spec.approved, false);
+  }
+
+  record(r, renamedReview, 'reopens: spec');
+  assert.deepEqual(ask(r, 'spec', renamed, { role: 'reviewer', commit: r.head() }).problems, []);
+  answer(r, 'spec', renamed, 2, { recheck: [] });
+  assert.equal(ask(r, 'spec', renamed).phases.spec.approved, true);
+});
+
+test('approval committed together with the document it claims to have reviewed', () => {
+  const r = makeRepo();
+  r.write(CONFIG, '{}');
+  r.write(BRIEF, 'Uploads up to 5 MiB.\n');
+  r.commit('brief');
+  r.write(SPEC, specText());
+  answer(r, 'spec', SPEC, 1);
+  for (const role of ROLES) {
+    const s = askSpec(r, { role });
+    assert.deepEqual(codes(s), ['approval-invalid']);
+    assert.ok(s.problems[0].message.includes(SPEC));
+    assert.equal(s.phases.spec.approved, false);
+  }
+});
+
 test('a phase that is off reports no failed approval', () => {
   const r = project({ config: { mode: { spec: 'off' } }, plans: [PLAN] });
   answer(r, 'spec', SPEC, 1, { findings: [P2] });
@@ -855,6 +893,12 @@ test('retry refused: valid, committed, or answered', () => {
     'answered, not committed': (r) => review(r, 'spec', SPEC, 1, { findings: [P2], response: true }),
     'answered below an unclosed fence': (r) =>
       append(r, review(r, 'spec', SPEC, 1), '```js\nopen\n\n<!-- author-response -->\nNothing to answer.'),
+    'answered below an unclosed fence, with a code block in the response': (r) =>
+      append(r, review(r, 'spec', SPEC, 1),
+        '```js\nopen\n\n<!-- author-response -->\nFixed:\n\n```\nlimit = 6\n```\n\nDone.'),
+    'answered below two unclosed fences': (r) =>
+      append(r, review(r, 'spec', SPEC, 1),
+        '```js\nopen\n\n~~~\nopen too\n\n<!-- author-response -->\nFixed:\n\n```\nlimit = 6\n'),
   };
   for (const [name, make] of Object.entries(refused)) {
     const r = project();

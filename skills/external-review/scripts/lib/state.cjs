@@ -7,7 +7,7 @@ const path = require('node:path');
 
 const { tops, resolveCommit } = require('./git.cjs');
 const { PHASES, CLIS, loadConfig, effectiveMode, reviewerFor, configEdits } = require('./config.cjs');
-const { outsideFences, isAnswered, parseReview, validateReview } = require('./review-file.cjs');
+const { isAnswered, parseReview, validateReview } = require('./review-file.cjs');
 const {
   reviewPath, readAt, specOfPlan, sourcesOfSpec, hasOptOut, plansOfSpec,
 } = require('./documents.cjs');
@@ -118,13 +118,10 @@ function sameCommit(top) {
   };
 }
 
-// A response below a code block the reviewer never closed is one too: nobody may
-// overwrite it.
-function holdsResponse(text) {
-  const { unclosedAt } = outsideFences(text);
-  return isAnswered(text)
-    || (unclosedAt !== null && isAnswered(text.split('\n').slice(unclosedAt).join('\n')));
-}
+// Whether any line is the response marker, also one inside a code block. A block
+// the reviewer never closed can hide a real response, which must not be
+// overwritten, so a marker that is only quoted counts too.
+const holdsResponse = (text) => text.split('\n').some((line) => isAnswered(line));
 
 // The review file of the next round, checked against the request. The request
 // names commits for its own phase only, and may leave them out. A review is then
