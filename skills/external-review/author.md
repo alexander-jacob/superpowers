@@ -170,7 +170,9 @@ fix. Do these five steps in order. **Steps 1 and 2 come before your first edit.*
    reviewed again at that commit. Once they agree, commit the fixes by path,
    without the stale review file. If they change an approved document, its record
    goes into that phase's latest review file (section 8). Then print the command,
-   as `review-stale` in section 12 says.
+   as `review-stale` in section 12 says. After a `reopens` record, run the state
+   script first: an earlier phase may be due now, and then the command is for the
+   phase that `phase` names (section 9).
 
    If it reports nothing of the kind, append the response, section 6, also when
    there are no findings.
@@ -332,10 +334,12 @@ one that is due. Ask for that one, with its own document and its own grants.
   the plan as well when the plan is approved, because the plan was reviewed
   against the old spec. The record is `reopens: spec, plan`, even if the text of
   the plan stays as it is.
-- **A P3 fix or a wording change never reopens anything.** It gets one `keeps`
-  line with a reason for each affected phase, `keeps: spec (…)` and
-  `keeps: plan (…)`, and no confirming round. This holds also when those phases
-  have no rounds left: nothing is asked, because no round is needed.
+- **A P3 fix or a wording change to the spec or the plan never reopens anything.**
+  It gets one `keeps` line with a reason for each affected phase,
+  `keeps: spec (…)` and `keeps: plan (…)`, and no confirming round. This holds also
+  when those phases have no rounds left: nothing is asked, because no round is
+  needed. For the code of an approved implementation there is no `keeps`: every
+  change needs another round (section 8).
 - A reopened phase goes on with its next round number and uses up its own rounds.
   If it has none left, that is `cap-reached`: ask before you print a command.
 - When the reopened phase is approved and committed, look at its document. If the
