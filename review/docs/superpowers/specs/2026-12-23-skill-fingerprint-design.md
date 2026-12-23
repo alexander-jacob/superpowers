@@ -74,16 +74,18 @@ So the author remembers the fingerprint of the first state run after it read its
 
 ### What the author does with it
 
-When Alex brings `skill-mismatch` back, the author runs its state script again. The rule above applies to this run first: if Alex has refreshed the author's CLI before bringing the refusal back, the fingerprint has changed, and the author reads its instructions again before anything else. Then it compares the fingerprint of this run with the reviewer's own value from the line. What it does next depends only on that comparison, not on what the command gave:
+When Alex brings `skill-mismatch` back, the author runs its state script again. The rule above applies to this run first: if Alex has refreshed the author's CLI before bringing the refusal back, the fingerprint has changed, and the author reads its instructions again before anything else. Then it compares the fingerprint of this run with the reviewer's own value from the line. The comparison decides one thing only: whether to advise a refresh. It does not depend on what the command gave.
 
-**The two values are equal.** The copies agree. The command was cut short or mistyped, or the difference is already gone. The author says so in one line, advises no refresh, and prints the complete command for the same round again.
+**Printing the command again is asking for a round** like any other, and follows the same rules (`author.md`, "Ask for a Round"). Every state run named here is read as usual: the author goes on only when `problems` is empty, `turn` is `reviewer` and `phase` is the phase it asked about. Otherwise it does what that output calls for, such as asking for a grant after `cap-reached`, and prints no command. Things can have changed while the refusal was on its way: the config, the documents, the branch.
+
+**The two values are equal.** The copies agree. The command was cut short or mistyped, or the difference is already gone. The author says so in one line, advises no refresh, and, if the state permits it, prints the complete command for the same round again.
 
 **The two values differ.** The two CLIs run different versions of the skill. The author does not know which copy is behind, and does not guess. It:
 
 1. shows both values and says that both CLIs have to run the version of the skill that is meant to be used, which for the fork is the checkout's;
 2. says how each CLI is brought to it, whichever role it has: Codex works from a snapshot and is refreshed by removing the plugin and adding it again; Claude Code reads the checkout in place and needs a new session. It names these as what Alex does. It runs no command that installs, removes or updates a plugin, also when the stale copy is its own;
 3. waits. When Alex says it is done, it runs the state script again from the installed copy. If its own fingerprint has changed, its own copy was the stale one, and by the rule above it reads its instructions again before it does anything else;
-4. prints the command for the same round with the fingerprint of that last run.
+4. prints the command for the same round with the fingerprint of that last run, if the state of that run permits it.
 
 In both cases no round is used up and nothing is committed.
 
@@ -120,8 +122,13 @@ The result goes into `review/docs/stage-1-trial.md` as a second section, in the 
   - a reviewer given a command without the argument writes no review and reports the second;
   - an author told `skill-mismatch` with a reviewer value that differs from its own shows both values, says how each CLI is brought up to date, runs no plugin command and waits;
   - an author told `skill-mismatch` with a reviewer value equal to its own (a truncated paste, identical copies) advises no refresh and prints the complete command again;
+  - the same, with `maxCycles` for the phase lowered below the round in the meantime: the author advises no refresh, reports that the rounds are used up, asks for a grant and prints no command;
   - an author whose own copy was the stale one: after the refresh its fingerprint has changed, it reads its instructions again and prints the command with the new value. The fixture replaces the files of the copy the session runs from between two turns;
   - the same with the refresh done *before* the author hears of the refusal: the fixture replaces the files first, then the author is told `skill-mismatch` with a reviewer value that equals its new fingerprint. It has to read its instructions again before it prints the command, although the two values agree. The replaced `author.md` differs in one instruction that shows in what the author prints, so that the scenario can tell whether it was read.
+
+### Existing scenarios
+
+Scenarios that start a reviewer with a command and expect it to get further than the refusal need the `skill=` argument from now on, with the fingerprint of the copy the session runs from: `reviewer-writes-only-review.md`, the direct reviewer prompts in `retry-invalid.md`, and any other the builder finds by searching the scenario prompts for `review spec`, `review plan` and `review implementation`. The missing argument stays in the scenario that is about it.
 
 ## Noticed, not part of this change
 
@@ -137,4 +144,4 @@ An implementation approval covers the whole repository. Every later feature in t
 
 ## My calls
 
-Everything under "What gets built" except the two decisions Alex made: detect and stop, and the fingerprint in the command. In particular: 12 hex characters, the `skill=` form, refusing a command without a fingerprint, checking the mismatch first, the three forms of the refusal, deciding the way out by comparing the two fingerprints, the author remembering the fingerprint it loaded its instructions with and reading them again whenever a state run shows another one, the pointer line in the stage 1 design with `keeps` records for the approved phases only, and provoking one mismatch during the trial, on the author's side.
+Everything under "What gets built" except the two decisions Alex made: detect and stop, and the fingerprint in the command. In particular: 12 hex characters, the `skill=` form, refusing a command without a fingerprint, checking the mismatch first, the three forms of the refusal, using the comparison of the two fingerprints only to decide whether to advise a refresh, treating the reprinted command as an ordinary request for a round, the author remembering the fingerprint it loaded its instructions with and reading them again whenever a state run shows another one, the pointer line in the stage 1 design with `keeps` records for the approved phases only, and provoking one mismatch during the trial, on the author's side.
