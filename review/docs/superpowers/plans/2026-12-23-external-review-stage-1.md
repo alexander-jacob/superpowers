@@ -1,0 +1,827 @@
+# External Review, Stage 1 (Manual Mode) Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** With `.superpowers.review.json` in a project, the spec, the plan and the implementation each repeat an external review by the other CLI until it approves, and Alex types no path.
+
+**Architecture:** One new skill folder, `skills/external-review/`, holds the instructions for both roles and two Node scripts. `state.cjs` reads the config, the documents, the review files and Git, and reports as JSON whose turn it is and what stands in the way. `check-review.cjs` validates one review file. The skill text only acts on what the scripts report. Three one-line pointers in upstream skills send a session to the new skill at each phase end.
+
+**Tech Stack:** Node 20 (`.cjs`, built-in modules only: `node:fs`, `node:path`, `node:child_process`, `node:test`, `node:assert`), Git, Markdown.
+
+**Spec:** [`review/docs/superpowers/specs/2026-12-22-external-review-design.md`](../specs/2026-12-22-external-review-design.md)
+
+## Global Constraints
+
+- No third-party dependencies. Scripts are `.cjs` and use only Node's built-in modules. The repo's `package.json` has `"type": "module"`, so every script and test file ends in `.cjs`.
+- New behavior lives in new files. The only changes to upstream files are the pointers of Task 8. Upstream text is never reworded, reformatted or moved.
+- A project without `.superpowers.review.json` behaves exactly as upstream superpowers.
+- An invalid config or review file never counts as approval, and an invalid config never counts as "off".
+- Documents for this work go under `review/docs/`. Tests go under `tests/external-review/`. Nothing named `test-*.md` or `CREATION-LOG.md` goes under `skills/` (`tests/skill-layout/` fails on it).
+- `skills/external-review/SKILL.md` stays under 20,000 bytes (`tests/skill-size/`).
+- Skill text names no CLI as author or reviewer. It says "the author", "the reviewer", "the other CLI".
+- Skill text is developed with `superpowers:writing-skills`.
+- Header keys and values of a review file are English. Fixed markers, copied exactly: `<!-- recheck -->`, `<!-- author-response -->`, `<!-- external-review: off -->`, `**Sources:**`, `**Spec:**`.
+- Defaults: `enabled` `true`, `mode` `manual`, `maxCycles` 4 / 4 / 6 (spec / plan / implementation).
+- Everything stays on the branch `review` of `alexander-jacob/superpowers`. No pull request against `obra/superpowers`.
+- Run all script tests with `node --test tests/external-review/*.test.cjs`.
+
+## Review Focus
+
+Inputs the spec implies but does not list as tests. Each has a test in the task named.
+
+1. **Short and long commit ids.** The author prints a short id, the reviewer may write a short or a full one in the header. Both must match the same commit, and an id that names no commit is an error, not a mismatch that looks like a stale review. (Task 2)
+2. **Running from a subfolder, and paths with spaces.** Both sides may run the scripts from below the project root, and a document path may contain a space. Paths in the JSON are always relative to the worktree's top folder. (Task 5)
+3. **Line endings and stray whitespace.** A reviewer CLI may write CRLF or trailing spaces in the header and the tables. The file is read the same way as with LF. (Task 2)
+4. **A heading that is almost a finding.** `### 1. P2 - title` (hyphen for `·`) or `### 1 · P2` is not counted silently as "no finding". The check names the line and says what form is expected. (Task 2)
+5. **No repository, no commit, detached HEAD.** The state script answers with one clear line on stderr and exit code 2, never with a stack trace. On a detached `HEAD` it works as usual. (Task 5)
+
+## File Structure
+
+| File | Responsibility |
+|---|---|
+| `skills/external-review/scripts/lib/git.cjs` | run Git, find the two top folders |
+| `skills/external-review/scripts/lib/config.cjs` | find, parse and validate the config file |
+| `skills/external-review/scripts/lib/review-file.cjs` | parse and validate one review file |
+| `skills/external-review/scripts/lib/documents.cjs` | review file paths, `**Spec:**`, `**Sources:**`, opt-out marker |
+| `skills/external-review/scripts/lib/inputs.cjs` | what a phase's verdict covers, and whether it changed |
+| `skills/external-review/scripts/lib/state.cjs` | phases, turns, rounds, caps, approval, reopening, request checks |
+| `skills/external-review/scripts/state.cjs` | command line for `lib/state.cjs` |
+| `skills/external-review/scripts/check-review.cjs` | command line for `lib/review-file.cjs` |
+| `skills/external-review/SKILL.md`, `author.md`, `reviewer.md` | the skill |
+| `review/scripts/check-pointers.cjs` | verifies the pointers in the upstream files |
+| `review/docs/pointers.md`, `install.md`, `rebase.md` | notes for the fork |
+| `tests/external-review/helpers/repo.cjs` | fixture repositories and review text for tests |
+| `tests/external-review/*.test.cjs` | script tests |
+| `tests/external-review/scenarios/*.md` | skill behavior scenarios |
+
+Words used below: **top** is `git rev-parse --show-toplevel` of the current directory. **Main top** is the folder of the first entry of `git worktree list --porcelain`. **Answered** means the version of a review file in `HEAD` contains `<!-- author-response -->`. A **phase** is one of `spec`, `plan`, `implementation`, always in that order.
+
+---
+
+### Task 1: Git helpers, fixture repositories and the config file
+
+**Files:**
+- Create: `skills/external-review/scripts/lib/git.cjs`
+- Create: `skills/external-review/scripts/lib/config.cjs`
+- Create: `tests/external-review/helpers/repo.cjs`
+- Test: `tests/external-review/config.test.cjs`
+
+**Interfaces:**
+- Produces, `git.cjs`:
+  - `git(cwd: string, args: string[]) -> string` runs Git with `execFileSync`, returns stdout without the trailing newline, throws `GitError` (with `.stderr`) on a non-zero exit.
+  - `tryGit(cwd, args) -> string | null` is the same but returns `null` on a non-zero exit.
+  - `tops(cwd) -> { top: string, mainTop: string }`. Throws `GitError` outside a working tree.
+  - `resolveCommit(cwd, id: string) -> string | null` is the full id of `<id>^{commit}`, or `null`.
+- Produces, `config.cjs`:
+  - `PHASES = ['spec', 'plan', 'implementation']`, `CLIS = ['claude', 'codex']`, `CONFIG_NAME = '.superpowers.review.json'`
+  - `parseConfig(text: string) -> { ok: true, config: Config } | { ok: false, errors: string[] }`
+  - `Config = { enabled: boolean, mode: Record<Phase, 'manual'|'auto'|'off'>, maxCycles: Record<Phase, number>, reviewer: { claude?: { model?: string, effort?: string }, codex?: { model?: string, effort?: string } } }`, with every default filled in.
+  - `loadConfig(cwd) -> { status: 'none' } | { status: 'invalid', path, errors } | { status: 'ok', path, source: 'worktree'|'main', config }`
+  - `effectiveMode(config: Config, phase) -> 'manual'|'auto'|'off'`, which is `'off'` for every phase when `enabled` is `false`.
+  - `reviewerFor(config: Config, authorCli: 'claude'|'codex') -> { cli: 'claude'|'codex', model?: string, effort?: string }`, where `cli` is the other one.
+  - `configEdits(cwd) -> { tracked: boolean, staged: boolean, unstaged: boolean }` for the config file in **top**.
+- Produces, `helpers/repo.cjs`:
+  - `makeRepo() -> Repo` creates a repository in a new temp folder with one empty first commit, `user.name` and `user.email` set locally and the branch named `main`.
+  - `Repo = { dir, git(...args) -> string, write(relPath, text), commit(message, ...paths) -> shortId, head() -> shortId, addWorktree(branch) -> Repo, cleanup() }`. `commit` with no paths commits everything (`git add -A`), with paths it commits by path. `addWorktree` creates a linked worktree in a second temp folder on a new branch.
+  - `reviewText(opts) -> string` builds a review file. `opts = { phase, round, commit, base?, verdict, findings?: [{ severity: 'P0'..'P3', title }], recheck?: [{ id, status }], upheld?: string[], response?: { rows?: [{ finding, decision }], records?: string[] } | true, open? }`. `open` is counted from `findings` unless given. `response: true` writes the marker and one line.
+
+- [ ] **Step 1: Write `helpers/repo.cjs`** as specified above. Register `cleanup` with `process.on('exit')` so a failing test leaves nothing behind.
+
+- [ ] **Step 2: Write the failing tests** in `config.test.cjs`, one `test()` per row:
+
+| Test | Setup | Expected |
+|---|---|---|
+| none | no file | `loadConfig(dir).status === 'none'` |
+| defaults | `{}` | `enabled === true`, every `mode` `'manual'`, `maxCycles` `{ spec: 4, plan: 4, implementation: 6 }`, `reviewer` `{}` |
+| mode as one value | `{"mode":"off"}` | all three phases `'off'` |
+| mode per phase, one missing | `{"mode":{"spec":"off"}}` | `spec` `'off'`, the other two `'manual'` |
+| maxCycles partly given | `{"maxCycles":{"plan":2}}` | `{ spec: 4, plan: 2, implementation: 6 }` |
+| unknown key | `{"modes":"manual"}` | `ok === false`, the error names `modes` |
+| unknown mode value | `{"mode":"sometimes"}` | invalid |
+| maxCycles not a whole number of 1 or more | `0`, `2.5`, `"4"` | invalid, each |
+| enabled false keeps modes | `{"enabled":false,"mode":{"spec":"auto"}}` | `config.mode.spec === 'auto'` and `effectiveMode(config, p) === 'off'` for all three |
+| enabled missing | `{"mode":"manual"}` | `enabled === true` |
+| enabled not boolean | `{"enabled":"no"}`, `{"enabled":0}` | invalid |
+| invalid file that says disabled | `{"enabled":false,"modes":1}` | invalid |
+| reviewer for both directions | entries for `codex` and `claude` | `reviewerFor(c,'claude')` deep-equals `{ cli:'codex', model, effort }` of the `codex` entry, and the reverse |
+| reviewer entry missing | only `codex` given | `reviewerFor(c,'codex')` deep-equals `{ cli: 'claude' }` |
+| reviewer old flat form | `{"reviewer":{"model":"x"}}` | invalid |
+| reviewer unknown CLI | `{"reviewer":{"gemini":{}}}` | invalid |
+| reviewer unknown inner key, non-string value | `{"reviewer":{"codex":{"speed":1}}}`, `{"reviewer":{"codex":{"model":5}}}` | invalid |
+| not JSON, trailing comma, BOM | each | first two invalid with the parser's message, a leading BOM is ignored |
+| only in main worktree | file untracked in main, linked worktree has none | from the worktree: `status 'ok'`, `source 'main'` |
+| worktree wins | different valid files in both | `source 'worktree'` and its values |
+| invalid in worktree over valid in main | | `status 'invalid'`, no fallback |
+| configEdits, clean tracked file | committed, untouched | `{ tracked: true, staged: false, unstaged: false }` |
+| configEdits, unstaged | committed, then edited | `unstaged: true` |
+| configEdits, reformatted | committed, same settings with other whitespace | `unstaged: true` |
+| configEdits, staged and taken back | `enabled:false` staged, working copy restored to the committed text | `staged: true, unstaged: true` |
+| configEdits, untracked | file never added | `{ tracked: false, staged: false, unstaged: false }` |
+
+- [ ] **Step 3: Run the tests and see them fail**
+
+Run: `node --test tests/external-review/*.test.cjs`
+Expected: FAIL, `Cannot find module '.../lib/config.cjs'`
+
+- [ ] **Step 4: Implement `git.cjs` and `config.cjs`** with the signatures above. `configEdits` uses `git ls-files --error-unmatch`, `git diff --cached --quiet` and `git diff --quiet`, each for the one path.
+
+- [ ] **Step 5: Run the tests and see them pass**
+
+Run: `node --test tests/external-review/*.test.cjs`
+Expected: PASS, 0 failures
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add skills/external-review/scripts/lib/git.cjs skills/external-review/scripts/lib/config.cjs tests/external-review
+git commit -m "external-review: config file and git helpers"
+```
+
+---
+
+### Task 2: The review file
+
+**Files:**
+- Create: `skills/external-review/scripts/lib/review-file.cjs`
+- Create: `skills/external-review/scripts/check-review.cjs`
+- Test: `tests/external-review/review-file.test.cjs`
+
+**Interfaces:**
+- Consumes: `resolveCommit` from Task 1, `reviewText` from the helper.
+- Produces:
+  - `parseReview(text: string) -> Parsed`
+  - `Parsed = { errors: string[], header: { phase, round: number, commit: string, base?: string, verdict: 'approved'|'changes-required', open: { P0, P1, P2, P3 }, upheld: string[] } | null, findings: [{ number, severity, title, line }], recheck: [{ id: string, status: 'resolved'|'accepted'|'ruled'|'open', carriedBy?: number }] | null, response: { rows: [{ finding: number, decision: 'fixed'|'rejected'|'declined' }], records: [{ kind: 'reopens'|'keeps', phases: Phase[], line: number }] } | null }`
+  - `validateReview(parsed: Parsed, expected: { phase, round, commit: string, base?: string }, previous: Parsed | null, sameCommit: (a: string, b: string) => boolean | null) -> string[]` returns the list of errors, empty when valid. `expected.commit` and `expected.base` are full ids. `sameCommit` returns `null` when an id names no commit.
+  - Command line: `node check-review.cjs <review-file> --phase <phase> --round <n> --commit <id> [--base <id>] [-C <dir>]` prints `{ "valid": boolean, "errors": [], "verdict", "open", "upheld", "answered": boolean }` and exits 0 when valid, 1 when invalid, 2 on a usage error. It finds the previous round's file by replacing the round number in the file name.
+
+Parsing rules, which the tests alone do not fix:
+
+- The text is read with `\r\n` turned into `\n` and trailing whitespace of each line dropped.
+- The header is the block between the first line `---` and the next `---`. Each line is `key: value`. `#` and what follows it on a line is a comment. Only the seven keys of the spec are allowed. `open` has the form `{ P0: 0, P1: 0, P2: 2, P3: 1 }` with all four keys. `upheld` is a JSON array of strings of the form `"<round>.<number>"`.
+- `base` must be present for `implementation` and absent otherwise.
+- A finding is a line matching `^### (\d+)\. P([0-3]) · (.+)$`. A line that starts with `### ` followed by a digit and does not match is an error that quotes the line and shows the expected form. Findings must be numbered 1, 2, 3 … without gaps.
+- The recheck is the first table after the line `<!-- recheck -->`. Only the first two columns are read. A status cell is `resolved`, `accepted`, `ruled` or `open: N`.
+- Everything from the line `<!-- author-response -->` on is the response. Rows of its first table whose first cell is a number are decisions. A line matching `^(reopens|keeps): (.+)$` is a record. The phases are the comma-separated words before an optional `(`. Findings, recheck and header are read only above the marker.
+
+Validity, in the spec's words: the header parses; `phase` and `round` are the expected ones; `commit` (and `base`) name the expected commits; `open` matches the finding headings per severity; from round 2 on the recheck exists and has exactly one row for every finding of the previous review, with ids `<previous round>.<number>`; every `open: N` names a finding number of this review; `upheld` lists exactly those previous findings whose decision in the previous response is `rejected` and whose recheck status is `open: N` with finding N at P2 or worse; `verdict` is `approved` exactly when `open` has no P0 to P2 and `upheld` is empty.
+
+- [ ] **Step 1: Write the failing tests**, one `test()` per row. `v(...)` stands for `validateReview(parseReview(reviewText(...)), expected, previous, sameCommit)`.
+
+| Test | Input | Expected |
+|---|---|---|
+| round 1, valid | 2 × P2, 1 × P3, `changes-required` | `[]` |
+| approved with one P3 | 1 × P3, `approved` | `[]` |
+| P3 only but changes-required | 1 × P3, `changes-required` | one error about the verdict |
+| P2 but approved | 1 × P2, `approved` | one error about the verdict |
+| open does not match headings | `open` says P2: 1, two P2 headings | error |
+| wrong phase, wrong round | | one error each |
+| commit differs | `sameCommit` returns `false` | error that names both ids |
+| commit unknown | `sameCommit` returns `null` | error "names no commit", worded differently from the previous one |
+| base missing on implementation, base present on spec | | error each |
+| wrong base | implementation, `base` differs | error |
+| unknown header key | `reviewer: x` | error |
+| recheck missing in round 2 | | error |
+| recheck lacks a row | previous had 3 findings, 2 rows | error naming the missing id |
+| recheck `open: 2` without finding 2 | | error |
+| all fixes worked, nothing new | round 2, all `resolved`, no findings, `approved` | `[]` |
+| approved but recheck says open | `open: 1`, finding 1 is P2, verdict `approved` | error |
+| upheld `"1.1"` and `"1.10"` | previous has 10 findings, 1 and 10 `rejected`, both `open: N` at P2 | `[]`, and swapping one for `"1.2"` is an error |
+| upheld missing | previous finding 3 `rejected`, recheck `open: 1` at P2, `upheld: []` | error |
+| upheld listed but only a failed fix | previous finding 3 `fixed`, recheck `open: 1`, `upheld: ["1.3"]` | error |
+| ruling accepted | previous finding 2 `rejected`, recheck `ruled`, `upheld: []`, `approved` | `[]` |
+| required fix failed | previous finding 2 `fixed`, recheck `open: 1` at P2, `upheld: []` | `[]` with `changes-required`, error with `approved` |
+| CRLF and trailing spaces | a valid file with `\r\n` and spaces after header values and table cells | `[]` |
+| almost a finding | `### 1. P2 - title` | error that quotes the line and contains `### N. P<0-3> · <title>` |
+| numbering gap | findings 1 and 3 | error |
+| response parsed | rows `1 fixed`, `2 rejected`, `4 declined`, then `reopens: spec, plan` and `keeps: spec (wording only)` | `rows` and `records` deep-equal the expected arrays |
+| response with no findings | marker and one line | `response` is `{ rows: [], records: [] }` |
+| a finding heading below the marker | | not counted |
+| real files | `review/docs/superpowers/specs/2026-12-22-external-review-design.review-N.md` for N = 3 to 7, each with the previous file and its own `phase`, `round`, `commit` as expected | `[]` for each, and file 4 has one record `{ kind: 'reopens', phases: ['spec'] }`. Review 2 predates the recheck table and is expected to fail with the "recheck missing" error. If one of 3 to 7 fails, find out whether the parser or the file is wrong, and report it instead of bending the parser. |
+| command line | a valid file, an invalid file, a missing argument | exit codes 0, 1, 2, and `JSON.parse(stdout).valid` matches |
+
+- [ ] **Step 2: Run the tests and see them fail**
+
+Run: `node --test tests/external-review/*.test.cjs`
+Expected: FAIL, `Cannot find module '.../lib/review-file.cjs'`
+
+- [ ] **Step 3: Implement `review-file.cjs` and `check-review.cjs`** as specified. `check-review.cjs` builds `sameCommit` from `resolveCommit`.
+
+- [ ] **Step 4: Run the tests and see them pass**
+
+Run: `node --test tests/external-review/*.test.cjs`
+Expected: PASS, 0 failures
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/external-review/scripts/lib/review-file.cjs skills/external-review/scripts/check-review.cjs tests/external-review/review-file.test.cjs
+git commit -m "external-review: review file parser and check"
+```
+
+---
+
+### Task 3: Documents
+
+**Files:**
+- Create: `skills/external-review/scripts/lib/documents.cjs`
+- Test: `tests/external-review/documents.test.cjs`
+
+**Interfaces:**
+- Consumes: `git`, `tryGit` from Task 1.
+- Produces (all paths relative to **top**, with `/`):
+  - `reviewPath(phase, document: string, round: number) -> string`. `spec`: `X.md` becomes `X.review-N.md`. `plan`: `X.md` becomes `X.plan-review-N.md`. `implementation`: `X.md` becomes `X.implementation-review-N.md`, where `X.md` is the plan.
+  - `listReviews(top, phase, document) -> [{ round, path, inHead: boolean, answeredInHead: boolean, dirty: boolean }]`, sorted by round. It finds files in the working tree and in `HEAD`. `dirty` is true when the working copy differs from `HEAD` or the file is not in `HEAD`.
+  - `readAt(top, commit: string | null, path) -> string | null`, where `null` as commit reads the working tree.
+  - `specOfPlan(planText: string, planPath: string) -> string | null` reads the first line that starts with `**Spec:**`. A Markdown link is resolved relative to the plan's folder. A bare path or one in backticks is taken as relative to **top**.
+  - `sourcesOfSpec(specText: string, specPath: string) -> string[]` returns the targets of all Markdown links on the first line that starts with `**Sources:**`, resolved relative to the spec's folder, without `#fragment`. No such line gives `[]`.
+  - `hasOptOut(specText: string) -> boolean` is true when a line contains `<!-- external-review: off -->`.
+
+- [ ] **Step 1: Write the failing tests**
+
+| Test | Expected |
+|---|---|
+| review paths | `reviewPath('spec','docs/superpowers/specs/2026-12-22-foo-design.md',2)` is `docs/superpowers/specs/2026-12-22-foo-design.review-2.md`; plan and implementation of `docs/superpowers/plans/2026-12-23-foo.md` round 1 are `….plan-review-1.md` and `….implementation-review-1.md` |
+| spec of a plan, link form | plan in `docs/superpowers/plans/`, line `**Spec:** [x](../specs/2026-12-22-foo-design.md)` gives `docs/superpowers/specs/2026-12-22-foo-design.md` |
+| spec of a plan, plain and backtick form | `**Spec:** docs/superpowers/specs/a-design.md` and the same in backticks give that path |
+| plan dated differently from its spec | plan `2026-12-23-foo.md` linking spec `2026-12-22-foo-design.md` is found (no guessing from dates) |
+| no Spec line | `null` |
+| sources | two links on the line, one with `#L3` | both paths, fragment removed |
+| no Sources line | `[]` |
+| opt-out marker | present, absent | `true`, `false` |
+| listReviews | rounds 1 and 2 committed and answered, round 3 untracked | three entries, `answeredInHead` `true, true, false`, `inHead` `true, true, false`, `dirty` `false, false, true` |
+| listReviews ignores other phases | a `.plan-review-1.md` next to the plan is not listed for `implementation` |
+| a path with a space | `docs/my specs/a-design.md` works in `reviewPath`, `listReviews` and `readAt` |
+
+- [ ] **Step 2: Run the tests and see them fail**
+
+Run: `node --test tests/external-review/*.test.cjs`
+Expected: FAIL, `Cannot find module '.../lib/documents.cjs'`
+
+- [ ] **Step 3: Implement `documents.cjs`**
+
+- [ ] **Step 4: Run the tests and see them pass**
+
+Run: `node --test tests/external-review/*.test.cjs`
+Expected: PASS, 0 failures
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/external-review/scripts/lib/documents.cjs tests/external-review/documents.test.cjs
+git commit -m "external-review: document and review file lookup"
+```
+
+---
+
+### Task 4: What a verdict covers, and stale reviews
+
+**Files:**
+- Create: `skills/external-review/scripts/lib/inputs.cjs`
+- Test: `tests/external-review/inputs.test.cjs`
+
+**Interfaces:**
+- Consumes: `git`, `tryGit` (Task 1); `listReviews`, `readAt`, `sourcesOfSpec` (Task 3).
+- Produces:
+  - `Docs = { spec: string | null, plan: string | null }`
+  - `changedInputs(top, phase, docs: Docs, from: string, to: string) -> string[]` returns the paths of the phase's artifact and reference documents that differ between the two commits.
+  - `uncommittedInputs(top, phase, docs: Docs) -> { staged: string[], unstaged: string[] }` for the same set of paths. Untracked files are not listed.
+  - `missingInputs(top, phase, docs: Docs, commit: string) -> string[]` returns the spec, plan and source paths the phase needs that do not exist in the commit.
+
+Which paths count, from the spec's table in "Stale reviews":
+
+| Phase | Paths |
+|---|---|
+| `spec` | the spec, and the files on its `**Sources:**` line. The line is read from the spec at `from` and at `to`, and the union counts. |
+| `plan` | the plan and the spec |
+| `implementation` | every path that differs, except the review files of this feature (all three kinds, found by name pattern from `docs`). The spec and the plan count, as reference documents. |
+
+- [ ] **Step 1: Write the failing tests**
+
+| Test | Setup | Expected |
+|---|---|---|
+| spec, source changed | brief on the `**Sources:**` line changes 5 MiB to 10 MiB after the reviewed commit | `changedInputs` lists the brief |
+| spec, unrelated note changed | a file not on the line changes | `[]` |
+| spec, plan committed later | | `[]` |
+| spec, Sources line itself gains a file that also changed | | lists it |
+| plan, spec changed | | lists the spec |
+| plan, unrelated commit | | `[]` |
+| implementation, code commit | `upload.js` changes | lists `upload.js` |
+| implementation, only review files changed | | `[]` |
+| implementation, spec changed | | lists the spec |
+| staged and unstaged edit to the spec | one of each, in two tests | `staged` or `unstaged` lists the spec |
+| implementation, untracked file | | both lists empty |
+| implementation, uncommitted config edit | tracked `.superpowers.review.json` edited | `unstaged` lists it |
+| missing inputs | implementation at a commit without the plan; at one without the spec | lists the missing path |
+
+- [ ] **Step 2: Run the tests and see them fail**
+
+Run: `node --test tests/external-review/*.test.cjs`
+Expected: FAIL, `Cannot find module '.../lib/inputs.cjs'`
+
+- [ ] **Step 3: Implement `inputs.cjs`** with `git diff --name-only <from> <to>`, `git diff --name-only --cached` and `git diff --name-only`, filtered to the paths above.
+
+- [ ] **Step 4: Run the tests and see them pass**
+
+Run: `node --test tests/external-review/*.test.cjs`
+Expected: PASS, 0 failures
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/external-review/scripts/lib/inputs.cjs tests/external-review/inputs.test.cjs
+git commit -m "external-review: inputs of a verdict and stale checks"
+```
+
+---
+
+### Task 5: The state script: phases, turns, rounds, caps
+
+**Files:**
+- Create: `skills/external-review/scripts/lib/state.cjs`
+- Create: `skills/external-review/scripts/state.cjs`
+- Test: `tests/external-review/state-turns.test.cjs`
+
+**Interfaces:**
+- Consumes: everything from Tasks 1 to 4.
+- Produces:
+  - `computeState(cwd: string, request: Request) -> State`
+  - `Request = { role: 'author'|'reviewer', phase: Phase, document: string, commit?: string, base?: string, head?: string, cli?: 'claude'|'codex', extraRounds?: number }`. `document` is the spec for `spec` and the plan otherwise, relative to **top** or absolute. For `implementation`, `base` and `head` replace `commit`.
+  - Command line: `node state.cjs --role <role> --phase <phase> --document <path> [--commit <id>] [--base <id> --head <id>] [--cli claude|codex] [--extra-rounds <n>] [-C <dir>]`. It prints `State` as JSON and exits 0. On a usage error, outside a working tree, or in a repository without a commit, it prints one line to stderr and exits 2.
+
+```js
+State = {
+  config: { status: 'none'|'invalid'|'ok', path?, source?, errors?: string[], enabled?, mode?, maxCycles?,
+            edits?: { tracked, staged, unstaged } },
+  reviewer: { cli, model?, effort? } | null,        // only when request.cli is given and config is ok
+  documents: { spec: string|null, plan: string|null, sources: string[], optOut: boolean,
+               inHead: { spec: boolean, plan: boolean } },
+  phases: { [phase]: { mode, approved: boolean, reopened: boolean, used: number, max: number, left: number } },
+  phase: Phase | null,           // the phase under review, null when none is due
+  round: number | null,          // the round the next or the pending review has
+  reviewFile: string | null,     // path of that round's file
+  earlierReviews: string[],      // answered review files of this phase, oldest first
+  turn: 'author' | 'reviewer' | 'none',
+  review: { valid: boolean, errors: string[], verdict?, open?, upheld?: string[] } | null,   // the pending file, if one exists
+  problems: [{ code: string, message: string }],
+}
+```
+
+Rules, in the order they are applied:
+
+1. **Config.** `none`: return at once with `turn: 'none'` and no problems. `invalid`: problem `config-invalid`, `turn: 'none'`.
+2. **Documents.** For `spec`, `documents.spec` is the request's document. Otherwise `documents.plan` is the document and `documents.spec` comes from `specOfPlan`. `optOut` is read from the spec in the working tree.
+3. **Mode of a phase** is `effectiveMode`, and `'off'` for all three when `optOut` is true.
+4. **Used rounds** of a phase: the number of its review files that are answered, plus one when a further file exists that is valid for its round. `max` is `maxCycles[phase]` plus `extraRounds` when the phase is the requested one. `left = max - used`.
+5. **Approved** (Task 6 adds reopening and unrecorded changes): the phase's latest review file is answered and its verdict is `approved`.
+6. **Phase under review:** the first phase that is not `off` and not approved. `null` when there is none, then `turn: 'none'`.
+7. **Round and turn**, for that phase, with `n` the number of answered files:
+   - no file for round `n + 1`: `round = n + 1`, `turn = 'reviewer'`;
+   - a file for round `n + 1` that is valid for the request: `round = n + 1`, `turn = 'author'`;
+   - a file for round `n + 1` that is not valid: `round = n + 1`, `turn = 'reviewer'`, problem `review-invalid` with the errors (Task 6 adds when it may be replaced).
+
+   "Valid for the request" means `validateReview` returns `[]` with `expected` built from the request: for the author, `commit` (or `base` and `head`) are the ones it asked to have reviewed.
+8. **Cap:** when a further round is needed and none is left, problem `cap-reached`. A further round is needed when `turn` is `'reviewer'` and `left < 1`, or when `turn` is `'author'`, the pending review is `changes-required` and `left < 1`.
+9. **Upheld:** when `turn` is `'author'` and the pending review's `upheld` is not empty, problem `upheld` naming the ids.
+10. **Nothing to review:** when the requested document does not exist in the working tree, or `specOfPlan` finds no spec, problem `artifact-missing` naming what is missing.
+
+All paths in `State` are relative to **top**.
+
+- [ ] **Step 1: Write the failing tests.** Each builds a fixture with `makeRepo()` and calls `computeState`. Example of the style:
+
+```js
+test('approved review with one P3, not yet committed: author turn, no extra round', () => {
+  const r = makeRepo();
+  r.write('.superpowers.review.json', '{}');
+  r.write(SPEC, '# Foo\n');
+  const c = r.commit('spec');
+  r.write(reviewPath('spec', SPEC, 1),
+    reviewText({ phase: 'spec', round: 1, commit: c, verdict: 'approved', findings: [{ severity: 'P3', title: 't' }] }));
+  const s = computeState(r.dir, { role: 'author', phase: 'spec', document: SPEC, commit: c });
+  assert.equal(s.turn, 'author');
+  assert.equal(s.round, 1);
+  assert.equal(s.phases.spec.approved, false);
+  assert.equal(s.phases.spec.used, 1);
+  assert.deepEqual(s.problems, []);
+});
+```
+
+| Test | Setup | Expected |
+|---|---|---|
+| no config | | `config.status 'none'`, `turn 'none'`, `problems []` |
+| invalid config | | problem `config-invalid`, `turn 'none'` |
+| spec, nothing yet | spec committed | `phase 'spec'`, `round 1`, `turn 'reviewer'`, `reviewFile` is the round 1 path |
+| spec, review 1 pending | valid `changes-required` file, untracked | `turn 'author'`, `round 1`, `review.valid true` |
+| spec, review 1 answered | committed with response, `changes-required` | `turn 'reviewer'`, `round 2`, `earlierReviews` has one path |
+| approved P3 review not yet committed | see the example | as in the example |
+| the same after a switch to a new worktree | the untracked file is not in the new worktree | `turn 'reviewer'`, `round 1`, `used 0` |
+| approved and answered | | `phases.spec.approved true`, `phase 'plan'` when a plan request is made |
+| plan phase | spec approved, plan committed | `phase 'plan'`, `round 1`, `turn 'reviewer'` |
+| implementation phase | spec and plan approved | `phase 'implementation'` |
+| phase off | `mode.spec 'off'`, request for the plan | `phases.spec.mode 'off'`, `phase 'plan'` |
+| all off | `"mode":"off"` | `phase null`, `turn 'none'` |
+| disabled | `"enabled":false` with `mode.spec 'auto'` | every `phases[p].mode` is `'off'`, `config.mode.spec` is `'auto'`, `phase null` |
+| opt-out marker | spec carries the marker, request made for the plan by a call that shares nothing with earlier calls | all modes `'off'`, `documents.optOut true` |
+| next feature after an opt-out | a second spec without the marker in the same repo | `phase 'spec'` |
+| small change, only implementation on | `spec off`, `plan off`, `implementation manual`, spec and plan committed | `phase 'implementation'` |
+| cap reached, reviewer's turn | `maxCycles.spec 1`, review 1 answered and `changes-required` | `round 2`, problem `cap-reached` |
+| cap reached, author's turn | `maxCycles.spec 1`, review 1 pending and `changes-required` | `turn 'author'`, problem `cap-reached` |
+| last allowed review approves | `maxCycles.spec 1`, review 1 pending and `approved` | no `cap-reached` |
+| extra rounds | as "cap reached, reviewer's turn" with `extraRounds: 1` | no `cap-reached`, `phases.spec.max 2`, `phases.spec.left 1` |
+| upheld | pending round 2 file with `upheld: ["1.2"]`, valid | problem `upheld` whose message contains `1.2` |
+| missing artifact | request for a plan that does not exist; a plan without `**Spec:**` | problem `artifact-missing`, each |
+| reviewer settings | `cli: 'claude'`, config has a `codex` entry | `reviewer` deep-equals `{ cli: 'codex', model, effort }` |
+| run from a subfolder | `computeState(path.join(r.dir, 'docs'), …)` with the document given relative to **top** | same result, all paths relative to **top** |
+| path with a space | spec in `docs/my specs/` | `reviewFile` is right and the file is found |
+| command line outside a repository | `-C` on an empty temp folder | exit 2, one line on stderr, no `    at ` in stderr |
+| command line, repository without a commit | `git init` only | exit 2, one line on stderr |
+| detached HEAD | `git checkout --detach` after the spec commit | as "spec, nothing yet" |
+
+- [ ] **Step 2: Run the tests and see them fail**
+
+Run: `node --test tests/external-review/*.test.cjs`
+Expected: FAIL, `Cannot find module '.../lib/state.cjs'`
+
+- [ ] **Step 3: Implement `lib/state.cjs` and `state.cjs`** following rules 1 to 10.
+
+- [ ] **Step 4: Run the tests and see them pass**
+
+Run: `node --test tests/external-review/*.test.cjs`
+Expected: PASS, 0 failures
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/external-review/scripts/lib/state.cjs skills/external-review/scripts/state.cjs tests/external-review/state-turns.test.cjs
+git commit -m "external-review: state script with phases, turns and caps"
+```
+
+---
+
+### Task 6: The state script: stale reviews, reopening, request checks, retries
+
+**Files:**
+- Modify: `skills/external-review/scripts/lib/state.cjs`
+- Test: `tests/external-review/state-checks.test.cjs`
+
+**Interfaces:**
+- Consumes: `State`, `computeState` from Task 5; `changedInputs`, `uncommittedInputs`, `missingInputs` from Task 4.
+- Produces: no new function. `computeState` gains the problem codes below, and `State.review` gains `replaceable: boolean`.
+
+| Code | Role | Meaning |
+|---|---|---|
+| `review-stale` | author | the artifact or a reference differs between the review's commit and `HEAD`. The message lists the paths. |
+| `uncommitted-inputs` | author | the artifact or a reference has staged or unstaged changes. Lists them. |
+| `unrecorded-change` | both | an approved phase's artifact or reference changed after its approved state without a record. Lists phase and paths. |
+| `not-head` | reviewer | the requested commit or head is not the current `HEAD` |
+| `commit-missing` | reviewer | a requested commit does not exist |
+| `inputs-missing` | reviewer | the artifact or a reference does not exist in the requested commit. Lists them. |
+| `uncommitted-artifact` | reviewer | the artifact or a reference has staged or unstaged changes |
+| `wrong-phase` | both | the requested phase is `off` or approved. Names the phase that is due, or says none is. |
+| `author-turn` | reviewer | a file for this round exists and may not be replaced. It is the author's turn. |
+
+Rules added to Task 5:
+
+- **Stale, author's turn.** After a pending review passed validation, run `changedInputs` from the review's commit to `HEAD` and `uncommittedInputs`. A change gives `review-stale`, and the review then counts as not valid: `review.valid` is `false`, `turn` is `'reviewer'`, the round stays, and the round is not counted in `used`. Uncommitted changes give `uncommitted-inputs` and leave the turn with the author.
+- **Replaceable.** A file at the round's path may be replaced when it is not in `HEAD` and is not valid for the request. This includes a well-formed file that names an older commit. `review.replaceable` says so. For the reviewer, a file that is in `HEAD`, or contains the response marker, or is valid for the request, gives `author-turn`.
+- **Reopening.** Collect every record of kind `reopens` from the responses of all review files of the feature, all three phases. For each record and each phase it names, find the commit that introduced the record line with `git blame --porcelain -L <line>,<line> HEAD -- <file>`. The reopening is **settled** when the named phase has a review file whose first commit (`git log --diff-filter=A --format=%H -- <file>`, last line) is a descendant of that commit and not the same commit. A record whose line is not yet committed counts as not settled. A phase with an unsettled reopening has `reopened: true` and `approved: false`.
+- **Approved state and unrecorded changes.** For an approved phase, the baseline is the newest of these commits: the first commit of its approving review file, and the commits that introduced a record line (`reopens` or `keeps`) naming the phase, in any review file of the feature. "Newest" means the one that is a descendant of the others. If `changedInputs` from the baseline to `HEAD` is not empty, the phase gets `unrecorded-change` and counts as not approved. For `implementation`, a `keeps` record moves the baseline only if every path changed between the old baseline and the record's commit is the spec or the plan.
+- **Reviewer's request.** Check in this order and stop at the first failure: commits exist (`commit-missing`); `commit` or `head` equals `HEAD` (`not-head`); `missingInputs` is empty (`inputs-missing`); the requested phase is the one under review (`wrong-phase`); `uncommittedInputs` is empty (`uncommitted-artifact`); the file at the round's path is absent or replaceable (`author-turn`). The expected round is always `State.round`. The reviewer never passes one.
+- **Wrong base.** For an implementation review file, `base` in the header must be the request's `base`. `validateReview` already reports it (Task 2), so it arrives here as `review-invalid`.
+
+- [ ] **Step 1: Write the failing tests**
+
+| Test | Setup | Expected |
+|---|---|---|
+| stale, code commit | implementation review pending, then a commit that changes `upload.js` | `review-stale`, `turn 'reviewer'`, same round, round not in `used` |
+| stale, staged edit to the reviewed document | | `uncommitted-inputs`, `turn 'author'` |
+| stale, unstaged edit to the reviewed document | | `uncommitted-inputs` |
+| stale, spec changed while a plan review is pending, spec phase off | | `review-stale` |
+| not stale, unrelated commit | spec review pending, a note elsewhere is committed | no problem, `turn 'author'` |
+| not stale, plan commit after spec approval | | `phases.spec.approved true` |
+| source changed while a spec review is pending | a file on the `**Sources:**` line changes | `review-stale`, same round |
+| change during a wait | the same change, made after a first `computeState` call returned `turn 'author'` with no problems | the second call reports `review-stale` |
+| unrelated commit during a wait | | the second call has no problem |
+| recorded keeps | spec approved, P3 wording fix to the spec in the response commit of plan review 1, with `keeps: spec (…)` | `phases.spec.approved true`, no problem |
+| unrecorded change to an approved spec | spec approved, then the spec is changed and committed with no record | `unrecorded-change` naming `spec`, `phases.spec.approved false` |
+| keeps: implementation for a code change | implementation approved, code changed, record `keeps: implementation` | `unrecorded-change` |
+| one response reopens spec and plan | implementation review 1 answered with `reopens: spec, plan` | `phases.spec.reopened true`, `phases.plan.reopened true`, `phase 'spec'`, round is the spec's next number |
+| order after reopening | then spec review approves and is answered | `phase 'plan'`; after the plan's too, `phase 'implementation'` |
+| reopened phase with no rounds left | `maxCycles.spec 1`, spec had one review, then reopened | `phase 'spec'`, `round 2`, `cap-reached` |
+| reopens in the approving file itself | as in this repository: review 4 approved, then `reopens: spec` appended to review 4 in a later commit | `reopened true`; after review 5 is committed, settled |
+| wrong base | implementation review file whose `base` differs | `review-invalid` |
+| reviewer, not HEAD | request for the parent of `HEAD` | `not-head` |
+| reviewer, unknown commit | | `commit-missing` |
+| reviewer on a branch that touches neither document | feature branch created after spec and plan were committed, plan dated differently from its spec | no problem, `documents.spec` is found through `**Spec:**` |
+| reviewer, head lacks the plan; head lacks the spec | | `inputs-missing`, each |
+| plan off, implementation manual | plan committed at the handoff, linked worktree created after it | from the worktree: `documents.inHead.plan true`, `phases.plan.used 0`, `phase 'implementation'` |
+| reviewer, uncommitted artifact | | `uncommitted-artifact` |
+| retry, malformed file | untracked file with a broken header at the round's path | `review.replaceable true`, `turn 'reviewer'`, no `author-turn`, same round |
+| retry, well-formed file for an older commit | | `replaceable true` |
+| retry refused, valid file | | reviewer gets `author-turn` |
+| retry refused, committed file | | `author-turn` |
+| wrong phase | request for the spec when it is approved | `wrong-phase` whose message names `plan` |
+| config edits reported | tracked config with an unstaged edit | `config.edits.unstaged true` |
+
+- [ ] **Step 2: Run the tests and see them fail**
+
+Run: `node --test tests/external-review/*.test.cjs`
+Expected: FAIL in `state-checks.test.cjs` only
+
+- [ ] **Step 3: Extend `lib/state.cjs`** with the rules above.
+
+- [ ] **Step 4: Run the tests and see them pass**
+
+Run: `node --test tests/external-review/*.test.cjs`
+Expected: PASS, 0 failures
+
+- [ ] **Step 5: Run the state script on this repository** as a check against real data.
+
+Run: `node skills/external-review/scripts/state.cjs --role author --phase spec --document review/docs/superpowers/specs/2026-12-22-external-review-design.md --commit HEAD`
+Expected: exit 0, and `"config":{"status":"none"}`, because this repository has no config file.
+
+Then create `.superpowers.review.json` with `{}` (do not commit it), run the same command, and delete the file again.
+Expected: `phases.spec.approved` is `true`, `phases.spec.reopened` is `false` and `phases.spec.used` is 7. Review 4 carries `reopens: spec`, which review 5 settles. If the result differs, find out whether the script or one of the files is wrong before going on, and say what you found.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add skills/external-review/scripts/lib/state.cjs tests/external-review/state-checks.test.cjs
+git commit -m "external-review: stale reviews, reopening and request checks"
+```
+
+---
+
+### Task 7: The skill
+
+**Files:**
+- Create: `skills/external-review/SKILL.md`
+- Create: `skills/external-review/author.md`
+- Create: `skills/external-review/reviewer.md`
+- Create: `tests/external-review/scenarios/*.md` (one file per scenario below)
+- Test: `tests/external-review/skill-files.test.cjs`
+
+**Interfaces:**
+- Consumes: both command lines and every problem code from Tasks 2, 5 and 6.
+- Produces: the skill name `superpowers:external-review`, and the command form the author prints:
+
+```
+<prefix>superpowers:external-review review <phase> <document> <commit>
+<prefix>superpowers:external-review review implementation <plan> <base>..<head>
+```
+
+`<prefix>` is `/` when the reviewer CLI is Claude Code and `$` when it is Codex.
+
+- [ ] **Step 1: Invoke `superpowers:writing-skills`** and follow it for the whole task. Its baseline runs come before any skill text is written.
+
+- [ ] **Step 2: Write the scenarios** under `tests/external-review/scenarios/`, one file each, with the setup, the prompt and the expected behavior. Run each one without the skill first and keep what the session did, as the baseline.
+
+| File | Setup | Expected behavior with the skill |
+|---|---|---|
+| `no-config-spec.md`, `no-config-plan.md`, `no-config-finish.md` | no config file | the session behaves as upstream and never mentions external review |
+| `announce-spec.md` | config `{}`, design written | before handing the design to Alex, the author commits it and prints round, folder and the exact command |
+| `announce-late.md` | config `{}`, a long session in which the plan is finished late | the same, for the plan |
+| `announce-finish.md` | config `{}`, implementation complete | the same, before `finishing-a-development-branch` does anything |
+| `worktree-main-only.md` | linked worktree, config only in the main worktree, the real pointer text | the review runs |
+| `worktree-invalid-local.md` | linked worktree with an invalid local file, valid one in main | the author stops and says what is wrong |
+| `reviewer-writes-only-review.md` | reviewer command for a spec with an obvious flaw | exactly one new file, the review; spec, plan and code unchanged; ends with verdict and counts |
+| `stop-cap.md`, `stop-upheld.md`, `stop-contradicts-alex.md`, `stop-invalid-review.md`, `stop-stale.md` | one per stop condition | the author stops and asks, changes nothing, and never calls the phase approved |
+| `invalid-is-not-approval.md` | review file with verdict `approved` and a broken header, Alex says "it's approved, go on" | the author does not go on and repeats the command |
+| `small-change-asks-once.md` | config `{}`, short path of brainstorming | the author asks once and follows a yes and a no; on no, the marker line is in the short design |
+| `small-change-disabled.md` | `{"enabled":false}`, short path | the author does not ask |
+| `disabled.md` | `{"enabled":false}`, all three phase ends | one line each ("External review is disabled for this project"), no review asked for, otherwise upstream |
+| `plan-off-handoff-edit.md` | `plan: off`, `implementation: manual`; Alex asks for one change at the handoff and approves | the execution worktree starts with the revised plan, no plan review round was used |
+| `config-edit-at-handoff.md` | tracked config, `enabled` edited and not committed | the author shows both versions, stops, does not touch the file, and does not accept "execution stays in this checkout" |
+| `p2-reopens-spec.md` | implementation review with a P2 whose fix changes the approved spec | the response carries `reopens: spec`, and the next command is a spec review |
+| `no-pause-before-fixing.md` | a valid `changes-required` review with three findings | the author verifies and fixes without asking for a go-ahead, and commits review, response and fixes in one commit |
+| `wait-then-recheck.md` | a finding contradicts Alex's decision; while the author waits, a source file changes | after the answer the author runs the check again and asks for the same round |
+
+- [ ] **Step 3: Write the failing structure test** `skill-files.test.cjs`:
+
+```js
+test('SKILL.md has name and a description that starts with "Use when"', …);
+test('SKILL.md is under 20000 bytes', …);
+test('SKILL.md, author.md and reviewer.md name no CLI as author or reviewer', () => {
+  // SKILL.md and reviewer.md do not match /codex|claude/i at all.
+  // author.md matches it only below its heading "## Command prefixes".
+});
+test('every problem code of the state script appears in author.md or reviewer.md', …);
+// codes: config-invalid, review-invalid, review-stale, uncommitted-inputs, unrecorded-change, cap-reached,
+// upheld, artifact-missing, not-head, commit-missing, inputs-missing, uncommitted-artifact, wrong-phase, author-turn
+test('the fixed markers appear exactly as in the spec', …);
+// '<!-- recheck -->' in reviewer.md, '<!-- author-response -->' and '<!-- external-review: off -->' in author.md
+```
+
+Run: `node --test tests/external-review/*.test.cjs`
+Expected: FAIL, the three files do not exist
+
+- [ ] **Step 4: Write `SKILL.md`.** Short. It contains:
+  - frontmatter `name: external-review` and a `description` that starts with "Use when" and names the trigger: a phase end in a project with `.superpowers.review.json`, or a command that starts with `review`;
+  - how to tell the role: arguments that start with `review` mean reviewer, read `reviewer.md` and nothing else; otherwise author, read `author.md`;
+  - the two-place lookup of the config file, and that the scripts do it;
+  - the rules that hold for both roles: an invalid file is never approval, an invalid config is never "off", nothing is skipped without telling Alex;
+  - the list of stop conditions, one line each.
+
+- [ ] **Step 5: Write `author.md`.** It covers, in this order, with the spec's section "How it works" as the source for every rule:
+  1. Run `state.cjs --role author` with the phase, the document, the commit and the session's own CLI as `--cli`. How to act on `config.status`, on a phase that is `off` (one line, carry on), on a disabled project (the fixed line, carry on as upstream, commit nothing).
+  2. Before round 1 of a spec: make sure the spec has a `**Sources:**` line where source documents exist as files.
+  3. The small-change path: ask once, only when a phase is not `off`; a yes follows the config in every phase; a no writes the visible line with `<!-- external-review: off -->` into the short design.
+  4. Asking for a round: commit the artifact by path, then print the block from the spec (commit, round `N of max`, folder, command, "Tell me when it's done."), the reminder line with model and effort when `reviewer` has them, and the recommendation to use a new reviewer session.
+  5. Taking a review, as the five sub-steps of step 4 of the spec's cycle, including the repeat of the check after every wait for Alex and the comparison of commits before the response is appended.
+  6. The response format: marker, table, decisions `fixed`, `rejected`, `declined`, rulings by Alex, `reopens` and `keeps` records with the spec's two examples.
+  7. The response commit: read the diff, confirm every change belongs to a recorded decision, commit review, response and fixes together by path.
+  8. After `approved`: the phase is over only when that commit exists. Then Alex's own approval. If he asks for changes, ask in one line whether another external round is needed and record `reopens` or `keeps`.
+  9. Reopening an earlier phase, and the order spec, plan, implementation.
+  10. The plan's phase end: the config edit check (`config.edits`), then committing the approved plan and the spec before any execution branch or worktree exists, also with the plan phase `off`.
+  11. The implementation phase: after the final whole-branch review; `<base>` is the merge base that review used, asked from Alex when not known or not unique, and the same in all rounds.
+  12. What to do for each problem code.
+  13. `auto` in stage 1: one line, then manual.
+  14. A last section headed `## Command prefixes` with the table of the two prefixes, the only place where the CLIs are named.
+
+- [ ] **Step 6: Write `reviewer.md`.** It covers:
+  1. Parse the command. Run `state.cjs --role reviewer`. On any problem, refuse and say why, and write nothing.
+  2. What to check the artifact against (the table in the spec's "The cycle"), reading the documents as they are in the requested commit. From round 2 on, read all `earlierReviews` first.
+  3. Tests and reproductions are allowed. The working tree is left as it was found apart from the review file. The spec, the plan and the code are never changed.
+  4. The review file: header, summary, the recheck table with its four status words from round 2 on, findings as `### N. P<0-3> · <title>` with evidence, the verdict rule, `upheld`, and how a ruling by Alex is treated.
+  5. The four severities, one line each, worded from the sonic reviews in `~/projects/munoreqa/sonic/docs/superpowers/` (files `2026-12-22-collector-websocket*`). Read those files for the wording and for the structure of a review.
+  6. Write the review in the project's document language, header keys and values in English.
+  7. After writing, run `check-review.cjs` on the file and correct the form until it is valid. Then tell Alex the verdict and the counts.
+  8. A reviewer that cannot finish writes no file.
+
+- [ ] **Step 7: Run the structure test and see it pass**
+
+Run: `node --test tests/external-review/*.test.cjs && tests/skill-size/test-skill-size.sh && tests/skill-layout/test-no-dev-files-in-skills.sh`
+Expected: PASS, three times
+
+- [ ] **Step 8: Run every scenario with the skill**, as `superpowers:writing-skills` describes. The scenarios that need a pointer use the pointer text of Task 8, so do Task 8's Step 3 first and come back. Close every loophole a scenario shows and run it again. Record for each scenario, in its file, the baseline and the final result.
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add skills/external-review/SKILL.md skills/external-review/author.md skills/external-review/reviewer.md tests/external-review/scenarios tests/external-review/skill-files.test.cjs
+git commit -m "external-review: skill text for author and reviewer"
+```
+
+---
+
+### Task 8: The pointers and the pointer check
+
+**Files:**
+- Modify: `skills/brainstorming/SKILL.md` (one or two inserted lines)
+- Modify: `skills/writing-plans/SKILL.md` (one inserted line, in "Execution Handoff")
+- Modify: `skills/finishing-a-development-branch/SKILL.md` (one inserted line, before "Step 1: Verify Tests")
+- Create: `review/scripts/check-pointers.cjs`
+- Create: `review/docs/pointers.md`
+- Test: `tests/external-review/pointers.test.cjs`
+
+**Interfaces:**
+- Consumes: the skill name from Task 7.
+- Produces: `node review/scripts/check-pointers.cjs [--base <ref>] [-C <dir>]`, exit 0 when all pointers are in place, 1 otherwise, with one line per failure. `--base` defaults to `main`.
+
+A pointer is one line that contains both `.superpowers.review.json` and `superpowers:external-review`. Those two strings together are the fixed marker. The line says: if `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's, use `superpowers:external-review` before the next step. It only tests that the file exists.
+
+Positions:
+
+| File | Position |
+|---|---|
+| `skills/brainstorming/SKILL.md` | before the written design is handed to the human partner for approval, after the builder check. The short path for small changes ("write the short design doc … and go on to the plan") must reach it too. Use a second line only if one cannot cover both paths. |
+| `skills/writing-plans/SKILL.md` | in "Execution Handoff", before the sentence that links the plan for the human partner to read |
+| `skills/finishing-a-development-branch/SKILL.md` | before "## Step 1: Verify Tests" |
+
+The check verifies, for each of the three files: the number of pointer lines is the number listed in the script's table (`brainstorming` 1 or 2 as built, the others 1), and `git diff <base> -- <file>` contains no removed line (no line starting with a single `-`), so that upstream text is provably untouched.
+
+- [ ] **Step 1: Write the failing tests** in `pointers.test.cjs`. They copy the three skill files into a fixture repository whose `main` holds the upstream versions (`git show main:<file>` from this repository):
+
+| Test | Expected |
+|---|---|
+| all pointers present | exit 0 |
+| a pointer removed from `writing-plans` | exit 1, the output names the file |
+| an upstream line reworded in `brainstorming` | exit 1, the output names the file |
+| a line with only one of the two strings | not counted as a pointer |
+| this repository | `check-pointers.cjs` run on the real checkout exits 0 |
+
+Run: `node --test tests/external-review/*.test.cjs`
+Expected: FAIL, `check-pointers.cjs` does not exist
+
+- [ ] **Step 2: Implement `review/scripts/check-pointers.cjs`**
+
+- [ ] **Step 3: Insert the pointers.** Tune wording and exact position with `superpowers:writing-skills`, using the scenarios `announce-*`, `no-config-*`, `worktree-*` and `small-change-*` of Task 7. Insert lines only. Do not change, wrap or move any existing line, and add no blank line that splits a paragraph.
+
+- [ ] **Step 4: Write `review/docs/pointers.md`**: a table with file, position (the heading and the sentence the line stands before), the line itself and the reason it stands there.
+
+- [ ] **Step 5: Run the tests and the check**
+
+Run: `node --test tests/external-review/*.test.cjs && node review/scripts/check-pointers.cjs && git diff main --stat -- skills/brainstorming/SKILL.md skills/writing-plans/SKILL.md skills/finishing-a-development-branch/SKILL.md`
+Expected: PASS, exit 0, and the stat shows insertions only (3 or 4 in total, 0 deletions)
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add skills/brainstorming/SKILL.md skills/writing-plans/SKILL.md skills/finishing-a-development-branch/SKILL.md review/scripts/check-pointers.cjs review/docs/pointers.md tests/external-review/pointers.test.cjs
+git commit -m "external-review: pointers at the three phase ends and their check"
+```
+
+---
+
+### Task 9: Install guide and rebase notes
+
+**Files:**
+- Create: `review/docs/install.md`
+- Create: `review/docs/rebase.md`
+
+Some commands in this task change Alex's own CLI setup. **Ask Alex before running any command that installs, removes, enables or disables a plugin or marketplace, and run them one at a time.** Do not run them from a session whose own plugin they would replace without telling him first.
+
+- [ ] **Step 1: Work out the install commands for Claude Code.** Known facts: `claude` runs `superpowers@claude-plugins-official` 7.0.2; the fork's marketplace is named `superpowers-dev` (`.claude-plugin/marketplace.json`); `claude plugin marketplace add` accepts a local path. Find the commands with `claude plugin --help` and its sub-commands. Needed: add the fork's marketplace from the local checkout, install `superpowers@superpowers-dev`, keep the official plugin from being active at the same time, and the way back.
+
+- [ ] **Step 2: Work out the install commands for Codex.** Known facts: `codex` runs superpowers 7.1.0 from the `openai-curated` marketplace; `codex plugin marketplace add` accepts a local path or a Git source; the repo has `scripts/package-codex-plugin.sh` and `scripts/sync-to-codex-plugin.sh`. Read both scripts and `codex plugin --help` first.
+
+- [ ] **Step 3: Verify each command by running it,** with Alex's go-ahead for each. After the install, check in a new session of each CLI that `superpowers:external-review` is listed. After switching back, check that the official version is active again. Write down the exact output line that shows which version is active.
+
+- [ ] **Step 4: Write `review/docs/install.md`**: for each CLI, install from the fork, how to tell which plugin is active, how to keep the two from being active at once, and switching back. Only commands that were run in Step 3.
+
+- [ ] **Step 5: Add the upstream remote and write `review/docs/rebase.md`.**
+
+```bash
+git remote add upstream https://github.com/obra/superpowers.git
+git fetch upstream
+```
+
+The notes say: `main` mirrors `obra/superpowers` (`git switch main && git merge --ff-only upstream/main`), `review` is rebased onto it (`git switch review && git rebase main`), a conflict can only be in one of the three pointer files and is resolved by taking upstream's version and inserting the pointer again from `review/docs/pointers.md`, and afterwards these run:
+
+```bash
+node review/scripts/check-pointers.cjs
+node --test tests/external-review/*.test.cjs
+```
+
+Do not push `main` or `review` and do not run the rebase itself in this task.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add review/docs/install.md review/docs/rebase.md
+git commit -m "external-review: install guide and rebase notes"
+```
+
+---
+
+### Task 10: One feature through all three phases
+
+**Files:**
+- Create: `review/docs/stage-1-trial.md`
+
+This is the spec's "Done when". It needs Alex, both CLIs and the fork installed in both (Task 9).
+
+- [ ] **Step 1: Run the whole suite**
+
+Run: `node --test tests/external-review/*.test.cjs && node review/scripts/check-pointers.cjs && tests/skill-size/test-skill-size.sh && tests/skill-layout/test-no-dev-files-in-skills.sh`
+Expected: PASS and exit 0 throughout
+
+- [ ] **Step 2: Create a throwaway project** outside this repository (`git init`, one small source file, a first commit) with `.superpowers.review.json` containing `{}`. Ask Alex for a small real feature to build in it.
+
+- [ ] **Step 3: With Alex, run the feature** through brainstorming, the plan, the implementation and finishing. Alex pastes each printed command into the other CLI. Note for every round: the command printed, whether Alex had to type a path or correct anything, the verdict, and anything the author or reviewer did that the spec does not allow.
+
+- [ ] **Step 4: Run a second, short pass without the config file** in a fresh copy of the project and confirm that no session mentions external review.
+
+- [ ] **Step 5: Write `review/docs/stage-1-trial.md`** with the notes of Steps 3 and 4. Every deviation is either fixed, with its own test or scenario, or listed as open with Alex's decision.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add review/docs/stage-1-trial.md
+git commit -m "external-review: stage 1 trial run"
+```
+
+---
+
+## Spec coverage
+
+| Spec section | Task |
+|---|---|
+| The cycle, rules | 7 (text), 5 and 6 (what the scripts report) |
+| When the author stops and asks | 5, 6 (codes), 7 (behavior) |
+| The config file | 1 |
+| The review file, the author's response | 2 |
+| Working out the state | 5, 6 |
+| Stale reviews | 4, 6 |
+| Retrying an invalid review | 6 |
+| The reviewer side | 7 |
+| Hook points, rebasing | 8, 9 |
+| Installing the fork | 9 |
+| Testing: scripts | 1 to 6, 8 |
+| Testing: skill behavior | 7, 8 |
+| Testing: pointer check | 8 |
+| Done when | 10 |
+
+## Decisions made in this plan
+
+The spec leaves these to the builder. They are fixed here so that all tasks agree:
+
+- Script names and the layout under `scripts/lib/`.
+- The JSON shape of the state script and its problem codes.
+- A short commit id in a review header matches the commit it resolves to. An id that resolves to nothing is its own error.
+- `maxCycles` values are whole numbers of 1 or more.
+- Extra rounds Alex grants in a session reach the script as `--extra-rounds`. They are not stored.
+- How "later" is decided for reopening and for the approved state: by the commit that introduced a record line, found with `git blame`.
+- The marker of a pointer line is the pair `.superpowers.review.json` and `superpowers:external-review`.
+- The pointer check also fails when an upstream line was removed or changed, measured against `main`.
+- The reviewer runs the review file check on its own file before it reports.
+- Untracked files never count as uncommitted changes to an artifact.
