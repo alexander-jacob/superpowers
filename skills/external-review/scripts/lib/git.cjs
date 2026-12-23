@@ -1,0 +1,51 @@
+'use strict';
+// Thin wrappers around the git command line.
+
+const { execFileSync } = require('node:child_process');
+
+class GitError extends Error {
+  constructor(args, status, stderr) {
+    super(`git ${args.join(' ')} failed: ${stderr.trim() || `exit ${status}`}`);
+    this.name = 'GitError';
+    this.status = status;
+    this.stderr = stderr;
+  }
+}
+
+function git(cwd, args) {
+  try {
+    const stdout = execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    return stdout.replace(/\n$/, '');
+  } catch (error) {
+    // Without an exit status Git did not run at all; that is not a GitError.
+    if (typeof error.status !== 'number') throw error;
+    throw new GitError(args, error.status, error.stderr);
+  }
+}
+
+function tryGit(cwd, args) {
+  try {
+    return git(cwd, args);
+  } catch (error) {
+    if (error instanceof GitError) return null;
+    throw error;
+  }
+}
+
+// top: this working tree. mainTop: the first entry of the worktree list.
+function tops(cwd) {
+  const top = git(cwd, ['rev-parse', '--show-toplevel']);
+  const [first] = git(cwd, ['worktree', 'list', '--porcelain']).split('\n');
+  return { top, mainTop: first.slice('worktree '.length) };
+}
+
+function resolveCommit(cwd, id) {
+  return tryGit(cwd, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${id}^{commit}`]);
+}
+
+module.exports = { GitError, git, tryGit, tops, resolveCommit };
