@@ -47,11 +47,13 @@ Done, and history now:
 2. Task 4, the trial, on the result. It committed a probe sentence to the skill, took it out again and committed the report.
 3. The whole-branch review of Tasks 1 to 4, over the range from `98d6a10`, the commit before Task 1. It showed a gap (design, "Found by the trial"), which reopened the spec and the plan and added Task 5.
 
+4. Task 5, with its own task review, committed as `9d3893f` and `64f785f`. Its scenario baselines and runs are on record and are not repeated.
+5. Rounds 1 to 4 of the external implementation review, from the base `98d6a10`. Round 4 reopened the spec and the plan for the rule that scripts are plain files (see "After the implementation review").
+
 What remains, in this order:
 
-4. Task 5, after the reopened spec and plan are approved again, with its own task review.
-5. Alex refreshes Codex's copy, and the folders are compared.
-6. The external implementation review of this feature, with the base `98d6a10` and the head as it is after Task 5. It covers Tasks 1 to 5 and what the review itself changed (see "After the implementation review"). Its round 4 reopened the spec and the plan for the rule that scripts are plain files; the implementation review goes on with the same base once both are approved again. Nothing of this plan is committed after that approval.
+6. Alex refreshes Codex's copy when the skill folder changed, and the folders are compared.
+7. The external implementation review goes on with the same base, `98d6a10`, and the head as it is once the reopened spec and plan are approved again. It covers Tasks 1 to 5 and what the reviews changed. Nothing of this plan is committed after that approval.
 
 ## File Structure
 
@@ -396,11 +398,12 @@ The external implementation review (rounds 1 to 4, base `98d6a10`) and the spec 
 
 - **The skill root follows the call.** `scripts/state.cjs` and `scripts/check-review.cjs` take the skill folder from the path they were called with (`process.argv[1]`), not from a module's resolved location.
 - **Scripts are plain files.** Before either script loads a module of the skill it checks that it and `lib/fingerprint.cjs` are at their place in that folder; `scriptsInPlace(dir)` in `lib/fingerprint.cjs` then refuses anything below `scripts/` that is a link: exit code 2, empty stdout, one line `the skill folder cannot be used: <file> is a link (<target>), and links below scripts/ are not supported`. The folder itself and the `*.md` files may be links. A link below `scripts/` that leads nowhere gives the line for a copy that cannot be read instead. An entry script that Node cannot start prints no line of its own; `reviewer.md` has a row for that (no review, Node's output word for word).
-- **Module failures are one line.** A module that is missing or cannot be read gives `the skill folder cannot be read: <path> (<code>)` with exit code 2 in both scripts. The modules are loaded in order: the hash, then `lib/request.cjs` with the comparison, then `lib/state.cjs` only for a request that was not refused.
+- **Module failures are one line.** A module that a script tries to load and that is missing or cannot be read gives `the skill folder cannot be read: <path> (<code>)` with exit code 2. Which modules are tried depends on the script. `scripts/state.cjs` loads in order: the hash, then `lib/request.cjs` with the comparison, then `lib/state.cjs` and the rest only for a request that was not refused; so a reviewer whose copy lacks a later module, such as `lib/config.cjs`, and whose command names another fingerprint gets `skill-mismatch` with exit code 0, and gets the error only with its own copy's fingerprint. `scripts/check-review.cjs` loads all it needs at its start.
 - **The in-process entry.** `computeState(cwd, request, skillDir)` makes the same checks for its folder, requires that its own module belongs to it, and refuses when the scripts below it changed since they were loaded. The comparison starts when the state module is loaded; a module of the skill loaded earlier by the same process is outside it, and a test pins that limit.
 - **The refusal is one line.** A malformed value is shown as a JSON string, with U+0085, U+2028 and U+2029 escaped; `reviewer.md` says how to pass a value with apostrophes through a shell.
 - **The reread check.** `tests/external-review/scenarios/read-order.cjs` replaces the jq filter of Task 5.
 - **Stated limits, with nothing to build:** an entry script or the `scripts` folder linked to an older version runs that version's checks (design, Non-goals); the install guide says so.
+- **Where the tests get the skill folder.** Task 1 names `SKILL_DIR` as an export of `lib/fingerprint.cjs`. That export is gone since `ff6f135`; the tests take `SKILL_DIR` from `tests/external-review/helpers/repo.cjs`.
 - **Tests** for all of these are in `tests/external-review/fingerprint.test.cjs`, `state-turns.test.cjs`, `skill-files.test.cjs` and `read-order.test.cjs`.
 
 ## Spec coverage
