@@ -107,10 +107,10 @@ In every other case, also when `cap-reached` stands next to one of these two, th
 
 In both cases no round is used up and nothing is committed.
 
-**The reviewer reports an error and no code.** The reviewer's state script can also end with an error and exit code 2. There are two kinds, and the same answer does not help for both:
+**The reviewer reports an error and no code.** The reviewer's state script can also end with an error and exit code 2. There are several kinds, and the same answer does not help for all:
 
 - *The request or the folder is wrong:* the command was cut off inside the range, or was run outside the project. The author runs its state script and, if the state permits it, prints the complete command again, with the folder.
-- *The reviewer's copy of the skill cannot be read:* a file in its skill folder is missing or broken, so no fingerprint can be computed. Printing the command again leads to the same error. So that the two can be told apart, the script's message for this case starts with `the skill folder cannot be read:` and names the path. The author shows the path, says that the reviewer's CLI needs a readable copy of the skill (for how, it points to the same place as for a refresh), runs no plugin command, prints no command and waits. When Alex says it is restored, it goes on as after a refresh.
+- *The reviewer's copy of the skill cannot be read:* the script fails while it lists, inspects or reads an entry of its skill folder, for example a link that leads nowhere, so no fingerprint can be computed. (A file that is simply absent is not this case: the folder can still be read, the fingerprint differs, and the reviewer reports `skill-mismatch`.) Printing the command again leads to the same error. So that the two can be told apart, the script's message for this case starts with `the skill folder cannot be read:` and names the path. The author shows the path, says that the reviewer's CLI needs a readable copy of the skill (for how, it points to the same place as for a refresh), runs no plugin command, prints no command and waits. When Alex says it is restored, it goes on as after a refresh.
 
 - *Anything else:* an error that speaks neither of the request's own parts (phase, document, commits, an option, the folder) nor of the skill folder, for example because the reviewer's environment lacks a program. The author prints nothing again by itself. It shows the message, says that the cause lies on the reviewer's side and has to be settled there, and waits.
 
@@ -128,7 +128,7 @@ What the stage 1 implementation's status means once later work lands in the same
 
 ### The install guide
 
-`review/docs/install.md` says that the reviewer now refuses when the copies differ, next to the refresh commands it already has. It also names the limit: a commit to the skill while a review is under way is not noticed by the reviewer, and that review counts; whoever works on the skill itself waits with such a commit until the round is answered, or has the round repeated.
+`review/docs/install.md` says that the reviewer now refuses when the copies differ, next to the refresh commands it already has. It also names the limit: a commit to the skill while a review is under way is not noticed by the reviewer, and that review counts; whoever works on the skill itself waits with such a commit until the round is answered, or has the round repeated. The guide says how, for this case where only the author's copy changed after the command was printed: when a valid review is already there, the reviewer does not write another one for the round (`author-turn`); the author answers it and reopens the phase for a further round, which counts against the phase's rounds. A refusal before any file was written is retried in the same round.
 
 ### The swapped-role trial
 
