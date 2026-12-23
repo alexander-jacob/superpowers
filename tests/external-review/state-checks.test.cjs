@@ -207,6 +207,35 @@ test('a source with a title in single quotes, or with parentheses, changes durin
   }
 });
 
+test('a source in a nested or a reference link changes during a wait', () => {
+  const pending = (sources) => {
+    const r = project();
+    r.write(SPEC, `# Foo\n\n**Sources:** ${sources}\n\n[req]: ../brief.md\n`);
+    const commit = r.commit('link');
+    review(r, 'spec', SPEC, 1);
+    r.write(BRIEF, 'Uploads up to 20 MiB.\n');
+    r.commit('change', BRIEF);
+    return { r, commit };
+  };
+  const nested = pending('[brief [part [1]]](../brief.md)');
+  for (const s of [askSpec(nested.r, { commit: nested.commit }), ask(nested.r, 'spec', SPEC)]) {
+    assert.deepEqual(s.documents.sources, [BRIEF]);
+    assert.deepEqual(codes(s), ['review-stale']);
+  }
+
+  const { r, commit } = pending('[brief][req]');
+  const named = askSpec(r, { commit });
+  assert.deepEqual(codes(named), ['inputs-missing', 'review-invalid']);
+  const unnamed = ask(r, 'spec', SPEC);
+  assert.deepEqual(codes(unnamed), ['review-invalid']);
+  for (const s of [named, unnamed]) {
+    assert.ok(s.problems[0].message.includes('[brief][req]'));
+    assert.equal(s.review.valid, false);
+    assert.equal(s.turn, 'reviewer');
+  }
+  assert.deepEqual(codes(askSpec(r, { role: 'reviewer' })), ['inputs-missing']);
+});
+
 test('a link that cannot be read stops both sides', () => {
   const link = "[brief](../brief.md 'Notes)";
   const r = project({ plans: [PLAN] });
@@ -683,6 +712,99 @@ test('pending review of a shortened range, with and without the range in the req
     assert.deepEqual(s.problems, []);
     assert.equal(s.turn, 'author');
   }
+});
+
+// A feature whose first review names a range that covers nothing of it.
+function uselessRange(kind) {
+  const { r, base, head } = feature();
+  if (kind === 'empty') return { r, base, named: head, why: /range \w+\.\.\w+ is empty/ };
+  r.git('checkout', '-q', '-b', 'side', base);
+  r.write('side.js', '1\n');
+  const named = r.commit('side');
+  r.git('checkout', '-q', 'main');
+  return { r, base, named, why: /base \w+ is not an ancestor of its commit/ };
+}
+
+for (const kind of ['empty', 'unrelated']) {
+  test(`first review with an ${kind} range, pending, request without the range`, () => {
+    const { r, base, named, why } = uselessRange(kind);
+    const file = review(r, 'implementation', PLAN, 1, { base: named });
+    const s = ask(r, 'implementation', PLAN);
+    assert.deepEqual(codes(s), ['review-invalid']);
+    assert.match(s.problems[0].message, why);
+    assert.equal(s.turn, 'reviewer');
+    assert.equal(s.round, 1);
+    assert.equal(s.review.replaceable, true);
+    assert.equal(s.phases.implementation.used, 0);
+    r.write(file, read(r, file).replace(`base: ${named}`, `base: ${base}`));
+    const corrected = ask(r, 'implementation', PLAN);
+    assert.deepEqual(corrected.problems, []);
+    assert.equal(corrected.turn, 'author');
+  });
+
+  test(`first review with an ${kind} range, approved and committed`, () => {
+    const { r, named, why } = uselessRange(kind);
+    answer(r, 'implementation', PLAN, 1, { base: named });
+    const s = ask(r, 'implementation', PLAN);
+    assert.equal(s.phases.implementation.approved, false);
+    assert.deepEqual(codes(s), ['approval-invalid', 'base-changed']);
+    for (const { message } of s.problems) assert.match(message, why);
+  });
+
+  test(`first review with an ${kind} range, committed: no base until a record names one`, () => {
+    for (const verdict of ['approved', 'changes-required']) {
+      const { r, base, named, why } = uselessRange(kind);
+      const recheck = verdict === 'approved' ? [] : RESOLVED;
+      const first = answer(r, 'implementation', PLAN, 1, { base: named, verdict });
+      const stopped = (s) => {
+        const problem = messageOf(s, 'base-changed');
+        assert.ok(problem?.includes(first), codes(s).join());
+        assert.match(problem, why);
+        assert.match(problem, /reopens: implementation \(new base <id>\)/);
+        assert.equal(s.phases.implementation.approved, false);
+      };
+      const stopsBoth = () => {
+        stopped(ask(r, 'implementation', PLAN));
+        for (const role of ROLES) for (const asked of [base, named]) stopped(askCode(r, asked, { role }));
+      };
+      stopsBoth();
+
+      r.write('more.js', '1\n');
+      r.commit('more');
+      const second = review(r, 'implementation', PLAN, 2, { base: r.git('rev-parse', 'HEAD~2'), recheck });
+      for (const wrong of [named, base]) {
+        r.write(second, read(r, second).replace(/^base: .*$/m, `base: ${wrong}`));
+        stopsBoth();
+        const pending = ask(r, 'implementation', PLAN);
+        assert.equal(pending.review.valid, false);
+        assert.equal(pending.turn, 'reviewer');
+      }
+
+      record(r, first, `reopens: implementation (new base ${base})`);
+      const settled = ask(r, 'implementation', PLAN);
+      assert.deepEqual(settled.problems, []);
+      assert.equal(settled.turn, 'author');
+      assert.deepEqual(codes(askCode(r, named, { role: 'reviewer' })), ['base-changed']);
+    }
+  });
+}
+
+test('a later review does not approve what an empty first range left out', () => {
+  const { r, base, named: head } = uselessRange('empty');
+  const first = answer(r, 'implementation', PLAN, 1, { base: head });
+  r.write('more.js', '1\n');
+  r.commit('more');
+  answer(r, 'implementation', PLAN, 2, { base: head, recheck: [] });
+  for (const s of [ask(r, 'implementation', PLAN), askCode(r, head), askCode(r, base)]) {
+    assert.equal(s.phases.implementation.approved, false);
+    assert.deepEqual(codes(s), ['approval-invalid', 'base-changed']);
+    for (const { message } of s.problems) assert.ok(message.includes(first));
+  }
+
+  record(r, first, `reopens: implementation (new base ${base})`);
+  assert.deepEqual(askCode(r, base).problems, []);
+  answer(r, 'implementation', PLAN, 3, { base, recheck: [] });
+  assert.equal(ask(r, 'implementation', PLAN).phases.implementation.approved, true);
 });
 
 function shortenedApproval() {

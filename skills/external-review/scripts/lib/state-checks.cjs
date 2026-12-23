@@ -22,6 +22,15 @@ function namedCommit(top, id) {
 const isAncestor = (top, older, newer) =>
   tryGit(top, ['merge-base', '--is-ancestor', older, newer]) !== null;
 
+// Why the range a review names itself covers nothing, or null, also when one of
+// its ids names no commit: that is a fault of its own.
+function ownRangeFault(top, { base, commit }) {
+  const [start, end] = [base, commit].map((id) => namedCommit(top, id));
+  if (start === null || end === null) return null;
+  if (start === end) return `its range ${base}..${commit} is empty`;
+  return isAncestor(top, start, end) ? null : `its base ${base} is not an ancestor of its commit ${commit}`;
+}
+
 // The commit that first added the file, or null. The options keep the user's
 // log settings out.
 function firstCommit(top, file) {
@@ -84,10 +93,21 @@ function readRecords(top, reviews) {
 // one, until a record names a new one. A record takes effect only when the
 // branch was rewritten, that is when the base it replaces is not in its history.
 // Otherwise it could shorten the range an approval has to cover.
+// A first review whose own range covers nothing fixes no base. Passing over it
+// would let the next review choose one, and leave out what came before. So the
+// base is `unsettled`, which says why, until a record names it.
 function fixedBaseOf(top, reviews, records) {
-  const named = (id, file) => ({ id, file, commit: namedCommit(top, id) });
+  const named = (id, file) => ({ id, file, commit: namedCommit(top, id), unsettled: null });
+  const firstBase = ({ path: file }) => {
+    const { header } = readReview(top, file);
+    const useless = header?.base === undefined ? null : ownRangeFault(top, header);
+    if (!useless) return named(header?.base ?? '(unreadable)', file);
+    const unsettled = `no base is fixed, because ${file} covers nothing: ${useless}; `
+      + 'a record has to name the base of the whole branch: "reopens: implementation (new base <id>)"';
+    return { id: null, file, commit: null, unsettled };
+  };
   const first = reviews.find((review) => review.inHead);
-  let base = first ? named(readReview(top, first.path).header?.base ?? '(unreadable)', first.path) : null;
+  let base = first ? firstBase(first) : null;
   for (const { newBase, file, commit } of records) {
     if (newBase === null) continue;
     if (base === null || base.commit === null || !isAncestor(top, base.commit, commit)) {
@@ -118,6 +138,8 @@ function approvalFault(top, phase, documents, { round, path: file, document }, f
   if (phase === 'implementation' && start === null) {
     return fault('approval-unverifiable', `its base ${base} no longer exists`);
   }
+  const useless = phase === 'implementation' ? ownRangeFault(top, parsed.header) : null;
+  if (useless) return fault('approval-invalid', useless);
 
   // What the response commit was built on must be what was reviewed.
   const added = firstCommit(top, file);
@@ -131,8 +153,8 @@ function approvalFault(top, phase, documents, { round, path: file, document }, f
       `changed between the reviewed commit ${commit} and the response: ${changed.join(', ')}`);
   }
   if (phase === 'implementation' && start !== fixedBase.commit) {
-    return fault('approval-invalid',
-      `its base ${base} is not ${fixedBase.id}, the base given in ${fixedBase.file}`);
+    return fault('approval-invalid', fixedBase.unsettled
+      ?? `its base ${base} is not ${fixedBase.id}, the base given in ${fixedBase.file}`);
   }
   return null;
 }
@@ -190,7 +212,7 @@ function assessPhase(top, phase, documents, reviews, records, fixedBase) {
 }
 
 // For each phase: { approved, reopened, fault: { code, message } | null }, and
-// the fixed base of the implementation: { id, file, commit } | null.
+// the fixed base of the implementation: { id, file, commit, unsettled } | null.
 // Records about the spec count in every review file of the feature, those about
 // the plan and the implementation only in the review files of this plan.
 function assessApprovals(top, documents, reviews) {
@@ -233,8 +255,12 @@ function rangeFault(top, asked, { base, head }, fixedBase) {
 
 // The first thing wrong with the commits of the request, or null. `asked` is
 // the request as given, `ids` its commits as full ids, `review` the review that
-// waits in the requested phase. The author may leave the commits out.
+// waits in the requested phase. The author may leave the commits out. An
+// unsettled base stops both sides, whatever they ask.
 function requestFault(top, asked, ids, documents, fixedBase, review) {
+  if (asked.phase === 'implementation' && fixedBase?.unsettled) {
+    return { code: 'base-changed', message: fixedBase.unsettled };
+  }
   const names = asked.phase === 'implementation' ? ['base', 'head'] : ['commit'];
   const name = names.at(-1);
   const target = ids[name];
@@ -261,4 +287,4 @@ function requestFault(top, asked, ids, documents, fixedBase, review) {
   return { code: 'inputs-missing', message: `not in the ${name} ${asked[name]}: ${absent.join(', ')}` };
 }
 
-module.exports = { namedCommit, featureReviews, assessApprovals, requestFault };
+module.exports = { namedCommit, ownRangeFault, featureReviews, assessApprovals, requestFault };

@@ -417,7 +417,7 @@ stopped.
 | `base-unrelated` | The base is not an ancestor of the head. Ask for the base of the whole branch. |
 | `base-changed` | See below. |
 
-**`base-changed`** means one of two things, and the message says which:
+**`base-changed`** means one of three things, and the message says which:
 
 - "the base must be …": your request was wrong. Use the base it names, without
   asking and without a record.
@@ -428,6 +428,10 @@ stopped.
   of the latest implementation review, commit it by path, and use that base from
   then on. The script ignores such a record while the old base is still in the
   branch's history, so it cannot shorten the reviewed range.
+- "no base is fixed, because …": the first committed implementation review names
+  a range that covers nothing, so it fixes no base and no later implementation
+  review counts. Say so, ask for the base of the whole branch, and record it in
+  the same way.
 
 **Files the reviewer may not replace.** The reviewer refuses to overwrite a
 review file that is committed, or that contains `<!-- author-response -->` alone

@@ -13,8 +13,9 @@ const SPEC_PREFIX = '**Spec:**';
 const SOURCES_PREFIX = '**Sources:**';
 const REVIEW_INFIX = { spec: 'review', plan: 'plan-review', implementation: 'implementation-review' };
 const REVIEW_FILE = /\.(?:plan-|implementation-)?review-[1-9]\d*\.md$/;
-// Inline links as in CommonMark. A link's text may hold one level of brackets.
-const LINK_START = /\[(?:\\.|\[[^\]]*\]|[^\\[\]])*\]\(\s*/g;
+// Inline links as in CommonMark. A bracket that is escaped or in backticks is
+// ordinary text, so those are parts of their own.
+const LABEL_PART = /\\.|(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|[[\]]/g;
 const ANGLED_TARGET = /^<((?:\\.|[^<>\\])*)>/;
 const LINK_END = /^(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?\s*\)/;
 const ESCAPED = /\\([!-/:-@[-`{-~])/g;
@@ -106,22 +107,52 @@ function bareLength(text) {
   return null;
 }
 
-// The links in a line: { index, target, raw }. The target is null when what
-// follows the link's text cannot be read as a target and an optional title;
-// `raw` is the line from the link on.
+// Two backticks that belong to different links can take in what is between them.
+const quotesLink = (part) => part.startsWith('`') && part.includes('](');
+
+// The index after the "]" that closes the bracket at `start`. Null when none
+// does, or when the text holds a link itself: then only the inner one is a link.
+// An image may stand there.
+function labelEnd(line, start) {
+  const text = line.slice(start);
+  const open = [];
+  for (const { 0: found, index } of text.matchAll(LABEL_PART)) {
+    if (quotesLink(found)) return null;
+    if (found === '[') open.push(index);
+    if (found !== ']') continue;
+    const from = open.pop();
+    if (open.length === 0) return start + index + 1;
+    if (text[index + 1] === '(' && text[from - 1] !== '!') return null;
+  }
+  return null;
+}
+
+// The inline links in a line, as { index, target, raw }. The target is null
+// when what follows the link's text cannot be read as a target and an optional
+// title; `raw` is the line from the link on. `unread` is the line from the first
+// bracket on that belongs to no inline link, such as that of a reference link,
+// or null. In backticks only what looks like a link counts for it.
 function linksIn(line) {
   const links = [];
-  const start = new RegExp(LINK_START);
-  for (let match = start.exec(line); match !== null; match = start.exec(line)) {
-    const rest = line.slice(start.lastIndex);
+  let unread = null;
+  const part = new RegExp(LABEL_PART);
+  for (let match = part.exec(line); match !== null; match = part.exec(line)) {
+    const { 0: found, index } = match;
+    const end = found === '[' ? labelEnd(line, index) : null;
+    if (end === null || line[end] !== '(') {
+      if (found === '[' || found === ']' || quotesLink(found)) unread ??= line.slice(index);
+      continue;
+    }
+    const start = end + /^\(\s*/.exec(line.slice(end))[0].length;
+    const rest = line.slice(start);
     const angled = ANGLED_TARGET.exec(rest);
     const length = angled ? angled[0].length : bareLength(rest);
-    const end = length === null ? null : LINK_END.exec(rest.slice(length));
-    const target = end && (angled ? angled[1] : rest.slice(0, length));
-    links.push({ index: match.index, target, raw: line.slice(match.index) });
-    if (end) start.lastIndex += length + end[0].length;
+    const close = length === null ? null : LINK_END.exec(rest.slice(length));
+    const target = close && (angled ? angled[1] : rest.slice(0, length));
+    links.push({ index, target, raw: line.slice(index) });
+    part.lastIndex = close ? start + length + close[0].length : start;
   }
-  return links;
+  return { links, unread };
 }
 
 // The file a link in the file `from` names, or null when it names no file of
@@ -144,15 +175,18 @@ function specOfPlan(planText, planPath) {
   const rest = lineAfter(planText, SPEC_PREFIX);
   if (!rest) return null;
   // Whichever comes first: a link (its text may be in backticks) or backticks.
-  const [link] = linksIn(rest);
+  const [link] = linksIn(rest).links;
   const quoted = /`([^`]+)`/.exec(rest);
   if (link && !(quoted?.index < link.index)) return resolveLink(planPath, link);
   return path.posix.normalize(quoted ? quoted[1] : rest);
 }
 
+// What cannot be read as a link is listed as it stands, like a link without a
+// readable target. Text and backticks without a link are no source.
 function sourcesOfSpec(specText, specPath) {
   const rest = lineAfter(specText, SOURCES_PREFIX) ?? '';
-  return linksIn(rest).map((link) => resolveLink(specPath, link)).filter((file) => file !== null);
+  const { links, unread } = linksIn(rest);
+  return [...links.map((link) => resolveLink(specPath, link)), unread].filter((file) => file !== null);
 }
 
 // With a tab or four spaces before it, the line can be an indented code block.

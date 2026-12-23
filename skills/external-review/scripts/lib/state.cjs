@@ -11,8 +11,10 @@ const { isAnswered, parseReview, validateReview } = require('./review-file.cjs')
 const {
   reviewPath, readAt, specOfPlan, sourcesOfSpec, hasOptOut, plansOfSpec,
 } = require('./documents.cjs');
-const { changedInputs, uncommittedInputs } = require('./inputs.cjs');
-const { namedCommit, featureReviews, assessApprovals, requestFault } = require('./state-checks.cjs');
+const { changedInputs, uncommittedInputs, missingInputs } = require('./inputs.cjs');
+const {
+  namedCommit, ownRangeFault, featureReviews, assessApprovals, requestFault,
+} = require('./state-checks.cjs');
 
 const ROLES = ['author', 'reviewer'];
 
@@ -126,8 +128,9 @@ const holdsResponse = (text) => text.split('\n').some((line) => isAnswered(line)
 // The review file of the next round, checked against the request. The request
 // names commits for its own phase only, and may leave them out. A review is then
 // measured by the fixed base of the implementation, once there is one, and
-// otherwise by the commits it names itself, which must exist. A review whose
-// inputs have changed since is not valid either; `stale` lists them.
+// otherwise by the commits it names itself, which must exist. Its range and its
+// inputs are checked in any case, because the request may not name them. A review
+// whose inputs have changed since is not valid either; `stale` lists them.
 function readPending(top, request, documents, fixedBase, { phase, document, round, path: file, inHead }) {
   const text = readWorking(top, file) ?? readAt(top, 'HEAD', file) ?? '';
   const parsed = parseReview(text);
@@ -142,6 +145,12 @@ function readPending(top, request, documents, fixedBase, { phase, document, roun
   const earlier = round > 1 ? readAt(top, 'HEAD', reviewPath(phase, document, round - 1)) : null;
   const previous = earlier === null ? null : parseReview(earlier);
   const errors = validateReview(parsed, expected, previous, sameCommit(top));
+  if (errors.length === 0) {
+    const useless = phase === 'implementation' ? ownRangeFault(top, header) ?? fixedBase?.unsettled : null;
+    if (useless) errors.push(useless);
+    const absent = missingInputs(top, phase, documents, namedCommit(top, header.commit));
+    if (absent.length > 0) errors.push(`not in the reviewed commit ${header.commit}: ${absent.join(', ')}`);
+  }
   const stale = errors.length > 0 ? []
     : changedInputs(top, phase, documents, namedCommit(top, header.commit), 'HEAD');
   if (stale.length > 0) errors.push(`changed since the reviewed commit ${header.commit}: ${stale.join(', ')}`);

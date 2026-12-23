@@ -72,6 +72,9 @@ const LINKS = [
   [String.raw`[brief](brief\(v2.md)`, 'brief(v2.md'],
   ["[brief](<my brief(v2.md> 'Notes')", 'my brief(v2.md'],
   ['[the [short] brief](brief.md)', 'brief.md'],
+  ['[brief [part [1]]](brief.md)', 'brief.md'],
+  ['[`a]` and \\[](brief.md)', 'brief.md'],
+  ['[![icon](icon.png)](brief.md)', 'brief.md'],
   ["[brief](brief.md '[x](y.md)')", 'brief.md'],
 ];
 
@@ -90,6 +93,41 @@ test('a link that cannot be read stands for itself, never for another file', () 
       ['docs/superpowers/specs/b.md', link], link);
     assert.equal(specOfPlan(`**Spec:** ${link}\n`, PLAN), link);
   }
+});
+
+test('brackets on the Sources line that belong to no readable link are reported', () => {
+  const b = 'docs/superpowers/specs/b.md';
+  for (const [rest, wanted] of [
+    ['[brief][req]', ['[brief][req]']],
+    ['[brief][]', ['[brief][]']],
+    ['[brief]', ['[brief]']],
+    ['[brief] (brief.md)', ['[brief] (brief.md)']],
+    ['[b](b.md), [brief][req] and [c][req]', [b, '[brief][req] and [c][req]']],
+    ['[brief][req], [b](b.md)', [b, '[brief][req], [b](b.md)']],
+    ['[brief, [b](b.md)', [b, '[brief, [b](b.md)']],
+    ['brief](brief.md)', ['](brief.md)']],
+    ['[see [b](b.md)](brief.md)', [b, '[see [b](b.md)](brief.md)']],
+    ['`[brief](brief.md)`', ['`[brief](brief.md)`']],
+    ['[it`s](a.md), [it`s](b.md)', ['[it`s](a.md), [it`s](b.md)']],
+  ]) assert.deepEqual(sourcesOfSpec(`**Sources:** ${rest}\n`, SPEC), wanted, rest);
+});
+
+test('text and backticks without a link on the Sources line are no sources', () => {
+  for (const rest of ['the call with Alex', 'brief.md', '`brief.md`', '`app/[id]/page.md`', String.raw`\[none\]`]) {
+    assert.deepEqual(sourcesOfSpec(`**Sources:** ${rest}\n`, SPEC), [], rest);
+    assert.deepEqual(sourcesOfSpec(`**Sources:** ${rest}; [b](b.md) and ${rest}\n`, SPEC),
+      ['docs/superpowers/specs/b.md'], rest);
+  }
+});
+
+test('brackets on the Spec line that belong to no link change nothing', () => {
+  for (const [rest, wanted] of [
+    ['docs/[a]/x.md', 'docs/[a]/x.md'],
+    ['`docs/[a]/x.md`', 'docs/[a]/x.md'],
+    ['[draft] `docs/x.md`', 'docs/x.md'],
+    ['[draft] [x](../specs/x.md)', 'docs/superpowers/specs/x.md'],
+    ['[spec][req]', '[spec][req]'],
+  ]) assert.equal(specOfPlan(`**Spec:** ${rest}\n`, PLAN), wanted, rest);
 });
 
 test('links that name no file are no sources', () => {
