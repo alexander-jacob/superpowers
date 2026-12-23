@@ -10,18 +10,19 @@ const { parseArgs } = require('node:util');
 const { git, resolveCommit } = require('../../skills/external-review/scripts/lib/git.cjs');
 
 // One entry per pointer, in the order they have in the file. `before` is the
-// upstream line the pointer stands above, `after` one it stands below. Both are
-// whole lines. ../docs/pointers.md gives the reasons.
+// upstream line the pointer stands above, `after` the last line of the text it
+// stands below, so that it cannot split that text. Both are whole lines.
+// ../docs/pointers.md gives the reasons.
 const POINTERS = [
   {
     file: 'skills/brainstorming/SKILL.md',
     before: '**Where it goes:** in a software repo,',
-    after: 'For a small change, the short design covers the same points in a line',
+    after: 'builder check.',
   },
   {
     file: 'skills/brainstorming/SKILL.md',
     before: '<HARD-GATE>',
-    after: '**Builder check** (for a project): dispatch a fresh subagent with',
+    after: 'document as that builder yourself.',
   },
   {
     file: 'skills/writing-plans/SKILL.md',
@@ -31,6 +32,7 @@ const POINTERS = [
   {
     file: 'skills/finishing-a-development-branch/SKILL.md',
     before: '## Step 1: Verify Tests',
+    after: 'end your turn with the file list and the question.',
   },
 ];
 
@@ -50,7 +52,7 @@ function checkPosition(lines, pointer, { before, after }) {
     else if (!holds(at)) failures.push(`the pointer in line ${pointer + 1} must stand ${relation} "${line}"`);
   };
   check(before, 'above', (at) => pointer < at);
-  if (after !== undefined) check(after, 'below', (at) => pointer > at);
+  check(after, 'below', (at) => pointer > at);
   return failures;
 }
 

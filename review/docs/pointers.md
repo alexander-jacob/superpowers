@@ -1,15 +1,16 @@
 # The pointers in upstream files
 
-Three upstream skill files carry inserted lines, four in all. Each sends a session to
+Three upstream skill files carry inserted pointers, four in all. Each sends a session to
 `superpowers:external-review` at the end of a phase, if the project has a config file.
-These are the only changes to upstream files on the branch `review`.
+These are the only changes to upstream files on the branch `review`. `Stands below` names
+the last line of the text before the pointer, so that a pointer cannot split that text.
 
 | | File | Stands below (`after`) | Stands above (`before`) | Why there |
 |---|---|---|---|---|
-| 1 | `skills/brainstorming/SKILL.md` | `For a small change, the short design covers the same points in a line` | `**Where it goes:** in a software repo,` | The short path. A small design is approved in the conversation, then written, committed and followed by the plan, without the builder check and without being handed over again. The question whether to review a small change has to come before that commit, so the line stands above the paragraph that says how to commit. |
-| 2 | `skills/brainstorming/SKILL.md` | `**Builder check** (for a project): dispatch a fresh subagent with` | `<HARD-GATE>` | The full design is written and the builder check is back. Next, it would be handed over for approval. |
+| 1 | `skills/brainstorming/SKILL.md` | `builder check.` | `**Where it goes:** in a software repo,` | The short path. A small design is approved in the conversation, then written, committed and followed by the plan, without the builder check and without being handed over again. The question whether to review a small change has to come before that commit, so the line stands above the paragraph that says how to commit. |
+| 2 | `skills/brainstorming/SKILL.md` | `document as that builder yourself.` | `<HARD-GATE>` | The full design is written and the builder check is back. Next, it would be handed over for approval. |
 | 3 | `skills/writing-plans/SKILL.md` | `## Execution Handoff` | `After saving and self-reviewing the plan, link it for your human partner` | The next sentence links the plan for the human partner to read. The external review comes before that, and so do the check for config edits and the commit of the documents. |
-| 4 | `skills/finishing-a-development-branch/SKILL.md` | | `## Step 1: Verify Tests` | Both execution skills end in this skill, so one line covers both. Nothing has been tested, merged or offered yet. |
+| 4 | `skills/finishing-a-development-branch/SKILL.md` | `end your turn with the file list and the question.` | `## Step 1: Verify Tests` | Both execution skills end in this skill, so one line covers both. Nothing has been tested, merged or offered yet. |
 
 The lines themselves:
 
@@ -35,7 +36,10 @@ committed the design first, and 11 of 12 asked.
   stop and not to upstream behavior.
 - "Silently" and "without mentioning the check" are there because sessions in projects
   without the file told the human partner about the missing file.
-- Insert only. No upstream line is changed, wrapped or moved, and no blank line is added.
+- Insert only. No upstream line is changed, wrapped or moved.
+- Pointer 2 comes with one inserted blank line above it, so that it is a paragraph of its
+  own and the upstream blank line still separates `<HARD-GATE>` from the text before it.
+  The check counts pointers, not blank lines.
 
 ## The check
 

@@ -132,6 +132,59 @@ test('a pointer moved above its section fails', () => {
   repo.cleanup();
 });
 
+// Takes the pointer with this index out of the file and puts it below `anchor`,
+// or on the first line when there is no anchor.
+function movePointer(repo, file, index, anchor) {
+  repo.edit(file, (lines) => {
+    const pointer = lines.filter(isPointer)[index];
+    const rest = lines.filter((line) => line !== pointer);
+    if (anchor !== undefined) assert.ok(rest.includes(anchor), `"${anchor}" is not in ${file}`);
+    rest.splice(anchor === undefined ? 0 : rest.indexOf(anchor) + 1, 0, pointer);
+    return rest;
+  });
+}
+
+for (const { name, file, index, anchor, mustStandBelow } of [
+  {
+    name: 'the short-design pointer inside the sentence before it',
+    file: BRAINSTORMING,
+    index: 0,
+    anchor: 'For a small change, the short design covers the same points in a line',
+    mustStandBelow: 'builder check.',
+  },
+  {
+    name: 'the full-design pointer above the end of the builder check',
+    file: BRAINSTORMING,
+    index: 1,
+    anchor: '**Builder check** (for a project): dispatch a fresh subagent with',
+    mustStandBelow: 'document as that builder yourself.',
+  },
+  {
+    name: 'the finishing pointer at the top of the file',
+    file: FINISHING,
+    index: 0,
+    mustStandBelow: 'end your turn with the file list and the question.',
+  },
+  {
+    name: 'the finishing pointer inside the frontmatter',
+    file: FINISHING,
+    index: 0,
+    anchor: 'name: finishing-a-development-branch',
+    mustStandBelow: 'end your turn with the file list and the question.',
+  },
+]) {
+  test(`${name} fails`, () => {
+    const repo = fixture();
+    movePointer(repo, file, index, anchor);
+    const { status, failures } = check(repo.dir);
+    assert.equal(status, 1);
+    assert.equal(failures.length, 1);
+    assert.ok(failures[0].includes(file), failures[0]);
+    assert.ok(failures[0].includes(`below "${mustStandBelow}"`), failures[0]);
+    repo.cleanup();
+  });
+}
+
 test('without a local main the check uses origin/main', () => {
   const repo = fixture();
   repo.git('update-ref', 'refs/remotes/origin/main', 'main');

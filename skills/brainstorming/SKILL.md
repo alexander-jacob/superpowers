@@ -305,6 +305,7 @@ round of questions the check produces. Without a subagent tool, read the
 document as that builder yourself.
 
 **External review:** before you hand the document over, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. If not, carry on without mentioning the check.
+
 <HARD-GATE>
 Nothing gets built until your human partner approves the design: the
 change itself when you showed it whole, the short design doc for a small
