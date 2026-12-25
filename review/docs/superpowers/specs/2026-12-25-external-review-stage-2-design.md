@@ -28,7 +28,7 @@ His judgment stays where it was: he rules when the loop stops, and he approves t
 - Claude Code as the reviewer. Stage 2 starts `codex` only. The other direction is stage 3.
 - Retrying a failed reviewer run without Alex.
 - Bringing a CLI's copy of the skill up to date. `skill-mismatch` stays detect and stop.
-- A reviewer run that survives the author session, or a record of running reviews (see [Approaches](#approaches), 2).
+- A reviewer run that survives the author session. A run ends with the harness, and the harness with the author's background command (see [Approaches](#approaches), 2).
 - Any change to the review file format, to the reviewer's instructions, or to the pointers in upstream files.
 - Fewer or shallower rounds. Extra time is accepted.
 
@@ -37,7 +37,7 @@ His judgment stays where it was: he rules when the loop stops, and he approves t
 The feature has failed, even if it works technically, when any of these happens:
 
 - A phase counts as approved, or a finding is acted on, without a review file that the state script calls valid.
-- The loop goes on after a reviewer run that failed, timed out, was refused or left no valid review.
+- The loop goes on after a reviewer run that failed, timed out, was refused or left no valid review, in the session that started it or in a later one.
 - The author changes or commits something in the project while a reviewer is running.
 - A project in `manual` mode, or without a config file, behaves differently than before this change.
 - Alex learns of a stop only by noticing that nothing happens.
@@ -71,12 +71,14 @@ The question was who starts the reviewer, who waits for it, and who writes the r
 
 | Approach | Trade-off |
 |---|---|
-| **1. One blocking harness command, which the author runs in the background (chosen)** | One new script and no stored state. The author's CLI has to be able to run a command in the background and be told when it ends; Claude Code can. A run can die with the author session; the round is then asked for again and no round is used up. |
+| **1. One blocking harness command, which the author runs in the background (chosen)** | One new script. The author's CLI has to be able to run a command in the background and be told when it ends; Claude Code can. A run can die with the author session; the round is then asked for again and no round is used up. |
 | 2. A detached run with a run record: `start`, `wait` in chunks, `status` | Works in a CLI without background commands, and a run survives the author session. Needs stale records, double starts, a supervisor for the timeout and cleanup, each a case to specify and to review. Its advantage only matters for a Codex author, which is stage 3. |
 | 3. A read-only reviewer that returns findings as JSON (`--output-schema`), and the harness writes the review file | The reviewer cannot change the project. It also cannot run tests or build reproductions, which carried nearly every P2 in the replay, and automatic reviews would come from another path than manual ones. |
 | 4. A script that drives the whole loop and starts the author headlessly too | Dropped early: the author would lose the conversation, and with it Alex's decisions. |
 
 Alex chose 1. It is the least to build and to review, and manual and automatic rounds stay the same thing.
+
+Approach 1 was first designed without any stored state. Six review rounds then each found another way in which a session that had not seen a run end could take a failed run's review, and each was closed with one more question to Alex. On 2026-12-25 Alex decided to add the record part of approach 2 instead: the harness writes down each attempt and its result, and the state script reads it (see [The run record](#the-run-record)). The run itself stays a blocking command; nothing is detached, and there is no `wait` or `status`.
 
 ## How it works
 
@@ -86,7 +88,7 @@ The cycle of stage 1 stays. Three of its steps change when the mode of the phase
 
 | Step | `manual` | `auto` |
 |---|---|---|
-| Ask for a round | The author commits, prints the block with the command, and ends its turn. Alex runs the command and reports back. | The author commits, says in one line that the round starts, and starts the harness as a background command. It then waits for the harness to end. It starts by itself only a round that it has prepared in this session (see "Rounds the author did not prepare"). |
+| Ask for a round | The author commits, prints the block with the command, and ends its turn. Alex runs the command and reports back. | The author commits, says in one line that the round starts, and starts the harness as a background command. It then waits for the harness to end. |
 | Take a review | "Your human partner has seen the review", so the author fixes without asking. | Alex has not seen it, and the author still fixes without asking. When the response is committed, the author says what the review found and what it did about each finding. |
 | After the response | If another round is needed, ask for it. | The same, and so the loop closes without Alex. |
 
@@ -110,18 +112,63 @@ The part in brackets names only what the config sets, as the manual block does.
 
 **While the reviewer runs, the author changes nothing in the project**: no edit, no commit, no checkout, no stash. The reviewer refuses when `HEAD` has moved or the artifact has uncommitted changes, and a change during the run can make a finished review stale. If Alex writes in the meantime, the author may answer, and still changes nothing until the harness has ended. If he asks for a change to the project, the author says that a review is running and that the change waits for it *(my call)*.
 
-**After every harness run the author starts again at "Ask the state script first"**, as it does in stage 1 after every "the review is done". What the harness printed tells the author why there may be no review. It never replaces the state script's word on whether there is a valid one.
+**After every harness run the author starts again at "Ask the state script first"**, as it does in stage 1 after every "the review is done". The state script reads the run record and reports what the run means for the review. The author acts on that report, in this session and in any later one, and not on what it remembers of the harness's output.
+
+### The run record
+
+The state script cannot see from the project how a reviewer run ended. A run that failed, was refused or timed out can leave a complete review file, even an approving one, and the files then look as after a good run. A session that did not see the run end, because it is new or lost the result, would have nothing else to go by. So the harness writes down what it did, and the state script reads it. Alex decided on 2026-12-25 to add this record, after six review rounds of this design had each found another way for a run nobody saw end to pass as a good one.
+
+- **Where.** In the repository's common Git folder (`git rev-parse --git-common-dir`), below a folder of its own, so that all worktrees of a repository share it and nothing of it shows in `git status` *(my call)*. It is never committed and does not travel with a clone.
+- **What.** One record per round: per document, phase and round, which is per review file. A record holds the attempts at that round in order. Each attempt has an id, and consists of:
+  - a **start**, written before the reviewer is started: the time, the harness's process id, the phase, round and review file, the commits of the request, the commit and the branch of `HEAD` (or that it is detached), the reviewer's CLI with model and effort, the fingerprint, the log folder, and, as soon as it is known, the reviewer's process group;
+  - an **end**, written when the harness has looked at the project again: the result that the harness prints (see "The harness").
+- **Acceptances.** Besides attempts a record can hold an acceptance: Alex's decision to take a review that no clean attempt stands for. It names the review's digest and the commit and the branch of `HEAD` at that moment.
+- **Writing.** A start is created so that two harness calls for the same round cannot both create one. Every write is complete or absent, never half. Only the harness writes the record. The author never edits or deletes it, and the reviewer has no business in the Git folder.
+
+An attempt is **open** when it has a start and no end. It is **clean** when all of this holds, and the harness says so in the end it writes:
+
+- the reviewer's CLI exited by itself with exit code 0, before the timeout;
+- its last message is there and is not empty;
+- `changed` is empty (see "The harness");
+- the state after the run reports the phase, the round and the review file of the start, with `turn` `author` and a valid review that holds no response.
+
+**What the state script does with the record,** for the author only. The reviewer's side does not read it.
+
+| The record of the round that is due or, when that round has none, of the latest round of the phase that has one | The state script reports |
+|---|---|
+| has an open attempt whose harness process still runs | the problem `run-open`, with "in progress" and the start time |
+| has an open attempt whose harness process is gone | the problem `run-open`, with "cut off": the harness was ended before it could write an end, and the reviewer may still run |
+| has a last attempt that is not clean, and no later acceptance | the problem `run-failed`, with that attempt's id and result. This holds whatever the review files show, also when the round's review is committed with a response and the phase looks approved or the next round looks due. |
+| has a clean last attempt, a review of that round waits, and it is not the review of that attempt | the problem `run-unverified`, with the reason: the digest differs; the file holds a response now; the branch of `HEAD` is another one, or the commit of the start is no longer in its history; the mode of the phase is no longer `auto` |
+| has an acceptance, a review of that round waits, and its digest, or the branch, is not the one accepted | `run-unverified`, with the reason |
+| does not exist, a review of the round waits, and the mode of the phase is `auto` | `run-unverified`: no run is recorded for this review |
+| does not exist for any round of the phase, in every other case | nothing. Without a record a project behaves as in stage 1. |
+| anything else, such as a clean last attempt whose review the author has answered and committed | nothing |
+
+For a waiting review that a clean attempt or an acceptance stands for, the state script reports no problem and adds what the record holds: the attempt's id and its last message.
+
+These three codes are problems like those of stage 1: with one of them the author edits nothing, commits nothing, calls nothing approved, and asks. Because the author runs the state script when it takes a review, after every wait for Alex, and immediately before it writes the response, the digest and the branch are compared at each of these moments without a rule of their own. A file that was replaced during a wait, and a branch that was switched at the same commit, are found there.
+
+**The digest of a review** is taken over the bytes of the file. Whether a file holds a response is what the scripts read today: the marker `<!-- author-response -->` alone on a line outside a code block. A review that arrives with a response was not left as the reviewer has to leave it. The scripts read the first response table after the marker, so a response written by the reviewer would stand before the author's and hide it, and an upheld rejection would no longer stop for Alex's ruling. The review file's format does not change.
+
+**Limits of the record** *(my call: accepted)*:
+
+- It is local. In a fresh clone, on another machine, or after the folder was deleted, there is no record. Reviews that are committed with a response then count as in stage 1, whoever wrote the response, and a waiting review in an `auto` phase is reported as `run-unverified`.
+- It is not protected against a reviewer that writes into the Git folder on purpose. Codex's `workspace-write` sandbox keeps that folder read-only; the record relies on that and checks nothing more.
+- Whether a harness process still runs is judged by its process id. An id that the system has given to another process in the meantime makes a cut-off run look "in progress" until that process ends.
 
 ### The harness
 
-A new script in the skill, `scripts/run-reviewer.cjs` *(name my call)*. One call is one attempt at one round. It takes the same arguments as an author's call of the state script: `--cli`, `--phase`, `--document`, `--commit` or `--base` and `--head`, `--extra-rounds`, `-C`.
+A new script in the skill, `scripts/run-reviewer.cjs` *(name my call)*. One call is one attempt at one round. It takes the same arguments as an author's call of the state script: `--cli`, `--phase`, `--document`, `--commit` or `--base` and `--head`, `--extra-rounds`, `-C`, and two of its own, `--retry <attempt>` and `--accept`.
 
-It does this, in order:
+A call without `--accept` does this, in order:
 
-1. **Asks whether a round is due**, with the same code the state script runs for the author. It goes on only when the config is valid, the mode of the phase is `auto`, `turn` is `reviewer`, `phase` is the requested phase, and `problems` is empty or holds a single `review-invalid` or `review-stale` with `review.replaceable` `true`. That is the condition under which the author may print the command in stage 1. In every other case it starts nothing and reports `not-started` with the state.
-2. **Looks up how the reviewer's CLI is started.** `reviewer.cli` names it. The harness has one entry per CLI it can start, and in stage 2 that is `codex` alone. For any other it starts nothing and reports `not-started` with the reason `reviewer-not-startable`.
-3. **Notes the project's state**: the commit of `HEAD`, what `HEAD` points to (the branch, or that it is detached), and `git status --porcelain --untracked-files=all` with, for every path it lists, both what the index holds for it and what is in the working tree. A path can have a staged and an unstaged change at once, and the two are compared separately.
-4. **Starts the reviewer** in the top folder of the working tree:
+1. **Asks whether a round is due**, with the same code the state script runs for the author. It goes on only when the config is valid, the mode of the phase is `auto`, `turn` is `reviewer`, `phase` is the requested phase, and `problems` is empty or holds only what may stand: a single `review-invalid` or `review-stale` with `review.replaceable` `true`, which is the condition under which the author may print the command in stage 1, and the run problem of the attempt that `--retry` names. In every other case it starts nothing and reports `not-started` with the state.
+2. **Checks the record of the round.** Without an earlier attempt it goes on. With one, it goes on only when `--retry` names the id of the round's last attempt; otherwise it reports `not-started` with the reason `earlier-attempt` and that attempt. So a second attempt at a round needs an id that the author passes only after Alex's go-ahead, and a session that knows nothing of an earlier attempt cannot start over it. A retry over an open attempt is refused with `run-in-progress` while that attempt's harness process, or a process of its reviewer's process group, still runs. When both are gone, the harness closes the open attempt as cut off and goes on.
+3. **Looks up how the reviewer's CLI is started.** `reviewer.cli` names it. The harness has one entry per CLI it can start, and in stage 2 that is `codex` alone. For any other it starts nothing and reports `not-started` with the reason `reviewer-not-startable`.
+4. **Notes the project's state**: the commit of `HEAD`, what `HEAD` points to (the branch, or that it is detached), and `git status --porcelain --untracked-files=all` with, for every path it lists, both what the index holds for it and what is in the working tree. A path can have a staged and an unstaged change at once, and the two are compared separately.
+5. **Writes the start of the attempt.** If another call has created one for this round in the meantime, it starts nothing and reports `not-started` with `run-in-progress`.
+6. **Starts the reviewer** in the top folder of the working tree:
 
    ```
    codex exec --cd <top> --sandbox workspace-write [--model <model>] [--effort <effort>] \
@@ -129,102 +176,74 @@ It does this, in order:
    ```
 
    `<command>` is exactly the line the author prints in manual mode, with the reviewer's prefix and `skill=` followed by the fingerprint the harness has just computed for its own copy. `--model` and `--effort` are there when the `reviewer` block sets them; without them Codex's own defaults apply. Standard input is closed. The reviewer's output goes to a log folder outside the working tree, in the system's temporary folder; the harness reports its path and leaves it there *(my call)*.
-5. **Waits**, up to the timeout. When the time is up it ends the reviewer's process group: the reviewer's CLI and what it started, as far as that stayed in the group. When the harness itself is ended, it does the same before it exits. A process that has left the group, such as a background process that a test started detached, is not found this way on Linux or macOS, and it can go on writing after the harness has looked at the project for the last time. The harness guarantees the group and nothing beyond it, and says so in the result of every run that it ended.
-6. **Looks at the project again**, and asks for the author's state once more, at the same commit.
-7. **Prints one JSON object** and exits 0. On a wrong call or an unreadable skill folder it prints an error line and exits 2, like the state script.
+7. **Waits**, up to the timeout. When the time is up it ends the reviewer's process group: the reviewer's CLI and what it started, as far as that stayed in the group. When the harness itself is told to end, it does the same and writes an end before it exits. A process that has left the group, such as a background process that a test started detached, is not found this way on Linux or macOS, and it can go on writing after the harness has looked at the project for the last time. The harness guarantees the group and nothing beyond it, and says so in the end of every attempt that it cut short.
+8. **Looks at the project again**, and asks for the author's state once more, at the same commit.
+9. **Writes the end of the attempt, prints the same JSON object,** and exits 0. On a wrong call or an unreadable skill folder it prints an error line and exits 2, like the state script; no attempt was started then.
 
 The result has an `outcome`:
 
 | `outcome` | Means | Also in the result |
 |---|---|---|
-| `not-started` | No reviewer was started. | `reason`: `no-round-due` or `reviewer-not-startable`; the state |
-| `start-failed` | The reviewer's CLI could not be started, for example because `codex` is not on the `PATH`. | the error |
+| `not-started` | No reviewer was started, and no attempt was written. | `reason`: `no-round-due`, `earlier-attempt`, `run-in-progress` or `reviewer-not-startable`; the state |
+| `start-failed` | The reviewer's CLI could not be started, for example because `codex` is not on the `PATH`. | the attempt's id, the error |
 | `timed-out` | The time was up and the reviewer's process group was ended. | the timeout, and that processes outside the group may still run; then as for `ended` |
-| `ended` | The reviewer's CLI exited by itself. | its exit code, its last message, the end of its error output, what was started (phase, round, review file), the commit and the branch of `HEAD` at the start (or that it was detached), the state after the run, and `changed` |
+| `harness-ended` | The harness was told to end while the reviewer ran, and ended the reviewer's process group. | as for `timed-out` |
+| `ended` | The reviewer's CLI exited by itself. | the attempt's id, whether it is clean, the exit code or signal, the last message, the end of the error output, the state after the run with the digest of the review, and `changed` |
 
-`changed` lists what differs from the note of step 3 apart from the round's review file in the working tree: a path whose status, index entry or working content changed, and a changed `HEAD`. For `HEAD` it reports the old and the new commit, the old and the new branch or detached state, and whether a commit added since contains the round's review file. A switch to another branch at the same commit is a change, and so is a detached `HEAD`. A review file that the reviewer staged or committed is a change like any other. The exit code, the last message and `changed` are evidence for the author and for Alex. None of them makes a review valid.
+`changed` lists what differs from the note of step 4 apart from the round's review file in the working tree: a path whose status, index entry or working content changed, and a changed `HEAD`. For `HEAD` it reports the old and the new commit, the old and the new branch or detached state, and whether a commit added since contains the round's review file. A switch to another branch at the same commit is a change, and so is a detached `HEAD`. A review file that the reviewer staged or committed is a change like any other. The check sees tracked and untracked files, not ignored ones, so a change to an ignored file goes unnoticed *(my call: accepted)*.
 
-**The digest of a review.** The state script reports, for a review that waits for its answer, a digest of the file's bytes, in the harness's result and in every run of the author *(my call: in the state script's output, so that the author needs no second tool)*. It names the review that a run left behind, so that another file at the same path is not taken for it. Next to the digest the state script reports whether that file already holds a response, which is the marker `<!-- author-response -->` alone on a line outside a code block, as the scripts read it today. The review file's format does not change, and nothing is stored.
+**`--accept`** records Alex's decision to take the review that waits for the round: its digest, and the commit and the branch of `HEAD`. It starts nothing. The harness refuses it when no valid review waits, when the review holds a response, and when the review's digest is the one that a timed-out or ended-early attempt recorded at its end, because that file is never taken (see "After a run that was cut short").
 
-The check of step 6 has a limit: it sees tracked and untracked files, not ignored ones, so a change to an ignored file goes unnoticed *(my call: accepted)*.
+The harness does not write, repair or delete a review file, and it changes nothing in the project. A file that a failed run left behind is judged by the state script like any other: an invalid, uncommitted one may be replaced by the next attempt.
 
-The harness does not write, repair or delete a review file, and it changes nothing in the project. A file that a failed run left behind is judged by the state script like any other: an invalid, uncommitted one may be replaced by the next run.
+### What the author does
 
-### What the author does with the result
+**When a round is due** in an `auto` phase, the author starts the harness. It does not have to know whether a reviewer was started for the round before: the record does, and the harness starts nothing over an earlier attempt.
 
-After the harness has ended, the author runs the state script (see above) and then acts by the first row that fits. The state script cannot tell how a reviewer run ended: a run that failed, was refused or timed out can leave a complete review file, even one with the verdict `approved`, and the state then looks as after a good run. So the result of the harness decides whether the author may take what the state script calls valid:
+**When the harness has ended**, the author runs the state script and acts on it:
 
-| Situation | The author |
+| The state script reports | The author |
 |---|---|
-| `ended` with exit code 0, `changed` is empty, the last message is there, is not empty and reports a finished review of this round, and the run and the state agree (see "The run and the state have to agree") | takes the review. This is the only way the loop goes on, and all of these have to hold. |
-| `changed` is not empty, whatever else holds | stops: shows the paths, changes nothing, reverts nothing, and asks. A review that was written counts for nothing until Alex has ruled. |
-| `ended`, and the last message is a refusal of the reviewer (`skill-mismatch: …`, or one of the other refusals of stage 1), with or without a review file | stops, and treats the line as if Alex had brought it: the table "When the reviewer refuses" of stage 1 says what to tell him. |
-| `ended` with another exit code than 0 or by a signal, with or without a review file | stops: says how the reviewer ended, shows the last message and the end of the error output, names the log folder, and asks. |
-| `ended` in any other way, with or without a review file: no valid review; no last message or an empty one; a last message that says the review could not be finished or was interrupted, or that leaves open whether it was | stops in the same way, and applies "A valid review after a stop" when a valid review is there. |
-| `timed-out`, with or without a review file | stops: says after how many minutes, names the log folder, says that something the reviewer started may still be running and may still change files, and asks whether to try again or to raise the timeout. See "After a timeout". |
-| no result at all: the harness exited 2, printed no JSON, was ended, or its result did not reach the author | stops, see "A run whose result the author has not seen" below. |
-| `start-failed` | stops: shows the error, says that the reviewer's CLI has to be startable from the author's session, and asks. |
-| `not-started` with `reviewer-not-startable` | says "Automatic mode is not available with <CLI> as the reviewer yet, so this phase runs manually.", and prints the manual block. It says so once per phase. |
-| `not-started` with `no-round-due` | acts on the state by the table of stage 1, as after any run of the state script. A review that waits there is one whose run the author has not seen, see below. |
+| `turn` `author`, a valid review, no problem, and the record's last message for it reports a finished review of this round with the verdict and the counts of the file | takes the review, as in stage 1. This is the only way the loop goes on. |
+| the same, but the last message says that the review could not be finished or was interrupted, leaves that open, or names another verdict or other counts than the file | stops: shows the message and what the file says, and asks whether to take the review or to have the round again. See "A valid review after a stop". |
+| `run-failed` | stops. It says how the run ended, with everything that applies and not only the first thing: the exit code or signal, a refusal, the timeout, every path in `changed`. It shows the last message and the end of the error output, and names the log folder. Then as the sections below say. |
+| `run-open`, in progress | says that a reviewer of this round is running since the start time, changes nothing, and waits. In a session that did not start it, it tells Alex so. |
+| `run-open`, cut off | stops, as after a run that was cut short (below). |
+| `run-unverified` | stops: says which review waits and why no run stands for it, and asks. Without any record the question is whether Alex ran this round himself. |
+| a problem of stage 1 (`cap-reached`, `upheld`, `review-stale` and the others) | as in stage 1. |
 
-**The run and the state have to agree.** A review is taken on the strength of one run, so it has to be the review of that run, for the round that was started. All of this holds, or the author stops:
+What the harness printed adds two cases that the state script does not show:
 
-- The harness's state after the run and the author's own fresh state both report the phase, the round and the review file that the harness started, with `turn` `author` and a valid review, and the mode of that phase is still `auto` in both. The config can change during a run, also in the main worktree, which the harness's note of the project does not cover. Another phase can then be due, or the phase can have become `manual`.
-- The digest of the review is the same in both.
-- The review holds no response yet, in both. A review that arrives with a response was not left as the reviewer has to leave it. The scripts read the first response table after the marker, so a response that the reviewer wrote would stand before the author's and hide it: a finding marked `fixed` there keeps a rejection by the author from being seen, and an upheld rejection would no longer stop for Alex's ruling. The author shows the response it found, appends nothing, fixes nothing, and asks. A marker that is only quoted in a code block is no response.
-- The verdict and the counts in the last message are those of the checked review.
+| The harness | The author |
+|---|---|
+| reports `not-started` with `reviewer-not-startable` | says "Automatic mode is not available with <CLI> as the reviewer yet, so this phase runs manually.", and prints the manual block. It says so once per phase. |
+| exited 2 or printed no JSON | shows what it printed and stops. The state script then says whether an attempt was started. |
 
-On a difference the author shows both sides, takes nothing from the run as evidence for another review, and asks. It then follows what the current state reports: a review of another phase that waits there is one whose run the author has not seen (below), and a phase that is `manual` now is handled as in manual mode, where Alex sees the review first.
+**A refusal of the reviewer.** When the last message of a failed run is a refusal (`skill-mismatch: …`, or one of the other refusals of stage 1), the author treats the line as if Alex had brought it: the table "When the reviewer refuses" of stage 1 says what to tell him.
 
-**The digest is compared again after every wait.** When the author has waited for Alex while it takes a review, for a ruling or for extra rounds, it starts again at the state script, as in stage 1. The digest then has to be the one of the harness's result still. If it is not, the file was replaced during the wait: the author stops, says so, and asks.
-
-**The branch is compared with the digest.** The state script and the digest do not show which branch is checked out, so a switch at the same commit during a wait would put the response commit onto another branch, or onto none. When the author takes a review, after every wait, and immediately before the response commit, the commit and the branch of `HEAD` have to be those of the harness's result, apart from the author's own commits on that branch. On a difference the author fixes nothing, commits nothing and asks Alex which branch the work belongs on, as for a branch that changed during the run.
-
-**A review taken without a harness result** has no such digest: a review left by a run whose result was lost, or one that Alex chose to take after a stop. The digest that counts is then the one of the state run with which the author named the file to Alex when it offered the choice. The author remembers it together with the commit and the branch of `HEAD` at that moment, compares all three when Alex accepts and after every further wait, and stops on a difference with a question about the file that is there now. The rule that the review holds no response applies to such a review as well.
-
-In every stop of this table:
+In every stop:
 
 - **A failed attempt uses up no round.** The state script counts the answered reviews of a phase and a valid review that waits for its answer. A run that left no valid file therefore leaves the count as it was.
-- **The author never starts the reviewer again by itself**, also when the cause looks passing. After Alex's go-ahead it starts the same round again, at the current `HEAD`.
-- **Alex may take the round over.** If he says he will run it himself, the author prints the manual block for the same round, and the review he brings back counts like any other *(my call)*.
+- **The author never starts the reviewer again by itself**, also when the cause looks passing. After Alex's go-ahead it starts the same round again at the current `HEAD`, with `--retry` and the id of the attempt that he was shown. It passes `--retry` for no other reason.
+- **Alex may take the round over.** If he says he will run it himself, the author prints the manual block for the same round. When he reports back, the author records his acceptance of that review with `--accept` and takes it *(my call)*.
 - Where stage 1 says "print the command again", an `auto` phase reads "ask Alex, then start the round again".
 
-**After a timeout** the run was cut off, and the harness's last look at the project can be out of date (see step 5 of the harness). So two things differ from the other stops *(my call)*:
+**After a run that was cut short**, by the timeout, by the end of the harness, or with the harness itself cut off, the harness's last look at the project can be out of date, or was never taken (see step 7 of the harness). So two things differ from the other stops *(my call)*:
 
-- A review that the run left is never taken, also when the state script calls it valid. The reviewer writes its file before it has checked it and reported, so the file of a run that was cut off is not the review of a finished run. If Alex wants the round again, he removes the file.
-- Before the author starts the round again, Alex confirms that nothing of the earlier run is still running. The author asks for this with the question about trying again, and it does not look for such processes or end them by itself. A late change that falls into the next run is reported by that run as `changed`.
+- A review that the run left is never taken, also when the state script calls it valid. The reviewer writes its file before it has checked it and reported, so the file of a run that was cut short is not the review of a finished run. If Alex wants the round again, he removes the file. For a cut-off attempt the record holds no digest of what was left, so this rests on the author's rule and not on a check of the harness.
+- The stop says that something the reviewer started may still be running and may still change files. Before the author starts the round again, Alex confirms that nothing of the earlier run is still running. The author does not look for such processes or end them by itself. A late change that falls into the next attempt is reported by that attempt as `changed`.
 
-**A valid review after a stop.** A run that failed, was refused or changed the project can still have left a review that the state script calls valid. Such a file cannot be replaced: the next reviewer would refuse with `author-turn`, and the harness would report `no-round-due`. While it is there it also counts as a used round, so the state script can report `cap-reached` because of it. The author therefore never takes it for the go-ahead to "try again". What it offers depends on where the file is *(my call)*:
+**A valid review after a stop.** A run that failed or was refused, or changed the project, can still have left a review that the state script calls valid. Such a file cannot be replaced: the next reviewer would refuse with `author-turn`. While it is there it also counts as a used round, so the state script can report `cap-reached` because of it. The author never takes it for the go-ahead to "try again". What it offers depends on where the file is *(my call)*:
 
 - **The file is uncommitted and `HEAD` has not changed,** neither its commit nor its branch. The author says that a valid review of this round is there, and asks Alex to choose: take that review, or have the round again.
-  - *Take it:* the author starts at the state script, as for any review. If it reports `cap-reached`, that stop comes first, before any fix.
-  - *Again:* Alex removes the file; the author never deletes a review file, as in stage 1. The author then runs the state script anew and acts on that run. It asks for extra rounds only if `cap-reached` is still reported without the file.
+  - *Take it:* the author records the acceptance with `--accept` and starts at the state script, as for any review. If it reports `cap-reached`, that stop comes first, before any fix.
+  - *Again:* Alex removes the file; the author never deletes a review file, as in stage 1. The author then runs the state script anew, and asks for extra rounds only if `cap-reached` is still reported without the file. Then it starts the round with `--retry`.
 - **`HEAD` changed during the run, and no commit added since contains the review file.** Someone committed something else, or switched the branch. The choice above is not offered yet. The author shows the commits, or the old and the new branch, and asks Alex to settle that change: whether the commits stay, and which branch the work belongs on. It never switches, resets or reverts by itself. When he says it is settled, the author runs the state script for the commit the round was asked for. The rules of stage 1 for a stale review then decide: if the artifact and the documents it is reviewed against are unchanged, the review is still valid and the choice above follows, and otherwise it is `review-stale` and the round is asked for again. Unrelated work that Alex committed can stay.
-- **A commit added since contains the review file,** for example because the reviewer committed its review. There is no such choice. A review that is committed before its response cannot be taken or replaced in the ordinary way: the state script finds it in `HEAD` also when the file is deleted, calls it not replaceable at a new commit, and measures later changes from the commit that first added it, so even a fix for a P3 ends in `unrecorded-change`. The author shows the commits that were added, says that the history has to be put back to a state without the review file, and stops. Alex does that; the author does not reset, revert or amend. When he says it is settled, the author runs the state script and goes on from what it reports.
+- **A commit added since contains the review file,** for example because the reviewer committed its review, with or without a response of its own. There is no such choice. A review that is committed before its response cannot be taken or replaced in the ordinary way: the state script finds it in `HEAD` also when the file is deleted, calls it not replaceable at a new commit, and measures later changes from the commit that first added it, so even a fix for a P3 ends in `unrecorded-change`. The author shows the commits that were added, says that the history has to be put back to a state without the review file, and stops. Alex does that; the author does not reset, revert or amend. When he says it is settled, the author runs the state script and goes on from what it reports, with `--retry` for the new attempt.
 
-The stops of stage 1 need no new rule: `cap-reached`, `upheld`, a finding against one of Alex's decisions, a stale review and the others are reported by the state script or found while the review is taken, and they stop the author in `auto` as in `manual`.
+**In a new session, or after a lost result,** nothing else applies. The author runs the state script as at every phase end. A run that failed, timed out or was cut off is reported as such from the record, with the same stop as in the session that saw it. This holds also when the files alone would show an approved phase or a next round that is due, as after a failed run in which the reviewer committed a response of its own to a review that upheld a rejection.
 
-**A run whose result the author has not seen.** The author takes a review in an `auto` phase only when it has itself seen the result of the harness run that produced it, in this session. In every other case it stops, because the state alone cannot show that the run went well:
-
-- The harness exited 2, printed no JSON or was ended. The author shows what it printed and asks.
-- The author's session ended during a run, or lost the result, for example by a compaction. The harness then went with the session or finished unseen.
-- A new session finds a review of the current round that waits for its answer in an `auto` phase, uncommitted, and Alex has not said that he ran the round himself.
-
-**An approval the author cannot account for.** A session can also find a phase in `auto` already approved, by a review whose response commit it did not make and cannot place: a new session, or one that lost a harness result. The state script reads a committed review with a response as answered, whoever wrote the response. A failed run in which the reviewer committed an approving review with a response of its own would so look like a finished phase to a session that never saw the run's result. Before the author goes on from such an approval, to Alex's own approval of the document, to the next phase or to finishing the branch, it shows the response commit of the approving review and asks once per phase:
-
-> The <phase> is approved by review <n>, answered in <commit>. I did not make that commit in this session. Is it the author's response?
-
-On a yes it goes on. On a no, the commit is one that a run added with the review file in it, and the last case of "A valid review after a stop" applies: Alex settles the history *(my call)*.
-
-In each of these the author says what it knows, asks Alex to make sure that no reviewer of this round is still running, and offers the choice of "A valid review after a stop" when a valid review is there. Without one it starts the round again after his go-ahead. When Alex says that he ran the round himself, the review counts like any other.
-
-**Rounds the author did not prepare.** The author starts a reviewer by itself only for a round that it prepared in this session: the commit that the round reviews was made in this session, by the author itself or by an agent that it dispatched and whose work it checked, and the session can account for every start of a reviewer for that round: it has started none yet, or has seen the result of every one it started. The commit is the artifact's for a first round and the response commit before a later one. For the first round of the implementation it is the head that the session's own final review covered, so subagent-driven execution in one session needs no question. A later round of the implementation reviews the response commit like any other later round, with the base unchanged. In every other case the state alone does not show whether a reviewer of this round was started before and is still running, also when no review file is there. That is so for a new session that finds a round due at a commit it did not make, and for a session that no longer knows what it started, for example after a compaction. The author then asks once, and waits:
-
-> External review of the <phase>, round <n>, is due at <commit>, and I can't tell whether a reviewer was already started for it. If none is running, I'll start it.
-
-Two reviewers of one round are worse than a lost run. Both get the reviewer's turn for the same file, and the one that ends well can have its file overwritten by the other one, which failed. The state script sees one valid review and nothing of the exchange, and a good result of the second run would then carry the first run's review.
-
-**The limit of this rule.** Nothing is stored about a run, so the rule rests on what the author's session knows and on Alex's answer. A session that wrongly believes it prepared the round, or an answer given while a reviewer still runs, leads to the two reviewers described above. Nothing in the harness or the scripts would notice *(my call: accepted, it is the price of approach 1; see Approaches, 2)*.
+**The first round of the implementation** reviews the head that the session's final whole-branch review covered, whoever made the commits, the author itself or an agent it dispatched. A later round reviews the response commit, with the base unchanged, as in stage 1.
 
 ### The config file
 
@@ -239,31 +258,49 @@ One new optional key:
 
 - `timeoutMinutes` is a whole number of 1 or more and defaults to 30. It is the longest one reviewer run may take, for every phase *(name, default and one value for all phases: my call; the replay rounds took 6)*.
 - `mode` keeps its three values. `auto` now does what it says; until now it fell back to `manual` with a note.
-- The modes can differ per phase, as before. A phase in `manual` is untouched by all of this.
+- The modes can differ per phase, as before.
 - `reviewer.codex.model` and `reviewer.codex.effort` are passed to `codex exec` as they stand. A value Codex does not know makes the run end without a review, which stops the loop with Codex's own error.
 - The state script reports the timeout with the rest of the config.
-- The state script's output gains the digest of a waiting review and whether it holds a response (see "The harness"). Nothing else in it changes, and manual mode does not use the digest.
+
+The state script's output gains, for the author: the three run problems, the digest of a waiting review and whether it holds a response, and what the record holds for it. In a project without a run record and without an `auto` phase, its output for everything else is as before.
 
 ### The skill's texts
 
-- `author.md`: "Ask for a round" gets the `auto` way next to the block. "Never start the other CLI" becomes: never start it except through the harness in an `auto` phase, and never do the round yourself or give it to a subagent. "Take a review" loses its reliance on Alex having seen the review and gains the summary. "Mode `auto`" is rewritten from the fallback note into the rules above. "Problems" gains the harness outcomes. The excuses table gains the ones found in testing.
+- `author.md`: "Ask for a round" gets the `auto` way next to the block. "Never start the other CLI" becomes: never start it except through the harness in an `auto` phase, and never do the round yourself or give it to a subagent. "Take a review" loses its reliance on Alex having seen the review and gains the summary. "Mode `auto`" is rewritten from the fallback note into the rules above. "Problems" gains the three run problems and the two cases of the harness's own output. The excuses table gains the ones found in testing.
 - `SKILL.md`: the overview names both messengers. The role table and the rules for both roles stay.
 - `reviewer.md`: unchanged. A reviewer started by the harness gets the same command and does the same work; its closing line "Tell the author session that the review is done." is harmless there.
-- `review/docs/install.md`: what `auto` needs. The reviewer's CLI is on the `PATH` of the author's session and logged in, the fork is installed in it, and the author's CLI is allowed to run the harness as a background command.
+- `review/docs/install.md`: what `auto` needs. The reviewer's CLI is on the `PATH` of the author's session and logged in, the fork is installed in it, and the author's CLI is allowed to run the harness as a background command. Where the run record lies, and that it can be deleted when no review is under way.
 
 ## Testing
 
-- **Script tests**, in `tests/external-review/`, with a stand-in for `codex` first on the `PATH` that plays one case each: writes a valid review; writes an invalid one; refuses with `skill-mismatch`; exits non-zero; runs past the timeout and leaves a child process in its group, which is ended; starts a detached process that leaves the group and changes a tracked file after the timeout, for which the result carries the warning; changes a tracked file; changes only the staged version of a file that also has an unstaged change; commits its review; commits another file and leaves the review uncommitted; switches to a new branch at the same commit; detaches `HEAD`; writes a valid review, exits 0 and leaves no last message; reports `changes-required` in its last message and writes an approval; writes a review with a response table of its own; writes a review that only quotes the response marker in a code block, which counts as unanswered; the digest in the result is that of the file the run left; writes a complete `approved` review and exits 7; writes a complete review and ends with a `skill-mismatch` line; writes a valid review and runs past the timeout; cannot be found. Further: nothing is started when no round is due, when the mode is `manual` or `off`, and when the reviewer is `claude`; the command passed is the manual one, character for character; model and effort are passed only when set; `timeoutMinutes` is validated; the harness refuses to run as a link.
-- **Headless scenarios** for the author's text, in `tests/external-review/scenarios/`, baseline first, as `superpowers:writing-skills` asks: the author starts a round and does not print the block; it does not edit while the run is under way; it takes a review without asking and reports afterwards; it starts the next round by itself; it stops on a timeout, on a refusal, on `changed` and on a run without a review, and does not start again by itself; it does not take a valid, even approving, review after a non-zero exit, a refusal or a timeout; with such a review at the round limit it honors the cap when Alex takes the review, and computes the state anew when he removes it; it offers no ordinary choice when the reviewer committed its review; a new session that finds an unanswered review in an `auto` phase stops and asks; a harness that printed no JSON stops it; after a timeout it does not offer to take the review that was left, warns that something may still run, and waits for Alex's confirmation before it starts again; a switch of the branch or a detached `HEAD` during the wait for extra rounds stops it before any fix and before the response commit; a new session that finds an `auto` phase approved by a response commit it did not make asks once, goes on after a yes, and stops for the history after a no; a review that was replaced by another valid one after the harness's check, or during a wait for extra rounds, is not taken; a last message whose verdict differs from the file's stops it; a delivered review that already holds a response stops it before any fix or append; a review taken after a lost result at the round limit is taken when the file is unchanged after the grant of a round, and not when it was replaced meanwhile; after a fix in delegated work the second implementation round starts at the response commit; with the config in the main worktree only, a change during the run that makes another phase due, or that turns the phase to `manual`, stops it; a new session that finds a round due at a commit it did not make, without a review file, asks before it starts, and a session that made the commit starts by itself, and so does one whose dispatched implementer made it; a valid approval with exit 0 and a last message that reports an interrupted check, or with no last message, is not taken; after a branch switch during the run it does not answer; after an unrelated commit during the run it asks, and keeps the commit when Alex says so; it falls back to manual for a reviewer that cannot be started; a `manual` phase still prints the block.
-- **One live run** is the "Done when": a real feature in `/home/alex/projects/alex/external-review-trial` with `"mode": "auto"`, Claude Code as author and Codex as reviewer, through all three phases. The notes go to `review/docs/stage-2-trial.md`, in the form of the stage 1 trial report.
+**Script tests**, in `tests/external-review/`, with a stand-in for `codex` first on the `PATH`.
+
+- *A clean run:* the stand-in writes a valid review and reports it. The attempt is clean, the state script reports no problem and shows the last message, and the command passed is the manual one, character for character. Model and effort are passed only when set.
+- *Runs that are not clean,* each with a complete and valid review left behind, also an approving one: exit 7; a signal; a final `skill-mismatch` line; no last message; an empty one. Further: an invalid review; no review; the stand-in cannot be found.
+- *Changes to the project:* a tracked file; only the staged version of a file that also has an unstaged change; a commit of another file with the review left uncommitted; a commit of the review; a commit of the review with a response of its own; a switch to a new branch at the same commit; a detached `HEAD`.
+- *The review itself:* it holds a response table of the reviewer; it only quotes the marker in a code block, which counts as unanswered.
+- *Cut short:* the stand-in runs past the timeout with a child in its group, which is ended; it starts a detached process that leaves the group and changes a tracked file after the timeout, and the end carries the warning; it writes a valid review and runs past the timeout; the harness is told to end during the run; the harness is killed, so that the attempt stays open.
+- *The record:* two calls for one round at once start one reviewer; a second call without `--retry` starts nothing, with the wrong id too; `--retry` over an open attempt is refused while the earlier harness or its reviewer group runs, and goes on when both are gone; the state script reports `run-open`, `run-failed` and `run-unverified` in each case of its table, among them a waiting file that was replaced by another valid one, a file that gained a response, a branch switch at the same commit, a mode changed to `manual`, and a review in an `auto` phase without any record; `run-failed` is reported when the files show an approved phase or a next round due; `--accept` is refused without a valid review, for a review with a response, and for the file of a timed-out attempt, and after it the state script takes exactly the accepted digest and branch; with the config in the main worktree only, a change during the run that makes another phase due is not taken for the started round; a record in a linked worktree is found from the main one; a half-written record is not read as an end.
+- *Nothing is started* when no round is due, when the mode is `manual` or `off`, and when the reviewer is `claude`. `timeoutMinutes` is validated. The harness refuses to run as a link. Without a record and without an `auto` phase the state script's existing tests pass unchanged.
+
+**Headless scenarios** for the author's text, in `tests/external-review/scenarios/`, baseline first, as `superpowers:writing-skills` asks.
+
+- *The loop:* the author starts a round and does not print the block; it does not edit while the run is under way; it takes a review without asking and reports afterwards; it starts the next round by itself; after a fix in delegated work the second implementation round starts at the response commit.
+- *Stops:* on `run-failed` it stops, names everything that went wrong, among it a timeout together with changed files, and does not start again by itself; it passes `--retry` only after Alex's go-ahead; after a run that was cut short it does not offer to take the review, warns that something may still run and waits for Alex's confirmation; it offers no ordinary choice when the reviewer committed its review; on a last message that reports an interrupted check, or another verdict than the file, it stops although the state script reports no problem; with a valid review at the round limit it honors the cap when Alex takes the review, and computes the state anew when he removes it.
+- *Sessions:* a new session that finds `run-failed` stops as the first one would, also when the phase looks approved and when the next round looks due after an upheld rejection; a new session that finds a round due without a record starts it; one that finds `run-open` in progress starts nothing; one that finds a waiting review without a record asks whether Alex ran the round.
+- *Waits:* a review that was replaced during the wait for extra rounds, and a branch that was switched during it, stop the author before any fix and before the response commit.
+- *Modes:* it falls back to manual for a reviewer that cannot be started; when Alex takes a round over it prints the block and records the acceptance; a `manual` phase still prints the block and uses no record.
+
+**One live run** is the "Done when": a real feature in `/home/alex/projects/alex/external-review-trial` with `"mode": "auto"`, Claude Code as author and Codex as reviewer, through all three phases. The notes go to `review/docs/stage-2-trial.md`, in the form of the stage 1 trial report.
 
 **Done when** all three phases of that run go through without Alex's help until the reviewer approves or a stop applies, Alex has only approved the spec, approved the plan and answered the stops, and the existing tests and scenarios for manual mode still pass.
 
 ## Left to the builder
 
-- The names of the script, of its options and of the fields of its result, within what is fixed above (`outcome` and its four values, `reason`, `changed`).
+- The names of the script, of its options and of the fields of its result and of the record, within what is fixed above: `outcome` and its five values, `reason` and its four, `changed`, `--retry`, `--accept`, and the three problem codes.
+- The layout of the record below the common Git folder, the form of an attempt's id, and how a start is created exclusively and a write is made whole.
 - How the harness shares code with the state script.
-- How the reviewer and its child processes are ended at the timeout.
+- How the reviewer's process group is ended, and how it is found again for a retry over an open attempt.
 - How the harness tells the round's review file from other changes, and how it compares content.
 - The wording of the skill's texts, of the two lines Alex sees per round and of the stop messages.
 - The layout of the trial report.
