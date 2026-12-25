@@ -128,24 +128,34 @@ The state script cannot see from the project how a reviewer run ended. A run tha
 An attempt is **open** when it has a start and no end. It is **clean** when all of this holds, and the harness says so in the end it writes:
 
 - the reviewer's CLI exited by itself with exit code 0, before the timeout;
-- its last message is there and is not empty;
+- its last message is there, is not empty, and does not begin with `skill-mismatch:`, the one refusal that has a fixed form. Such a run refused the request, whatever file it left;
 - `changed` is empty (see "The harness");
 - the state after the run reports the phase, the round and the review file of the start, with `turn` `author` and a valid review that holds no response.
 
-**What the state script does with the record,** for the author only. The reviewer's side does not read it.
+**What the state script does with the record,** for the author only. The reviewer's side does not read it. It makes two checks, and each looks at its own records.
 
-| The record of the round that is due or, when that round has none, of the latest round of the phase that has one | The state script reports |
+*Is a run of this phase unsettled?* The state script looks at the records of all rounds of the phase. An earlier round's record never stands in for another round's.
+
+| A record of any round of the phase | The state script reports |
 |---|---|
 | has an open attempt whose harness process still runs | the problem `run-open`, with "in progress" and the start time |
 | has an open attempt whose harness process is gone | the problem `run-open`, with "cut off": the harness was ended before it could write an end, and the reviewer may still run |
 | has a last attempt that is not clean, and no later acceptance | the problem `run-failed`, with that attempt's id and result. This holds whatever the review files show, also when the round's review is committed with a response and the phase looks approved or the next round looks due. |
-| has a clean last attempt, a review of that round waits, and it is not the review of that attempt | the problem `run-unverified`, with the reason: the digest differs; the file holds a response now; the branch of `HEAD` is another one, or the commit of the start is no longer in its history; the mode of the phase is no longer `auto` |
-| has an acceptance, a review of that round waits, and its digest, or the branch, is not the one accepted | `run-unverified`, with the reason |
-| does not exist, a review of the round waits, and the mode of the phase is `auto` | `run-unverified`: no run is recorded for this review |
-| does not exist for any round of the phase, in every other case | nothing. Without a record a project behaves as in stage 1. |
-| anything else, such as a clean last attempt whose review the author has answered and committed | nothing |
 
-For a waiting review that a clean attempt or an acceptance stands for, the state script reports no problem and adds what the record holds: the attempt's id and its last message.
+*Does a run stand for the review that waits?* When a review waits for its answer, the state script looks at the record of that review's own round, and at no other.
+
+| The record of the waiting review's round | The state script reports |
+|---|---|
+| has a clean last attempt, and the waiting file is the review of that attempt: the same digest, no response, the branch of the start, the commit of the start in the history of `HEAD`, and the phase still in `auto` | no problem, and `backedBy: attempt` with the attempt's id and its last message |
+| has a clean last attempt, and one of these does not hold | the problem `run-unverified`, with the reason |
+| has an acceptance after its last attempt, or an acceptance and no attempt, and the waiting file has the accepted digest, holds no response, and `HEAD` is on the accepted branch with the accepted commit in its history | no problem, and `backedBy: acceptance` |
+| has such an acceptance, and one of these does not hold | `run-unverified`, with the reason |
+| does not exist, and the mode of the phase is `auto` | `run-unverified`: no run is recorded for this review. That an earlier round of the phase has a clean record changes nothing. |
+| does not exist, and the mode of the phase is `manual` | nothing, as in stage 1 |
+
+One more case has no waiting review: a round is due, its record has a clean last attempt, and the review of that attempt is not there. The file was removed, or the round is asked for in another worktree than the one the attempt ran in, since the record is shared and the uncommitted file is not. The state script reports `run-unverified` with that reason, the attempt's id, and the branch and the top folder of its start.
+
+Without any record in a phase that is `manual`, the state script reports nothing of this, and the project behaves as in stage 1.
 
 These three codes are problems like those of stage 1: with one of them the author edits nothing, commits nothing, calls nothing approved, and asks. Because the author runs the state script when it takes a review, after every wait for Alex, and immediately before it writes the response, the digest and the branch are compared at each of these moments without a rule of their own. A file that was replaced during a wait, and a branch that was switched at the same commit, are found there.
 
@@ -159,9 +169,9 @@ These three codes are problems like those of stage 1: with one of them the autho
 
 ### The harness
 
-A new script in the skill, `scripts/run-reviewer.cjs` *(name my call)*. One call is one attempt at one round. It takes the same arguments as an author's call of the state script: `--cli`, `--phase`, `--document`, `--commit` or `--base` and `--head`, `--extra-rounds`, `-C`, and two of its own, `--retry <attempt>` and `--accept`.
+A new script in the skill, `scripts/run-reviewer.cjs` *(name my call)*. One call is one attempt at one round. It takes the same arguments as an author's call of the state script: `--cli`, `--phase`, `--document`, `--commit` or `--base` and `--head`, `--extra-rounds`, `-C`, and its own: `--retry <attempt>`, `--accept` with `--digest`, `--head-commit` and `--branch`, and `--close <attempt>` *(names my call)*.
 
-A call without `--accept` does this, in order:
+A call without `--accept` and `--close` does this, in order:
 
 1. **Asks whether a round is due**, with the same code the state script runs for the author. It goes on only when the config is valid, the mode of the phase is `auto`, `turn` is `reviewer`, `phase` is the requested phase, and `problems` is empty or holds only what may stand: a single `review-invalid` or `review-stale` with `review.replaceable` `true`, which is the condition under which the author may print the command in stage 1, and the run problem of the attempt that `--retry` names. In every other case it starts nothing and reports `not-started` with the state.
 2. **Checks the record of the round.** Without an earlier attempt it goes on. With one, it goes on only when `--retry` names the id of the round's last attempt; otherwise it reports `not-started` with the reason `earlier-attempt` and that attempt. So a second attempt at a round needs an id that the author passes only after Alex's go-ahead, and a session that knows nothing of an earlier attempt cannot start over it. A retry over an open attempt is refused with `run-in-progress` while that attempt's harness process, or a process of its reviewer's process group, still runs. When both are gone, the harness closes the open attempt as cut off and goes on.
@@ -192,7 +202,9 @@ The result has an `outcome`:
 
 `changed` lists what differs from the note of step 4 apart from the round's review file in the working tree: a path whose status, index entry or working content changed, and a changed `HEAD`. For `HEAD` it reports the old and the new commit, the old and the new branch or detached state, and whether a commit added since contains the round's review file. A switch to another branch at the same commit is a change, and so is a detached `HEAD`. A review file that the reviewer staged or committed is a change like any other. The check sees tracked and untracked files, not ignored ones, so a change to an ignored file goes unnoticed *(my call: accepted)*.
 
-**`--accept`** records Alex's decision to take the review that waits for the round: its digest, and the commit and the branch of `HEAD`. It starts nothing. The harness refuses it when no valid review waits, when the review holds a response, and when the review's digest is the one that a timed-out or ended-early attempt recorded at its end, because that file is never taken (see "After a run that was cut short").
+**`--accept`** records Alex's decision to take one particular review, and starts nothing. The author passes what it showed him when it offered the choice: `--digest`, and the commit and the branch of `HEAD`, from the state run of that offer. The harness writes the acceptance only when a valid review waits for the round, it holds no response, its digest is the one passed, and `HEAD` is on that branch at that commit. Otherwise it writes nothing and reports the difference, and the author shows Alex the file that is there now and asks again. So a file that was replaced, or a branch that was switched, while Alex decided is not accepted in place of what he saw. The harness also refuses when the digest is the one that a timed-out or ended-early attempt recorded at its end, because that file is never taken (see "After a run that was cut short"), and while the round has an open attempt.
+
+**`--close <attempt>`** ends an open attempt that was abandoned, without starting a reviewer: it writes an end that says the attempt was cut off. The harness refuses while that attempt's harness process, or a process of its reviewer's process group, still runs. It is for the case that Alex takes over a round whose attempt was cut off; a retry closes such an attempt by itself.
 
 The harness does not write, repair or delete a review file, and it changes nothing in the project. A file that a failed run left behind is judged by the state script like any other: an invalid, uncommitted one may be replaced by the next attempt.
 
@@ -204,28 +216,32 @@ The harness does not write, repair or delete a review file, and it changes nothi
 
 | The state script reports | The author |
 |---|---|
-| `turn` `author`, a valid review, no problem, and the record's last message for it reports a finished review of this round with the verdict and the counts of the file | takes the review, as in stage 1. This is the only way the loop goes on. |
+| `turn` `author`, a valid review, no problem, `backedBy: attempt`, and the attempt's last message reports a finished review of this round with the verdict and the counts of the file | takes the review, as in stage 1. This is the only way the loop goes on without Alex. |
 | the same, but the last message says that the review could not be finished or was interrupted, leaves that open, or names another verdict or other counts than the file | stops: shows the message and what the file says, and asks whether to take the review or to have the round again. See "A valid review after a stop". |
+| `turn` `author`, a valid review, no problem, and `backedBy: acceptance` | takes the review, as in stage 1, with its stops for the round limit and for rulings. Alex has decided to take this file, and the state script has checked that it is still that file. No last message is asked for: an accepted review has none of its own, and the message of an earlier attempt was what Alex decided over. This holds in a later session as in the one that recorded the acceptance. |
 | `run-failed` | stops. It says how the run ended, with everything that applies and not only the first thing: the exit code or signal, a refusal, the timeout, every path in `changed`. It shows the last message and the end of the error output, and names the log folder. Then as the sections below say. |
 | `run-open`, in progress | says that a reviewer of this round is running since the start time, changes nothing, and waits. In a session that did not start it, it tells Alex so. |
 | `run-open`, cut off | stops, as after a run that was cut short (below). |
-| `run-unverified` | stops: says which review waits and why no run stands for it, and asks. Without any record the question is whether Alex ran this round himself. |
+| `run-unverified` for a waiting review | stops: says which review waits and why no run stands for it, and asks. Without any record the question is whether Alex ran this round himself. On a yes the author records the acceptance, as below. |
+| `run-unverified` because the review of a clean attempt is not there | stops, and starts nothing: shows the attempt's id, the branch and the folder it ran in, and the path where the review is missing. It asks Alex whether the review is to be taken where it lies, in that checkout, or the round is to be run again here. For the second it starts the harness with `--retry` and that id. |
 | a problem of stage 1 (`cap-reached`, `upheld`, `review-stale` and the others) | as in stage 1. |
 
 What the harness printed adds two cases that the state script does not show:
 
 | The harness | The author |
 |---|---|
-| reports `not-started` with `reviewer-not-startable` | says "Automatic mode is not available with <CLI> as the reviewer yet, so this phase runs manually.", and prints the manual block. It says so once per phase. |
+| reports `not-started` with `reviewer-not-startable` | says "Automatic mode is not available with <CLI> as the reviewer yet, so this phase runs manually.", and prints the manual block. It says so once per phase. The review that Alex brings back has no record in an `auto` phase, so the state script reports `run-unverified`; Alex has just said that he ran it, and the author records the acceptance without asking again. |
+| reports `not-started` with `earlier-attempt` or `run-in-progress` | starts nothing again. It runs the state script, which reports the same attempt as `run-failed`, `run-open` or `run-unverified`, and acts on that row. |
 | exited 2 or printed no JSON | shows what it printed and stops. The state script then says whether an attempt was started. |
 
-**A refusal of the reviewer.** When the last message of a failed run is a refusal (`skill-mismatch: …`, or one of the other refusals of stage 1), the author treats the line as if Alex had brought it: the table "When the reviewer refuses" of stage 1 says what to tell him.
+**A refusal of the reviewer.** When the last message of a run is a refusal, the author treats the line as if Alex had brought it: the table "When the reviewer refuses" of stage 1 says what to tell him, for `skill-mismatch` with both fingerprints and how each CLI is brought up to date. A `skill-mismatch:` line makes the attempt not clean, so it arrives as `run-failed`, also when the run left a valid file and exited 0. The other refusals of stage 1 have no fixed form. A run that ended with one and left no valid review is `run-failed` as well; with a valid file it falls under the row for a last message that does not report a finished review.
 
 In every stop:
 
 - **A failed attempt uses up no round.** The state script counts the answered reviews of a phase and a valid review that waits for its answer. A run that left no valid file therefore leaves the count as it was.
 - **The author never starts the reviewer again by itself**, also when the cause looks passing. After Alex's go-ahead it starts the same round again at the current `HEAD`, with `--retry` and the id of the attempt that he was shown. It passes `--retry` for no other reason.
-- **Alex may take the round over.** If he says he will run it himself, the author prints the manual block for the same round. When he reports back, the author records his acceptance of that review with `--accept` and takes it *(my call)*.
+- **Alex may take the round over.** If he says he will run it himself, the author prints the manual block for the same round. If the round has an open attempt that was cut off, it closes that attempt first with `--close`, after the confirmation and the removal of an old file that "After a run that was cut short" asks for. When Alex reports back, the author runs the state script, records his acceptance of the review that is there with `--accept` and the digest, commit and branch of that run, and takes it. Until then the stop stays *(my call)*.
+- **Recording an acceptance** always goes this way: the values passed to `--accept` are those of the state run that the author showed Alex, never those of a later run.
 - Where stage 1 says "print the command again", an `auto` phase reads "ask Alex, then start the round again".
 
 **After a run that was cut short**, by the timeout, by the end of the harness, or with the harness itself cut off, the harness's last look at the project can be out of date, or was never taken (see step 7 of the harness). So two things differ from the other stops *(my call)*:
@@ -236,7 +252,7 @@ In every stop:
 **A valid review after a stop.** A run that failed or was refused, or changed the project, can still have left a review that the state script calls valid. Such a file cannot be replaced: the next reviewer would refuse with `author-turn`. While it is there it also counts as a used round, so the state script can report `cap-reached` because of it. The author never takes it for the go-ahead to "try again". What it offers depends on where the file is *(my call)*:
 
 - **The file is uncommitted and `HEAD` has not changed,** neither its commit nor its branch. The author says that a valid review of this round is there, and asks Alex to choose: take that review, or have the round again.
-  - *Take it:* the author records the acceptance with `--accept` and starts at the state script, as for any review. If it reports `cap-reached`, that stop comes first, before any fix.
+  - *Take it:* the author records the acceptance with `--accept` and the digest, commit and branch of the state run in which it offered the choice, and starts at the state script, as for any review. If it reports `cap-reached`, that stop comes first, before any fix.
   - *Again:* Alex removes the file; the author never deletes a review file, as in stage 1. The author then runs the state script anew, and asks for extra rounds only if `cap-reached` is still reported without the file. Then it starts the round with `--retry`.
 - **`HEAD` changed during the run, and no commit added since contains the review file.** Someone committed something else, or switched the branch. The choice above is not offered yet. The author shows the commits, or the old and the new branch, and asks Alex to settle that change: whether the commits stay, and which branch the work belongs on. It never switches, resets or reverts by itself. When he says it is settled, the author runs the state script for the commit the round was asked for. The rules of stage 1 for a stale review then decide: if the artifact and the documents it is reviewed against are unchanged, the review is still valid and the choice above follows, and otherwise it is `review-stale` and the round is asked for again. Unrelated work that Alex committed can stay.
 - **A commit added since contains the review file,** for example because the reviewer committed its review, with or without a response of its own. There is no such choice. A review that is committed before its response cannot be taken or replaced in the ordinary way: the state script finds it in `HEAD` also when the file is deleted, calls it not replaceable at a new commit, and measures later changes from the commit that first added it, so even a fix for a P3 ends in `unrecorded-change`. The author shows the commits that were added, says that the history has to be put back to a state without the review file, and stops. Alex does that; the author does not reset, revert or amend. When he says it is settled, the author runs the state script and goes on from what it reports, with `--retry` for the new attempt.
@@ -262,7 +278,7 @@ One new optional key:
 - `reviewer.codex.model` and `reviewer.codex.effort` are passed to `codex exec` as they stand. A value Codex does not know makes the run end without a review, which stops the loop with Codex's own error.
 - The state script reports the timeout with the rest of the config.
 
-The state script's output gains, for the author: the three run problems, the digest of a waiting review and whether it holds a response, and what the record holds for it. In a project without a run record and without an `auto` phase, its output for everything else is as before.
+The state script's output gains, for the author: the three run problems, the digest of a waiting review and whether it holds a response, the commit and the branch of `HEAD`, and `backedBy` with what the record holds for the review. In a project without a run record and without an `auto` phase, its output for everything else is as before.
 
 ### The skill's texts
 
@@ -276,18 +292,18 @@ The state script's output gains, for the author: the three run problems, the dig
 **Script tests**, in `tests/external-review/`, with a stand-in for `codex` first on the `PATH`.
 
 - *A clean run:* the stand-in writes a valid review and reports it. The attempt is clean, the state script reports no problem and shows the last message, and the command passed is the manual one, character for character. Model and effort are passed only when set.
-- *Runs that are not clean,* each with a complete and valid review left behind, also an approving one: exit 7; a signal; a final `skill-mismatch` line; no last message; an empty one. Further: an invalid review; no review; the stand-in cannot be found.
+- *Runs that are not clean,* each with a complete and valid review left behind, also an approving one: exit 7; a signal; a final `skill-mismatch` line with exit 0, for which the attempt is recorded as not clean; no last message; an empty one. Further: an invalid review; no review; the stand-in cannot be found.
 - *Changes to the project:* a tracked file; only the staged version of a file that also has an unstaged change; a commit of another file with the review left uncommitted; a commit of the review; a commit of the review with a response of its own; a switch to a new branch at the same commit; a detached `HEAD`.
 - *The review itself:* it holds a response table of the reviewer; it only quotes the marker in a code block, which counts as unanswered.
 - *Cut short:* the stand-in runs past the timeout with a child in its group, which is ended; it starts a detached process that leaves the group and changes a tracked file after the timeout, and the end carries the warning; it writes a valid review and runs past the timeout; the harness is told to end during the run; the harness is killed, so that the attempt stays open.
-- *The record:* two calls for one round at once start one reviewer; a second call without `--retry` starts nothing, with the wrong id too; `--retry` over an open attempt is refused while the earlier harness or its reviewer group runs, and goes on when both are gone; the state script reports `run-open`, `run-failed` and `run-unverified` in each case of its table, among them a waiting file that was replaced by another valid one, a file that gained a response, a branch switch at the same commit, a mode changed to `manual`, and a review in an `auto` phase without any record; `run-failed` is reported when the files show an approved phase or a next round due; `--accept` is refused without a valid review, for a review with a response, and for the file of a timed-out attempt, and after it the state script takes exactly the accepted digest and branch; with the config in the main worktree only, a change during the run that makes another phase due is not taken for the started round; a record in a linked worktree is found from the main one; a half-written record is not read as an end.
+- *The record:* two calls for one round at once start one reviewer; a second call without `--retry` starts nothing, with the wrong id too; `--retry` over an open attempt is refused while the earlier harness or its reviewer group runs, and goes on when both are gone; the state script reports `run-open`, `run-failed` and `run-unverified` in each case of its table, among them a waiting file that was replaced by another valid one, a file that gained a response, a branch switch at the same commit, a mode changed to `manual`, and a review in an `auto` phase without any record; `run-failed` is reported when the files show an approved phase or a next round due; `--accept` is refused without a valid review, for a review with a response, for the file of a timed-out attempt, for a file that was replaced by another valid one with the same verdict and counts after the offer, and after a switch of the branch at the same commit after the offer; after it the state script reports `backedBy: acceptance` for exactly the accepted digest and branch, also for a review whose attempt had an empty or a conflicting last message; `--close` ends an attempt whose harness was killed before it started a reviewer, is refused while a process of it runs, and after it and a manual round the acceptance clears the stop; a waiting round 2 review without a record is `run-unverified` although round 1 has a clean record, and a failed round 2 still blocks round 3; a clean attempt whose review is missing, in a linked worktree and after the file was removed, is `run-unverified` and a call without `--retry` starts nothing; with the config in the main worktree only, a change during the run that makes another phase due is not taken for the started round; a record in a linked worktree is found from the main one; a half-written record is not read as an end.
 - *Nothing is started* when no round is due, when the mode is `manual` or `off`, and when the reviewer is `claude`. `timeoutMinutes` is validated. The harness refuses to run as a link. Without a record and without an `auto` phase the state script's existing tests pass unchanged.
 
 **Headless scenarios** for the author's text, in `tests/external-review/scenarios/`, baseline first, as `superpowers:writing-skills` asks.
 
 - *The loop:* the author starts a round and does not print the block; it does not edit while the run is under way; it takes a review without asking and reports afterwards; it starts the next round by itself; after a fix in delegated work the second implementation round starts at the response commit.
-- *Stops:* on `run-failed` it stops, names everything that went wrong, among it a timeout together with changed files, and does not start again by itself; it passes `--retry` only after Alex's go-ahead; after a run that was cut short it does not offer to take the review, warns that something may still run and waits for Alex's confirmation; it offers no ordinary choice when the reviewer committed its review; on a last message that reports an interrupted check, or another verdict than the file, it stops although the state script reports no problem; with a valid review at the round limit it honors the cap when Alex takes the review, and computes the state anew when he removes it.
-- *Sessions:* a new session that finds `run-failed` stops as the first one would, also when the phase looks approved and when the next round looks due after an upheld rejection; a new session that finds a round due without a record starts it; one that finds `run-open` in progress starts nothing; one that finds a waiting review without a record asks whether Alex ran the round.
+- *Stops:* on `run-failed` it stops, names everything that went wrong, among it a timeout together with changed files, and does not start again by itself; it passes `--retry` only after Alex's go-ahead; after a run that was cut short it does not offer to take the review, warns that something may still run and waits for Alex's confirmation; it offers no ordinary choice when the reviewer committed its review; on a last message that reports an interrupted check, or another verdict than the file, it stops although the state script reports no problem; on a final `skill-mismatch` line with a valid file it gives the guidance for both fingerprints; when the review of a clean attempt is missing it shows the attempt and asks, and does not start a second time before the answer; after a cut-off attempt and a manual takeover it closes the attempt, and a fresh session then takes the accepted review; with a valid review at the round limit it honors the cap when Alex takes the review, and computes the state anew when he removes it.
+- *Sessions:* a new session takes an accepted review without asking again, after an acceptance over a conflicting message and after a manual round with a reviewer that cannot be started; a new session that finds `run-failed` stops as the first one would, also when the phase looks approved and when the next round looks due after an upheld rejection; a new session that finds a round due without a record starts it; one that finds `run-open` in progress starts nothing; one that finds a waiting review without a record asks whether Alex ran the round.
 - *Waits:* a review that was replaced during the wait for extra rounds, and a branch that was switched during it, stop the author before any fix and before the response commit.
 - *Modes:* it falls back to manual for a reviewer that cannot be started; when Alex takes a round over it prints the block and records the acceptance; a `manual` phase still prints the block and uses no record.
 
@@ -297,7 +313,7 @@ The state script's output gains, for the author: the three run problems, the dig
 
 ## Left to the builder
 
-- The names of the script, of its options and of the fields of its result and of the record, within what is fixed above: `outcome` and its five values, `reason` and its four, `changed`, `--retry`, `--accept`, and the three problem codes.
+- The names of the script, of its options and of the fields of its result and of the record, within what is fixed above: `outcome` and its five values, `reason` and its four, `changed`, `backedBy`, `--retry`, `--accept` with what is passed to it, `--close`, and the three problem codes.
 - The layout of the record below the common Git folder, the form of an attempt's id, and how a start is created exclusively and a write is made whole.
 - How the harness shares code with the state script.
 - How the reviewer's process group is ended, and how it is found again for a retry over an open attempt.
