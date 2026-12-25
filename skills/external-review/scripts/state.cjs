@@ -111,9 +111,10 @@ function run(argv) {
   if (opened.refused) return opened.state;
 
   // Git ran since the hash was taken, so the skill is checked again before the rest of it is
-  // used. After this load every module is loaded. The hash before loading equals the hash
-  // after it, so what was loaded in between is what was hashed. When loading fails because
-  // of a change, the change is the better message.
+  // used. After this load every module is loaded. A second hash that equals the first one
+  // shows that no change is still there after loading. It does not show what was loaded: a
+  // file that was changed and changed back in between goes unnoticed. When loading fails
+  // because of a change, the change is the better message.
   let modules;
   try {
     modules = load('state.cjs');
