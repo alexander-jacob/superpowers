@@ -20,6 +20,13 @@ const { closingLines } = require('./closing-line.cjs');
 const { reviewerCommand, prefixOf } = require('./reviewers.cjs');
 
 const ERROR_OUTPUT_LENGTH = 4000;
+// How long a process group has to end after SIGTERM, and then after SIGKILL.
+const TERM_LASTS_MS = 5000;
+const KILL_LASTS_MS = 10000;
+// A timer with a longer time fires at once.
+const LONGEST_TIMER_MS = 2 ** 31 - 1;
+const END_SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
+const CUT_WARNING = 'a process outside the reviewer\'s process group may still be running and may still change files';
 
 // --- Whether a round is due ---
 
@@ -156,7 +163,8 @@ const logsIn = (folder) => ({
 
 // Starts the reviewer as the leader of a process group of its own. Throws unless it has a
 // process id. `exited` is a promise of its exit code and signal.
-async function startReviewer(top, round, state, { env, tmpdir }) {
+async function startReviewer(top, round, state, { env, tmpdir, platform }) {
+  if (platform === 'win32') throw new Error('the reviewer cannot be started on Windows, which has no process groups');
   const { cli, model, effort } = state.reviewer;
   const prompt = commandLine(top, round, state);
   const logFolder = makeLogFolder(top, tmpdir);
@@ -167,31 +175,78 @@ async function startReviewer(top, round, state, { env, tmpdir }) {
   try {
     for (const log of [logs.events, logs.errors]) outputs.push(fs.openSync(log, 'w'));
     const child = spawn(file, args, { cwd: top, env, detached: true, stdio: ['ignore', ...outputs] });
-    const exited = new Promise((resolve, reject) => {
-      child.on('error', reject);
-      child.on('exit', (code, signal) => resolve({ code, signal }));
-    });
-    if (child.pid === undefined) await exited; // throws the reason
-    return { pid: child.pid, exited, logFolder };
+    const failed = new Promise((resolve) => child.on('error', resolve));
+    const exited = new Promise((resolve) => child.on('exit', (code, signal) => resolve({ code, signal })));
+    if (child.pid === undefined) throw await failed;
+    return { child, exited, logFolder };
   } finally {
     for (const output of outputs) fs.closeSync(output);
   }
 }
 
-function groupExists(pid) {
+// Sends the signal to the process group. False when nothing of the group is left. Any other
+// failure shows in the group still being there.
+function signalGroup(pid, signal) {
   try {
-    process.kill(-pid, 0);
+    process.kill(-pid, signal);
     return true;
   } catch (error) {
     return error.code !== 'ESRCH';
   }
 }
 
-// Waits for the reviewer and for everything it has left running in its process group.
-async function waitForEnd({ pid, exited }, pollMs) {
-  const exit = await exited;
-  while (groupExists(pid)) await sleep(pollMs);
-  return exit;
+const groupExists = (pid) => signalGroup(pid, 0);
+
+// Keeps a signal from ending the harness. `told` is a promise of the first one, as a cut.
+function listenForSignals() {
+  let listener;
+  const told = new Promise((resolve) => {
+    listener = (signal) => resolve({
+      outcome: 'harness-ended', message: `the harness was told to end by ${signal} while the reviewer ran`,
+    });
+  });
+  for (const signal of END_SIGNALS) process.on(signal, listener);
+  const stop = () => {
+    for (const signal of END_SIGNALS) process.off(signal, listener);
+  };
+  return { told, stop };
+}
+
+// Waits for the reviewer and for everything it has left running in its process group, and
+// ends the group when the time is up or the harness is told to end. `cut` says which of the
+// two it was, and is null for a group that ended by itself. `exit` is null and `isGone` is
+// false when even SIGKILL did not help.
+async function waitForEnd({ child, exited }, { told, timeoutMs, timeoutMinutes, pollMs }) {
+  const { pid } = child;
+  const timers = new AbortController();
+  const pause = (ms, value) => sleep(ms, value, { signal: timers.signal });
+  let exit = null;
+  const gone = (async () => {
+    exit = await exited;
+    while (groupExists(pid)) await pause(pollMs);
+    return null;
+  })();
+  gone.catch(() => {}); // its pause is aborted when the wait is given up
+  const isGoneWithin = (ms) => Promise.race([gone.then(() => true), pause(ms, false)]);
+
+  try {
+    const timeUp = { outcome: 'timed-out', message: `the reviewer had not ended after ${timeoutMinutes} min` };
+    const cut = await Promise.race([gone, told, pause(Math.min(timeoutMs, LONGEST_TIMER_MS), timeUp)]);
+    // Between two looks at the group it can have ended by itself.
+    if (cut === null || !signalGroup(pid, 'SIGTERM')) {
+      await gone;
+      return { cut: null, exit, isGone: true };
+    }
+    let isGone = await isGoneWithin(TERM_LASTS_MS);
+    if (!isGone) {
+      signalGroup(pid, 'SIGKILL');
+      isGone = await isGoneWithin(KILL_LASTS_MS);
+    }
+    if (!isGone) child.unref(); // it would keep this process from ending
+    return { cut, exit, isGone };
+  } finally {
+    timers.abort();
+  }
 }
 
 // The text of a log, or null when the reviewer has left none.
@@ -201,6 +256,20 @@ function readLog(file) {
   } catch (error) {
     if (error.code === 'ENOENT') return null;
     throw error;
+  }
+}
+
+// The last characters of a log, without reading the rest of it.
+function readEndOfLog(file, length) {
+  if (!fs.existsSync(file)) return '';
+  const log = fs.openSync(file, 'r');
+  try {
+    const { size } = fs.fstatSync(log);
+    const bytes = Buffer.alloc(Math.min(size, 4 * length)); // a character has at most 4 bytes
+    const read = fs.readSync(log, bytes, 0, bytes.length, size - bytes.length);
+    return bytes.toString('utf8', 0, read).slice(-length);
+  } finally {
+    fs.closeSync(log);
   }
 }
 
@@ -215,9 +284,12 @@ const isUntrackedFile = (top, file) => statOf(top, file)?.isFile() === true
   && git(top, ['--literal-pathspecs', 'ls-files', '--others', '-z', '--', file]) === `${file}\0`;
 
 // Moves the review into the log folder and returns its new path, or null when there is
-// nothing to move: a folder, a link and a file in the index stay where they are.
-function moveReview(top, reviewFile, logFolder) {
-  if (!isUntrackedFile(top, reviewFile)) return null;
+// nothing to move: a folder, a link, and a file in the index or in a commit stay where they
+// are. Without `changed` the history is asked here, and a failure of that keeps the file.
+function moveReview(top, reviewFile, logFolder, changed) {
+  if (!statOf(top, reviewFile)?.isFile()) return null;
+  const isTracked = changed === null ? addedBy(top, reviewFile) !== null : changed.review !== null;
+  if (isTracked || !isUntrackedFile(top, reviewFile)) return null;
   const [from, to] = [path.join(top, reviewFile), path.join(logFolder, path.basename(reviewFile))];
   try {
     fs.renameSync(from, to);
@@ -230,6 +302,23 @@ function moveReview(top, reviewFile, logFolder) {
 }
 
 // --- The judgment ---
+
+// The reasons why a run is not clean. attempt() returns what the look returns; a look that
+// throws gives null and a reason. Two looks can fail for one cause, which is named once.
+function reasonList() {
+  const reasons = [];
+  const report = (code, message) => reasons.push({ code, message });
+  const attempt = (look) => {
+    try {
+      return look();
+    } catch (error) {
+      const reason = { code: 'check-failed', message: error.message };
+      if (!reasons.some((other) => isDeepStrictEqual(other, reason))) reasons.push(reason);
+      return null;
+    }
+  };
+  return { reasons, report, attempt };
+}
 
 function checkExit({ code, signal }, report) {
   if (signal !== null) report('signal', `the reviewer was ended by the signal ${signal}`);
@@ -267,11 +356,13 @@ function checkLastMessage(lastMessage, { phase, round }, header, report) {
 }
 
 // Why the state after the run shows no valid review of the round, or null when it does. A
-// link does not count, also when it leads to a valid review.
+// link does not count, also when it leads to a valid review. Without a state, only the file
+// itself is looked at.
 function reviewFault(top, { phase, round, reviewFile }, state) {
   const stat = statOf(top, reviewFile);
   if (stat === undefined) return `there is no file at ${reviewFile}`;
   if (!stat.isFile()) return `${reviewFile} is ${stat.isSymbolicLink() ? 'a link' : 'not a regular file'}`;
+  if (state === null) return null;
   if (state.phase !== phase || state.round !== round || state.reviewFile !== reviewFile) {
     const problems = state.problems.map((problem) => `; ${problem.message}`).join('');
     return `the state does not show round ${round} of the ${phase} as the one under review any more${problems}`;
@@ -290,24 +381,23 @@ function describeChanges({ status, head, branch, review }) {
   return facts.join('; ');
 }
 
-// Every reason why the run is not clean, so none for a clean one.
-function judge(top, due, { exit, lastMessage, state, after, changed }) {
-  const reasons = [];
-  const report = (code, message) => reasons.push({ code, message });
+// Reports every reason why the run is not clean, so none for a clean one. What could not be
+// looked at is null, and has its reason already.
+function judge(top, due, { exit, lastMessage, text, state, after, changed }, { report, attempt }) {
   const { reviewFile } = due;
-  const text = statOf(top, reviewFile)?.isFile() ? readAt(top, null, reviewFile) : null;
 
-  checkExit(exit, report);
+  if (exit !== null) checkExit(exit, report);
   checkLastMessage(lastMessage, due, text === null ? null : parseReview(text).header, report);
-  const fault = reviewFault(top, due, state);
+  const fault = attempt(() => reviewFault(top, due, state));
   if (fault !== null) report('no-valid-review', fault);
   if (text !== null && isAnswered(text)) report('review-answered', `${reviewFile} already holds a response of the author`);
+  if (changed === null) return;
   // The author could not commit its response to such a review: git add refuses the file.
-  if (changed.review === null && !after.status.includes(untrackedRecord(reviewFile)) && isUntrackedFile(top, reviewFile)) {
+  const isListed = changed.review !== null || after.status.includes(untrackedRecord(reviewFile));
+  if (!isListed && attempt(() => isUntrackedFile(top, reviewFile))) {
     report('review-not-listed', `git status has no entry for the new file ${reviewFile}; an ignore rule is the likely cause`);
   }
   if (!isUnchanged(changed)) report('project-changed', `the project changed during the run: ${describeChanges(changed)}`);
-  return reasons;
 }
 
 // --- The run ---
@@ -315,7 +405,9 @@ function judge(top, due, { exit, lastMessage, state, after, changed }) {
 // Does one run for the author's request. Throws for a wrong call, and then no reviewer was
 // started; everything else is in the result.
 async function runReviewer(cwd, request, options) {
-  const { skillDir, env = process.env, tmpdir = os.tmpdir(), pollMs = 200 } = options;
+  const {
+    skillDir, env = process.env, tmpdir = os.tmpdir(), timeoutMs, pollMs = 200, platform = process.platform,
+  } = options;
   if (request.cli === undefined) throw new RequestError('the CLI of the author is missing');
   const { top } = tops(cwd);
   const askState = (own) => computeState(top, { ...request, role: 'author', ...own }, skillDir);
@@ -327,14 +419,25 @@ async function runReviewer(cwd, request, options) {
   const lock = takeLock(top);
   if (lock === null) return { outcome: 'not-started', reason: 'run-in-progress', state: askState() };
   try {
-    if (!claimed) return await runLocked(top, request, () => askState({ ownLockPid: process.pid }), { env, tmpdir, pollMs });
+    if (!claimed) {
+      return await runLocked(top, request, () => askState({ ownLockPid: process.pid }),
+        { env, tmpdir, timeoutMs, pollMs, platform });
+    }
   } finally {
-    releaseLock(lock);
+    release(lock);
   }
   return { outcome: 'not-started', reason: 'no-round-due', state: askState() };
 }
 
-async function runLocked(top, request, askState, { env, tmpdir, pollMs }) {
+function release(lock) {
+  try {
+    releaseLock(lock);
+  } catch {
+    // No reason to lose the result: the lock is void as soon as this process has ended.
+  }
+}
+
+async function runLocked(top, request, askState, { timeoutMs, pollMs, ...start }) {
   const state = askState();
   const { phase } = request;
   if (phase === 'implementation' ? request.head === undefined : request.commit === undefined) {
@@ -343,46 +446,69 @@ async function runLocked(top, request, askState, { env, tmpdir, pollMs }) {
   const inTheWay = obstacle(top, request, state);
   if (inTheWay) return { outcome: 'not-started', reason: 'no-round-due', state, ...inTheWay };
 
-  const { round, reviewFile, documents } = state;
+  const { round, reviewFile, documents, config: { timeoutMinutes } } = state;
   const due = { phase, round, reviewFile, document: phase === 'spec' ? documents.spec : documents.plan };
   const before = lookAt(top);
-  let reviewer;
+  // From before the start until the result is there: a signal that comes while the run is
+  // judged changes nothing any more, and must not cost the result.
+  const signals = listenForSignals();
   try {
-    reviewer = await startReviewer(top, due, state, { env, tmpdir });
-  } catch (error) {
-    return { outcome: 'start-failed', error: error.message };
+    let reviewer;
+    try {
+      reviewer = await startReviewer(top, due, state, start);
+    } catch (error) {
+      return { outcome: 'start-failed', error: error.message };
+    }
+    const end = await waitForEnd(reviewer,
+      { told: signals.told, timeoutMs: timeoutMs ?? timeoutMinutes * 60000, timeoutMinutes, pollMs });
+    const result = conclude(top, due, before, end, reviewer, askState);
+    return end.cut?.outcome === 'timed-out' ? { ...result, timeoutMinutes } : result;
+  } finally {
+    signals.stop();
   }
-  const exit = await waitForEnd(reviewer, pollMs);
+}
 
-  const { logFolder } = reviewer;
+// The result of a run that was started. Nothing that fails here may throw.
+function conclude(top, due, before, { cut, exit, isGone }, { child, logFolder }, askState) {
+  const { phase, round, reviewFile } = due;
   const logs = logsIn(logFolder);
-  const lastMessage = readLog(logs.lastMessage);
-  const after = lookAt(top);
-  const changed = changesSince(top, before, after, reviewFile);
-  const stateAfter = askState();
-  const reasons = judge(top, due, { exit, lastMessage, state: stateAfter, after, changed });
+  const { reasons, report, attempt } = reasonList();
+  if (cut) report(cut.outcome, cut.message);
+  if (!isGone) {
+    report('group-not-ended', `the process group ${child.pid} is still there ${KILL_LASTS_MS / 1000} s after SIGKILL`);
+  }
+
+  const lastMessage = attempt(() => readLog(logs.lastMessage));
+  const errorOutput = attempt(() => readEndOfLog(logs.errors, ERROR_OUTPUT_LENGTH)) ?? '';
+  const after = attempt(() => lookAt(top));
+  const changed = after && attempt(() => changesSince(top, before, after, reviewFile));
+  const state = attempt(askState);
+  const text = attempt(() => (statOf(top, reviewFile)?.isFile() ? readAt(top, null, reviewFile) : null));
+  attempt(() => judge(top, due, { exit, lastMessage, text, state, after, changed }, { report, attempt }));
+
   const clean = reasons.length === 0;
   let moved = null;
-  if (!clean && changed.review === null) { // a staged or committed review stays
+  if (!clean) {
     try {
-      moved = moveReview(top, reviewFile, logFolder);
+      moved = moveReview(top, reviewFile, logFolder, changed);
     } catch (error) {
-      reasons.push({ code: 'move-failed', message: `${reviewFile} could not be moved to ${logFolder}: ${error.message}` });
+      report('move-failed', `${reviewFile} stays in the project, it could not be moved to ${logFolder}: ${error.message}`);
     }
   }
   return {
-    outcome: 'ended',
+    outcome: cut?.outcome ?? 'ended',
     phase,
     round,
     reviewFile,
     clean,
     reasons,
-    exit,
+    exit: exit ?? { code: null, signal: null },
     lastMessage,
-    errorOutput: (readLog(logs.errors) ?? '').slice(-ERROR_OUTPUT_LENGTH),
+    errorOutput,
     logFolder,
     changed,
     moved,
+    ...(cut && { warning: CUT_WARNING }),
   };
 }
 
