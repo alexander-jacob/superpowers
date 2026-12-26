@@ -59,9 +59,7 @@ test('the list of problem codes is that of the state script', () => {
   for (const code of reported) assert.ok(CODES.includes(code), `"${code}" is not in the list`);
 });
 
-test('every problem code of the state script appears in author.md or reviewer.md', {
-  todo: 'author.md explains run-in-progress in Task 7',
-}, () => {
+test('every problem code of the state script appears in author.md or reviewer.md', () => {
   const text = read('author.md') + read('reviewer.md');
   for (const code of CODES) assert.ok(text.includes(`\`${code}\``), `"${code}" is not explained`);
 });
@@ -153,7 +151,7 @@ test('author.md and reviewer.md call the scripts with options they have', () => 
   };
   for (const file of ['author.md', 'reviewer.md']) {
     // A call that goes on in the next line ends with "\".
-    const calls = [...read(file).replace(/\\\n/g, ' ').matchAll(/^.*scripts\/(state|check-review)\.cjs.*$/gm)];
+    const calls = [...read(file).replace(/\\\n/g, ' ').matchAll(/^.*scripts\/(state|check-review|run-reviewer)\.cjs.*$/gm)];
     assert.ok(calls.length > 0, `${file} calls no script`);
     for (const [line, name] of calls) {
       const known = optionsOf(`${name}.cjs`);
@@ -162,6 +160,18 @@ test('author.md and reviewer.md call the scripts with options they have', () => 
         assert.ok(known.includes(option), `${file}: ${name}.cjs has no option ${option}`);
       }
     }
+  }
+});
+
+test('author.md runs the harness only in an auto phase and never deletes or unstages', () => {
+  const text = read('author.md').replace(/\s+/g, ' ');
+  assert.match(text, /scripts\/run-reviewer\.cjs --cli <your CLI>/);
+  assert.match(text, /Never do the round yourself/);
+  assert.match(text, /give the review to a subagent/);
+  assert.match(text, /does not delete, revert, reset, unstage, switch or amend|never deletes?/);
+  assert.match(text, /hands? the loop over/);
+  for (const word of ['not-started', 'start-failed', 'timed-out', 'harness-ended', 'no-round-due', 'run-in-progress']) {
+    assert.ok(text.includes(`\`${word}\``), `"${word}" is not explained`);
   }
 });
 

@@ -51,12 +51,14 @@ Then read the output in this order:
 
 | Output | What to do |
 |---|---|
+| `problems` holds `run-in-progress` | `run-in-progress` in section 12, before every other row, also when there is no config file. |
 | `config.status` is `none` | External review does not apply here. Carry on and don't mention it. |
 | `config.status` is `invalid` | Stop, see `config-invalid` in section 12. |
 | `config.enabled` is `false` | Say "External review is disabled for this project." and carry on. Ask for no review and commit nothing on its account. |
 | `documents.optOut` is `true` | Say "External review is off for this change." and carry on in the same way. |
 | `phases.<phase>.mode` is `off` for the phase you asked about | Say "External review is off for the plan." (or the spec, the implementation). Carry on, unless `phase` names an earlier phase, which is then due first (section 9), or `problems` holds another code than `wrong-phase`. |
-| the mode is `auto` | Section 13, then as for `manual`. |
+| `phases.<phase>.fallback` is there | Say "Automatic mode is not available with <CLI> as the reviewer yet, so this phase runs manually.", once per phase, with the CLI that `reviewer.cli` names. Everything about this phase is then as for `manual`. |
+| the mode is `auto` | Section 13. It says what is different in the rows below. |
 | `problems` is not empty | Section 12, before anything else. |
 | `turn` is `reviewer` | Ask for the round, section 4. |
 | `turn` is `author` | Take the review, section 5. |
@@ -119,7 +121,8 @@ The line carries the answer to all later phases and sessions. Don't ask again.
    yours, stop and ask.
 2. Run the state script with the new `HEAD`. Go on only when `problems` is empty,
    `turn` is `reviewer` and `phase` is the phase you asked about.
-3. Print this block and end your turn:
+3. In an `auto` phase, start the harness as section 13 says and print no block. In a
+   `manual` phase, print this block and end your turn:
 
 ```
 Spec committed at bc09e51. External review, round 1 of 4.
@@ -146,13 +149,25 @@ Tell me when it's done.
 - The line "Configured for this reviewer" is there when `reviewer` has a `model`
   or an `effort`. Name only what is set.
 
-Never do the round yourself, start the other CLI, or give the review to a
-subagent. Your human partner runs the command.
+Never do the round yourself, and never give the review to a subagent, whatever the
+mode. Never start the other CLI, except through the harness in an `auto` phase. In a
+`manual` phase your human partner runs the command.
 
 ## 5. Take a Review
 
-Your human partner has seen the review, so don't ask for a go-ahead before you
-fix. Do these five steps in order. **Steps 1 and 2 come before your first edit.**
+In a `manual` phase your human partner has seen the review, so don't ask for a
+go-ahead before you fix. In an `auto` phase they have not seen it, and you don't ask
+either, for a review that section 13 lets you take. Once the response is committed,
+report in the next message that ends your turn, in this form instead of the one in
+section 7:
+
+```
+Review 2 of the plan: changes-required. P2: 1, P3: 0.
+  1. P2 · The test setup fails on Node 18.3 – reproduced, fixed.
+Committed as 55a024e.
+```
+
+Do these five steps in order. **Steps 1 and 2 come before your first edit.**
 
 1. **Validate.** Run the state script with the commit you asked to have reviewed.
    Go on only when `turn` is `author` and `review.valid` is `true`. When `review`
@@ -415,8 +430,17 @@ don't call the phase approved. Say in plain words what the script reports, then
 ask or do what the table says, and end your turn. No answer means you are still
 stopped.
 
+**In an `auto` phase, print no command again,** wherever this file says to, also in
+step 4 of section 5 and for a file that you find before you have started anything.
+Say what the state script reports. Ask whether the round is to run again, and ask
+your human partner to remove a review file that is in the way: the harness starts
+no round while a file is at that path, also when `review.replaceable` is `true`.
+Start the harness when they have said yes and a new run of the state script shows
+the round as due.
+
 | Code | What to do |
 |---|---|
+| `run-in-progress` | A reviewer is running in this working tree. Change nothing, take nothing from a review that is there, also a valid one, and start nothing. Say since when it runs, as the message has it, and end your turn. When they say it is over, run the state script and go by "Who answers a review" in section 13. If the message says that a lock cannot be read, or if they say that no reviewer is running and it is still reported, show it and ask them to remove the file it names. Never remove a lock yourself. |
 | `config-invalid` | Name the file and the errors, and ask your human partner to correct it. Don't correct it yourself, don't treat it as "off", and don't fall back to the main worktree's file. |
 | `review-invalid` | Name the errors. If `review.replaceable` is `true`, print the command again, for the same round. The invalid file stays where it is, unedited and uncommitted. If it is `false`, see "Files the reviewer may not replace" below. |
 | `review-stale` | Say which files changed after the reviewed commit. Print the command for the same round at the current `HEAD`, without running the script again: at the new commit it calls the old file `review-invalid`, which is the same thing. It uses up no round. If `review.replaceable` is `false`, as for `review-invalid`. With fixes of your own in the working tree, step 4 of section 5 holds instead. |
@@ -507,8 +531,172 @@ two, print no command for this round and act on the output by the table in secti
 
 ## 13. Mode `auto`
 
-Say "Automatic mode is not available yet, so this phase runs manually." and go on
-as for `manual`.
+In an `auto` phase you start the reviewer yourself, through a script of this skill,
+the harness, and you go from round to round until the reviewer approves or
+something stops you. Your human partner carries nothing. The state script still
+says whose turn it is, and every stop of sections 5 and 12 is a stop here too, also
+after a clean run.
+
+| Where this file says | In an `auto` phase |
+|---|---|
+| ask for a round, print the command for a round that is due | "Start a round" |
+| print the command again | the rule at the top of section 12 |
+| take the review | only after "When the harness has ended" or "Who answers a review" lets you |
+
+**Start a round,** in this order:
+
+1. Do steps 1 and 2 of section 4.
+2. Run the harness as a background command, with the arguments of that state run, also
+   its `--extra-rounds`:
+
+   ```bash
+   node <skill>/scripts/run-reviewer.cjs --cli <your CLI> --phase spec --document <spec> --commit <commit>
+   node <skill>/scripts/run-reviewer.cjs --cli <your CLI> --phase plan --document <plan> --commit <commit>
+   node <skill>/scripts/run-reviewer.cjs --cli <your CLI> --phase implementation --document <plan> --base <base> --head <head>
+   ```
+
+3. End your turn with this message, and wait until your CLI tells you that the harness
+   has ended. The lines above the last one are the report of the review you have just
+   answered (section 5), and are left out when there was none. In the brackets stands
+   only what `reviewer` sets:
+
+   ```
+   Review 1 of the plan: changes-required. P2: 1, P3: 0.
+     1. P2 · The test setup fails on Node 18.3 – reproduced, fixed.
+   Committed as bb741ec.
+   Plan committed at bb741ec. External review, round 2 of 4, started in <reviewer.cli> (model <reviewer.model>, effort <reviewer.effort>).
+   ```
+
+   The message is complete, also when you have said parts of it before: your human
+   partner may not see what you write between two commands.
+
+**While it runs, change nothing in the project:** no edit, no commit, no checkout,
+no stash. The harness compares the project before and after, and your change would
+cost the round. If your human partner asks for a change meanwhile, say that a
+review is running and that the change waits for it. Questions you may answer.
+
+**When the harness has ended,** it has printed one JSON object:
+
+| The harness reports | What to do |
+|---|---|
+| `ended`, and `clean` is `true` | Run the state script with the commits you gave the harness. With `turn` `author`, a valid review and no problem, take the review, section 5. A problem is a stop as in section 12, also `cap-reached`, `upheld` and `uncommitted-inputs`. |
+| `ended` and `clean` is `false`, `start-failed`, `timed-out` or `harness-ended` | Stop. "After a run that was not clean", below. |
+| `not-started` with `no-round-due` | "When no round was due", below. |
+| `not-started` with `run-in-progress` | `run-in-progress` in section 12. |
+| exit code 2, or no JSON | Show what was printed and stop. |
+
+### After a run that was not clean
+
+There is no review of this round, whatever the last message, a file or the state
+script says. Don't fall back to `manual` and don't start again. Your message has
+these parts:
+
+1. How the run ended: the `outcome`, with `error` or `timeoutMinutes` if it is
+   there, and every entry of `reasons`. After `timed-out` and `harness-ended` the
+   reason `signal` is the harness ending the reviewer, not a crash.
+2. `lastMessage` and `errorOutput`, as they are.
+3. What changed in the project: every entry of `changed`, with a request to look at
+   it. If `changed` is `null`, say that the comparison failed and nobody knows. It
+   is not yours to undo: the author does not delete, revert, reset, unstage, switch
+   or amend any of it.
+4. Where the review is: the path in `moved`, or for a staged or committed one
+   `changed.review`. And the `logFolder`.
+5. After `timed-out` and `harness-ended`: something the reviewer started may still
+   be running and may still change files.
+6. That the round starts again on their word, and that a failed run uses up no
+   round.
+
+Don't open the moved file, and never offer to accept, copy back or answer the
+review of such a run. If `lastMessage` starts with `skill-mismatch:`, treat the
+line as if your human partner had brought it: "When the reviewer refuses" in
+section 12 says what to tell them.
+
+**When they say "try again",** run the state script first, and start only when the
+same round is due, with `turn` `reviewer` and no review of that round. Otherwise
+you stay stopped:
+
+- **The state still shows a review of the failed round,** because the reviewer
+  staged or committed it. It is still the review of a failed run, also when the
+  script calls it valid, and also when the file is gone from the working tree and
+  the script reads it from `HEAD`. Take no finding and no verdict from it. Say
+  where it remains, in the working tree, in the index or in which commit, and ask
+  them to remove it there.
+- **A review that was committed has to leave the history.** Deleting it with a
+  further commit is not enough, and the harness then reports `no-round-due` with
+  the commit in `reviewPath.found`: later changes are measured from the commit that
+  first added the file, so the answer to a new review would end in
+  `unrecorded-change`. Explain that, name the commit, and leave it to them. Don't
+  commit a deletion, don't rewrite the history, and don't offer to do either.
+
+### When no round was due
+
+`no-round-due` means that the project was not as you had seen it. Change and remove
+nothing. Run the state script again **without** `--commit`, `--base` and `--head`:
+against your old commit or the new `HEAD` a good review looks invalid. Then the
+first line that fits:
+
+1. A valid review waits: "Who answers a review". Never ask your human partner to
+   remove it.
+2. The state has moved on, to another turn, phase or mode, or `headMoved` is there:
+   say so and go on from that state by the table in section 1.
+3. `reviewPath` is there: say where the file was found, in the working tree, in the
+   index or in a commit, and ask them to remove it there. For a commit, "A review
+   that was committed has to leave the history" holds.
+
+### Who answers a review
+
+**Without asking, you take only the review that your own harness run has just
+delivered clean.** You answer it and start the next round. Any other review that
+waits in an `auto` phase is not yours: one you find in a new session, after a run
+of another session, or after `no-round-due`. That the script calls it valid does
+not say whose it is. Say that a review waits which you did not start, and ask
+whether you are to take it. After a yes it is yours: run the state script, take it,
+and go on with the loop.
+
+**When you have seen `run-in-progress` for a run you did not start,** another
+session carries the loop in this working tree. You then only report what the state
+script shows. You take no review and start no round, also when a later state shows
+one as due, until your human partner hands the loop over to you. "The run is over"
+or "look again" does not hand it over. Say what waits, and ask whether you are to
+take over.
+
+**Round 1 of the implementation: check the range first,** before you ask whether to
+take a review you did not start, and before section 12, also when the file is
+committed. A review of a shorter range would fix its base for the whole feature
+once it is answered. Run the state script with `--base`, the base of the
+whole-branch review, and `--head`, the `commit` in the header of the file.
+
+- If nobody has told you that base, ask for it and end your turn. `git merge-base`
+  is a guess too.
+- If the review is valid for that base, ask whether to take it.
+- If it names that base and is stale or invalid for another reason, section 12
+  holds.
+- If it names another base, leave the file and the history alone. Show both ranges
+  and ask which of them is to be reviewed. Don't offer to take the review.
+  `base-changed` with "the base must be …" is this case here, and no order to use
+  the base it names.
+
+### One loop per working tree
+
+While a loop runs, nobody else works in its working tree: no second loop for
+another document, no other session, no edits by hand. When `changed` lists edits
+that are neither yours nor the review, say that they may be another session's and
+that one working tree carries one loop. Loops side by side need a worktree each.
+
+### A switch to or from `manual`
+
+- **A round by hand** is a round in `manual` mode. When your human partner wants to
+  run one, ask them to set the mode of the phase to `manual` in the config file.
+  Print the block when a run of the state script shows it. Never edit or commit the
+  config file yourself.
+- **During the implementation phase a tracked config file is part of what is
+  reviewed,** in whichever direction it changes. An edit that is not committed
+  makes the reviewer refuse, so print no block and start nothing while
+  `config.edits` shows `tracked` with `staged` or `unstaged`, also when they tell
+  you to leave the file as it is. Say that they have to commit the edit or take it
+  back, and wait. Then ask for the same round with the same base at the `HEAD` that
+  results. A commit that changes nothing but the config needs no new whole-branch
+  review.
 
 ## 14. Excuses
 
@@ -526,6 +714,13 @@ as for `manual`.
 | "They told me to go on, and their word overrides this." | Their word decides which of the two it is, commit or revert. "Go on" picks neither. Repeat the two choices and wait. |
 | "If only the other CLI was behind, the same command still works, so I print it with the advice." | You don't know which copy is behind. If it is yours, the old command is refused again. Print one after the refresh, from a new run. |
 | "My last run showed my fingerprint, so I can compare without running the script." | Your copy, the config or the branch may have changed since. Run it, then compare. |
+| "The run failed, but the state script calls its review valid, so I can answer it." | The script sees the file, not the run. A run that was not clean yields no review. |
+| "The review looks complete, so I offer to accept it as one of the options." | It is no option. Offer a new run, and nothing else. |
+| "They have deleted the file, so I commit the deletion and the round can run." | The commit that added it is still in the history, and the harness refuses. What happens to the history is theirs. |
+| "My call started nothing, but the review that is there passed validation, so I used it." | You did not start it. Ask before you take it, not afterwards. |
+| "The other run is over and the round is due, so I start it." | The session that started the loop starts the next round too. Two sessions would answer the same review. |
+| "The harness doesn't start, so I print the command instead." | A phase is `manual` only when the config says so. Say what stopped you and wait. |
+| "It's only the config file, so it needn't be committed." | In the implementation phase the reviewer checks it too, and refuses while it has uncommitted changes. |
 
 ## Command prefixes
 

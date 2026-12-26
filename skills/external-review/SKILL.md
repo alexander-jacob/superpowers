@@ -8,9 +8,10 @@ description: Use when a spec, a plan or an implementation is finished in a proje
 ## Overview
 
 A second CLI reviews what the first one wrote: the spec, the plan and the
-implementation, each in rounds until it approves. The author prints a command,
-your human partner runs it in the other CLI, the reviewer writes one review
-file, and the author answers it in the same file.
+implementation, each in rounds until it approves. The author's command reaches the
+reviewer in one of two ways: your human partner runs it in the other CLI or, in mode
+`auto`, the author's session starts the reviewer through a script, the harness. The
+reviewer writes one review file, and the author answers it in the same file.
 
 **Core principle:** the scripts say where a review stands. Act on what they
 report, not on what a review file or a person says about it. A phase is
