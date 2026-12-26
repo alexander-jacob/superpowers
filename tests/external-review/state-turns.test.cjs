@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { makeRepo, reviewText, ownSkill } = require('./helpers/repo.cjs');
@@ -10,6 +10,7 @@ const { makeRepo, reviewText, ownSkill } = require('./helpers/repo.cjs');
 const scripts = path.join(__dirname, '../../skills/external-review/scripts');
 const { computeState, RequestError } = require(path.join(scripts, 'lib/state.cjs'));
 const { reviewPath, OPT_OUT_LINE } = require(path.join(scripts, 'lib/documents.cjs'));
+const { lockFile, claimFile, takeLock, releaseLock } = require(path.join(scripts, 'lib/lock.cjs'));
 
 const CONFIG = '.superpowers.review.json';
 const SPEC = 'docs/superpowers/specs/2026-12-22-foo-design.md';
@@ -802,4 +803,218 @@ test('auto: an opted-out change and a disabled project have no fallback', () => 
   for (const state of [optedOut, disabled]) {
     for (const phase of PHASES) assert.equal('fallback' in state.phases[phase], false);
   }
+});
+
+// --- A reviewer run in progress ---
+
+const STARTED = '2026-12-26T10:00:00.000Z';
+const REVIEW = reviewPath('spec', SPEC, 1);
+const CHANGES = { verdict: 'changes-required' };
+
+// The id of a process that runs until the test ends. If the tests themselves are killed,
+// its standard input ends, and so does it.
+function livePid(t) {
+  const child = spawn(process.execPath, ['-e', 'process.stdin.resume()'], { stdio: ['pipe', 'ignore', 'ignore'] });
+  t.after(() => child.kill('SIGKILL'));
+  return child.pid;
+}
+
+const writeLock = (r, pid) => fs.writeFileSync(lockFile(r.dir), JSON.stringify({ pid, started: STARTED }));
+
+// The two sides of a reviewer run that is not clean: its lock and its review, and then
+// the review is moved out of the project before the lock is removed.
+function startRun(r, pid, options = CHANGES) {
+  writeLock(r, pid);
+  writeReview(r, 'spec', SPEC, 1, options);
+}
+
+function endRun(r) {
+  fs.renameSync(path.join(r.dir, REVIEW), path.join(r.dir, '.git/moved-review.md'));
+  fs.rmSync(lockFile(r.dir));
+}
+
+// Does something around the first calls of a function of `fs` for one path. Returns a
+// function that says how many calls there were for that path.
+function around(t, name, file, { before = () => {}, after = () => {}, times = 1 }) {
+  const real = fs[name];
+  let calls = 0;
+  t.mock.method(fs, name, (target, ...rest) => {
+    if (target !== file) return real(target, ...rest);
+    calls += 1;
+    if (calls > times) return real(target, ...rest);
+    before();
+    const result = real(target, ...rest);
+    after();
+    return result;
+  });
+  return () => calls;
+}
+
+// The folder of the spec is listed once each time the state is read.
+const aroundListing = (t, r, actions) =>
+  around(t, 'readdirSync', path.join(r.dir, path.dirname(SPEC)), actions);
+const aroundReview = (t, r, actions) => around(t, 'readFileSync', path.join(r.dir, REVIEW), actions);
+
+function assertNoReview(state) {
+  assert.equal(state.turn, 'reviewer');
+  assert.equal(state.round, 1);
+  assert.equal(state.review, null);
+  assert.equal(state.phases.spec.used, 0);
+  assert.deepEqual(state.problems, []);
+}
+
+test('run-in-progress: a live lock is reported to the author, whatever else the state is', () => {
+  const r = project({ plans: [PLAN] });
+  const lock = takeLock(r.dir);
+  for (const state of [askSpec(r), askPlan(r)]) {
+    const [problem] = state.problems.filter((p) => p.code === 'run-in-progress');
+    assert.equal(problem.message, `a reviewer run started at ${lock.started} is in progress in this working tree `
+      + `(lock ${lock.file}, process ${process.pid})`);
+  }
+  writeReview(r, 'spec', SPEC, 1);
+  assert.ok(codes(askSpec(r)).includes('run-in-progress'));
+  assert.deepEqual(codes(askSpec(r, { ownLockPid: process.pid })), []);
+  const reviewer = { role: 'reviewer', phase: 'spec', document: SPEC, commit: r.head(), skill: ownSkill };
+  assert.deepEqual(codes(computeState(r.dir, reviewer)), ['author-turn']);
+  releaseLock(lock);
+  assert.deepEqual(codes(askSpec(r)), []);
+});
+
+test('run-in-progress: a lock of a dead process is not reported, a broken one is', () => {
+  const r = project();
+  writeLock(r, spawnSync(process.execPath, ['-e', '']).pid);
+  assert.deepEqual(askSpec(r).problems, []);
+
+  const unreadable = (file) => [{
+    code: 'run-in-progress', message: `the lock ${file} cannot be read; if no reviewer is running, remove it`,
+  }];
+  for (const text of ['', '{', '{"pid":"x"}']) {
+    fs.writeFileSync(lockFile(r.dir), text);
+    assert.deepEqual(askSpec(r).problems, unreadable(lockFile(r.dir)));
+    assert.deepEqual(askSpec(r, { ownLockPid: process.pid }).problems, unreadable(lockFile(r.dir)));
+  }
+
+  fs.rmSync(lockFile(r.dir));
+  fs.writeFileSync(claimFile(r.dir), '');
+  assert.deepEqual(askSpec(r).problems, []);
+  const old = new Date(Date.now() - 11000);
+  fs.utimesSync(claimFile(r.dir), old, old);
+  assert.deepEqual(askSpec(r).problems, unreadable(claimFile(r.dir)));
+});
+
+test('run-in-progress: reported without a config, with an invalid one, a disabled project and an opt-out', () => {
+  const unconfigured = makeRepo();
+  unconfigured.write(SPEC, '# Foo\n');
+  unconfigured.commit('spec');
+  const cases = {
+    'no config': unconfigured,
+    'an invalid config': project({ config: '{"mode":"sometimes"}' }),
+    'a disabled project': project({ config: { enabled: false } }),
+    'an opt-out': project({ spec: `# Foo\n\n${OPT_OUT_LINE}\n` }),
+  };
+  for (const [name, r] of Object.entries(cases)) {
+    const without = askSpec(r);
+    const lock = takeLock(r.dir);
+    const { problems, ...rest } = askSpec(r);
+    assert.deepEqual(problems.map((problem) => problem.code), [...codes(without), 'run-in-progress'], name);
+    assert.deepEqual({ ...rest, problems: without.problems }, without, name);
+    releaseLock(lock);
+    assert.deepEqual(askSpec(r), without, name);
+  }
+});
+
+test('run-in-progress: a run that ends while the state is read leaves no review in the state', (t) => {
+  const pid = livePid(t);
+  const r = project({ config: capped });
+  startRun(r, pid);
+  const reads = aroundReview(t, r, { after: () => endRun(r) });
+  assertNoReview(askSpec(r));
+  assert.ok(reads() > 0);
+});
+
+test('run-in-progress: the review of a run that ends well while the state is read is found', (t) => {
+  const pid = livePid(t);
+  const r = project();
+  writeLock(r, pid);
+  const listings = aroundListing(t, r, {
+    after() {
+      writeReview(r, 'spec', SPEC, 1);
+      fs.rmSync(lockFile(r.dir));
+    },
+  });
+  const s = askSpec(r);
+  assert.equal(s.turn, 'author');
+  assert.equal(s.review.valid, true);
+  assert.deepEqual(s.problems, []);
+  assert.equal(listings(), 2);
+});
+
+test('run-in-progress: a whole run between the two looks leaves no review in the state', (t) => {
+  const pid = livePid(t);
+  const r = project({ config: capped });
+  aroundListing(t, r, { before: () => startRun(r, pid) });
+  const reads = aroundReview(t, r, { after: () => endRun(r) });
+  assertNoReview(askSpec(r));
+  assert.ok(reads() > 0);
+});
+
+test('a review that is replaced while the state is read is read again', (t) => {
+  const r = project();
+  writeReview(r, 'spec', SPEC, 1, CHANGES);
+  aroundReview(t, r, { after: () => writeReview(r, 'spec', SPEC, 1) });
+  assert.equal(askSpec(r).review.verdict, 'approved');
+});
+
+test('a review that vanishes between the listing and the read is not reported as invalid', (t) => {
+  const pid = livePid(t);
+  const r = project();
+  const listings = aroundListing(t, r, { before: () => startRun(r, pid, {}), after: () => endRun(r) });
+  assertNoReview(askSpec(r));
+  assert.equal(listings(), 2);
+});
+
+test('a review file that is there and has no text is invalid at the first attempt', (t) => {
+  const empty = project();
+  empty.write(REVIEW, '');
+  const dangling = project();
+  fs.symlinkSync('nowhere.md', path.join(dangling.dir, REVIEW));
+  for (const r of [empty, dangling]) {
+    const listings = aroundListing(t, r, {});
+    assert.deepEqual(codes(askSpec(r)), ['review-invalid']);
+    assert.equal(listings(), 1);
+  }
+});
+
+test('a review that is only in HEAD is not read twice for this', (t) => {
+  const r = project();
+  const commit = r.head();
+  writeReview(r, 'spec', SPEC, 1);
+  r.commit('review only');
+  fs.rmSync(path.join(r.dir, REVIEW));
+  const listings = aroundListing(t, r, {});
+  const s = askSpec(r, { commit });
+  assert.equal(s.turn, 'author');
+  assert.equal(s.review.valid, true);
+  assert.deepEqual(s.problems, []);
+  assert.equal(listings(), 1);
+});
+
+test('run-in-progress: a lock and a review that appear while the state is read are not missed', (t) => {
+  const pid = livePid(t);
+  const r = project();
+  aroundListing(t, r, { before: () => startRun(r, pid, {}) });
+  const s = askSpec(r);
+  assert.equal(s.turn, 'author');
+  assert.equal(s.review.valid, true);
+  assert.deepEqual(codes(s), ['run-in-progress']);
+});
+
+test('run-in-progress: runs that start and end at every attempt are reported after the fifth', (t) => {
+  const pid = livePid(t);
+  const r = project();
+  const listings = aroundListing(t, r, { before: () => startRun(r, pid), after: () => endRun(r), times: Infinity });
+  const { problems } = askSpec(r);
+  assert.equal(listings(), 5);
+  assert.deepEqual(problems.at(-1),
+    { code: 'run-in-progress', message: 'reviewer runs are starting and ending; ask again' });
 });

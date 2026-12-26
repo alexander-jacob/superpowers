@@ -41,6 +41,7 @@ const {
 } = require('./documents.cjs');
 const { RequestError, outside, relativeTo, openRequest } = require('./request.cjs');
 const { canStart } = require('./reviewers.cjs');
+const { liveLock } = require('./lock.cjs');
 const { changedInputs, uncommittedInputs, missingInputs } = require('./inputs.cjs');
 const {
   namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, requestFault,
@@ -114,9 +115,12 @@ const holdsResponse = (text) => text.split('\n').some((line) => isAnswered(line)
 // inputs are checked in any case, because the request may not name them. A review
 // whose inputs have changed since is not valid either; `stale` lists them.
 // `lostBase` is the review's own base, if a rewrite took it out of the branch and
-// the request does not name another one.
+// the request does not name another one. `read` is the file with its text in the
+// working tree, null when it has none there, or null when HEAD gave the text.
 function readPending(top, request, documents, fixedBase, { phase, document, round, path: file, inHead }) {
-  const text = readWorking(top, file) ?? readAt(top, 'HEAD', file) ?? '';
+  const working = readWorking(top, file);
+  const committed = working === null ? readAt(top, 'HEAD', file) : null;
+  const text = working ?? committed ?? '';
   const parsed = parseReview(text);
   const { header } = parsed;
   const asked = phase === request.phase ? request : {};
@@ -146,7 +150,7 @@ function readPending(top, request, documents, fixedBase, { phase, document, roun
   const valid = errors.length === 0;
   const review = { valid, errors, replaceable: !valid && !inHead && !holdsResponse(text) };
   if (header) Object.assign(review, { verdict: header.verdict, open: header.open, upheld: header.upheld });
-  return { review, stale, lostBase };
+  return { review, stale, lostBase, read: committed === null ? { file, text: working } : null };
 }
 
 // The rounds of one phase of one document: the answered review files, oldest
@@ -158,7 +162,7 @@ function readRounds(top, request, documents, reviews, fixedBase, phase) {
   const round = answered.length + 1;
   const next = files.find((file) => file.round === round);
   const pending = next ? readPending(top, request, documents, fixedBase, next)
-    : { review: null, stale: [], lostBase: null };
+    : { review: null, stale: [], lostBase: null, read: null };
   return { document, round, answered, ...pending };
 }
 
@@ -296,8 +300,64 @@ function computeState(cwd, request, skillDir = OWN_SKILL) {
   return opened.refused ? opened.state : completeState(opened, request);
 }
 
-// The state of a request that was opened and not refused.
-function completeState({ roots, file, state, report }, request) {
+// --- A reviewer run in progress ---
+
+const ATTEMPTS = 5;
+
+function describeLock({ file, pid, started }) {
+  return pid === null
+    ? `the lock ${file} cannot be read; if no reviewer is running, remove it`
+    : `a reviewer run started at ${started} is in progress in this working tree (lock ${file}, process ${pid})`;
+}
+
+// Whether a review file is as it was read. One that was listed and had no text when it
+// was read is unchanged only if something without a text is still there, such as a link
+// that leads nowhere.
+function isUnchanged(top, { file, text }) {
+  if (readWorking(top, file) !== text) return false;
+  return text !== null || fs.lstatSync(path.join(top, file), { throwIfNoEntry: false }) !== undefined;
+}
+
+// The state of a request that was opened and not refused. The author also learns of a
+// reviewer run in this working tree, and never gets a review that such a run has moved
+// away meanwhile. A run moves its review before it removes its lock, so the state holds
+// if there was no lock before it was read, there is none after, and then the reviews are
+// still as they were read. Otherwise it is read again.
+function completeState(opened, request) {
+  if (request.role !== 'author') return readState(opened, request).state;
+
+  const { top } = opened.roots;
+  const foreignLock = () => {
+    const lock = liveLock(top);
+    return lock !== null && lock.pid !== request.ownLockPid ? lock : null;
+  };
+  for (let attempt = 1; ; attempt += 1) {
+    const before = foreignLock();
+    const { state, report, pending } = readState(opened, request);
+    const after = foreignLock();
+    if (after !== null) {
+      report('run-in-progress', describeLock(after));
+      return state;
+    }
+    if (before === null && pending.every((read) => isUnchanged(top, read))) return state;
+    if (attempt === ATTEMPTS) {
+      report('run-in-progress', 'reviewer runs are starting and ending; ask again');
+      return state;
+    }
+  }
+}
+
+// Reads the state once, into a copy of the opened one. `pending` lists the waiting
+// reviews that were read from the working tree.
+function readState({ roots, file, state: start }, request) {
+  const state = structuredClone(start);
+  const report = (code, message) => state.problems.push({ code, message });
+  const pending = [];
+  fillState({ roots, file, state, report, pending }, request);
+  return { state, report, pending };
+}
+
+function fillState({ roots, file, state, report, pending }, request) {
   const { top } = roots;
 
   // Config. An invalid one says nothing about the phases, not even "off".
@@ -306,13 +366,13 @@ function completeState({ roots, file, state, report }, request) {
   if (loaded.status === 'invalid') {
     report('config-invalid', `${state.config.path}: ${loaded.errors.join('; ')}`);
   }
-  if (loaded.status !== 'ok') return state;
+  if (loaded.status !== 'ok') return;
   const { config } = loaded;
   if (request.cli !== undefined) state.reviewer = reviewerFor(config, request.cli);
 
   // Modes. With every phase off no document is needed, so none can be missing.
   for (const phase of PHASES) state.phases[phase] = describePhase(config, request, phase);
-  if (PHASES.every((phase) => state.phases[phase].mode === 'off')) return state;
+  if (PHASES.every((phase) => state.phases[phase].mode === 'off')) return;
 
   // Documents.
   const { documents, missing } = findDocuments(roots, request.phase, file);
@@ -323,7 +383,7 @@ function completeState({ roots, file, state, report }, request) {
     ...documents,
     commitBeforeExecution: state.phases.implementation.mode !== 'off',
   };
-  if (documents.optOut) return state;
+  if (documents.optOut) return;
   fallBack(config, request, state.phases);
 
   // Rounds and approval of each phase.
@@ -332,6 +392,7 @@ function completeState({ roots, file, state, report }, request) {
   const rounds = {};
   for (const phase of PHASES) {
     rounds[phase] = readRounds(top, request, documents, reviews, approvals.fixedBase, phase);
+    if (rounds[phase].read !== null) pending.push(rounds[phase].read);
     const info = state.phases[phase];
     info.used = rounds[phase].answered.length + (rounds[phase].review?.valid ? 1 : 0);
     info.left = info.max - info.used;
@@ -352,7 +413,7 @@ function completeState({ roots, file, state, report }, request) {
   if (missing.length > 0) {
     if (fault) report(fault.code, fault.message);
     else report('artifact-missing', missing.join('; '));
-    return state;
+    return;
   }
 
   // What stops both sides, whatever is requested.
@@ -371,14 +432,13 @@ function completeState({ roots, file, state, report }, request) {
   if (due !== undefined) takeTurn(state, due, rounds[due]);
   if (isReviewer) {
     if (!fault) checkPlace(top, state, request.phase, report);
-    return state;
+    return;
   }
   if (!wanted) reportWrongPhase(state, request.phase, report);
-  if (due === undefined) return state;
+  if (due === undefined) return;
   checkReview(top, state, rounds[due].stale, request.commitsOnly, report);
   checkCap(state, report);
   checkUpheld(state, report);
-  return state;
 }
 
 module.exports = { computeState, completeState, LOADED_FAULT, RequestError };
