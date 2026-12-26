@@ -40,6 +40,7 @@ const {
   reviewPath, readAt, specOfPlan, sourcesOfSpec, hasOptOut, plansOfSpec,
 } = require('./documents.cjs');
 const { RequestError, outside, relativeTo, openRequest } = require('./request.cjs');
+const { canStart } = require('./reviewers.cjs');
 const { changedInputs, uncommittedInputs, missingInputs } = require('./inputs.cjs');
 const {
   namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, requestFault,
@@ -167,8 +168,11 @@ function describeConfig(top, { status, path: file, source, errors, config }) {
   if (status === 'none') return { status };
   const found = { status, path: relativeTo(top, file), edits: configEdits(top) };
   if (status === 'invalid') return { ...found, errors };
-  const { enabled, mode, maxCycles } = config;
-  return { ...found, source, enabled, mode, maxCycles };
+  const { enabled, mode, maxCycles, timeoutMinutes } = config;
+  const described = { ...found, source, enabled, mode, maxCycles };
+  // Only the automatic mode has a use for it.
+  if (Object.values(mode).includes('auto')) described.timeoutMinutes = timeoutMinutes;
+  return described;
 }
 
 function describePhase(config, request, phase) {
@@ -177,6 +181,19 @@ function describePhase(config, request, phase) {
 }
 
 const isDue = ({ mode, approved }) => mode !== 'off' && !approved;
+
+// The author starts the reviewer itself in automatic mode. Where it cannot, the
+// phase is handled by hand, and says why.
+function fallBack(config, request, phases) {
+  if (request.role !== 'author' || request.cli === undefined) return;
+  const { cli } = reviewerFor(config, request.cli);
+  if (canStart(cli)) return;
+  for (const info of Object.values(phases)) {
+    if (info.mode !== 'auto') continue;
+    info.mode = 'manual';
+    info.fallback = `automatic mode is not available with ${cli} as the reviewer`;
+  }
+}
 
 // Whose turn it is in the phase under review. Without a document, as for the
 // plan after a request for the spec, only the phase itself is known.
@@ -307,6 +324,7 @@ function completeState({ roots, file, state, report }, request) {
     commitBeforeExecution: state.phases.implementation.mode !== 'off',
   };
   if (documents.optOut) return state;
+  fallBack(config, request, state.phases);
 
   // Rounds and approval of each phase.
   const reviews = featureReviews(top, documents);

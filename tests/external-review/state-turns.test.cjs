@@ -776,3 +776,30 @@ test('skill fingerprint: --skill is only for the reviewer', () => {
       && error.message === '--skill is only for the reviewer');
   }
 });
+
+test('auto: the timeout is reported only when a phase is set to auto', () => {
+  assert.equal('timeoutMinutes' in askSpec(project(), { cli: 'claude' }).config, false);
+  assert.equal('timeoutMinutes' in askSpec(project({ config: { timeoutMinutes: 5 } }), { cli: 'claude' }).config, false);
+  const auto = askSpec(project({ config: { mode: { plan: 'auto' }, timeoutMinutes: 5 } }), { cli: 'claude' });
+  assert.equal(auto.config.timeoutMinutes, 5);
+  assert.deepEqual(modes(auto), ['manual', 'auto', 'manual']);
+  assert.equal('fallback' in auto.phases.plan, false);
+});
+
+test('auto: with a reviewer that cannot be started the phase is reported as manual', () => {
+  const s = askSpec(project({ config: { mode: 'auto' } }), { cli: 'codex' });
+  assert.deepEqual(modes(s), ['manual', 'manual', 'manual']);
+  assert.equal(s.config.mode.spec, 'auto');
+  assert.equal(s.phases.spec.fallback, 'automatic mode is not available with claude as the reviewer');
+  assert.equal('fallback' in askSpec(project(), { cli: 'codex' }).phases.spec, false);
+});
+
+test('auto: an opted-out change and a disabled project have no fallback', () => {
+  const optedOut = askSpec(project({ config: { mode: 'auto' }, spec: `# Foo\n\n${OPT_OUT_LINE}\n` }), { cli: 'codex' });
+  assert.deepEqual(modes(optedOut), ['off', 'off', 'off']);
+  assert.equal(optedOut.turn, 'none');
+  const disabled = askSpec(project({ config: { mode: 'auto', enabled: false } }), { cli: 'codex' });
+  for (const state of [optedOut, disabled]) {
+    for (const phase of PHASES) assert.equal('fallback' in state.phases[phase], false);
+  }
+});

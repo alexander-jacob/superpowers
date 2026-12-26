@@ -65,6 +65,14 @@ test('maxCycles partly given', () => {
     { spec: 4, plan: 2, implementation: 6 });
 });
 
+test('timeoutMinutes defaults to 30 and takes a whole number of 1 or more', () => {
+  assert.equal(parsed({}).timeoutMinutes, 30);
+  assert.equal(parsed({ timeoutMinutes: 5 }).timeoutMinutes, 5);
+  for (const bad of [0, -1, 1.5, '30', null]) {
+    assert.match(assertInvalid(JSON.stringify({ timeoutMinutes: bad })), /timeoutMinutes must be a whole number of 1 or more/);
+  }
+});
+
 test('unknown key', () => {
   assert.match(assertInvalid('{"modes":"manual"}'), /modes/);
 });

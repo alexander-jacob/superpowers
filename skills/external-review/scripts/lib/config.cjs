@@ -11,7 +11,8 @@ const CONFIG_NAME = '.superpowers.review.json';
 
 const MODES = ['manual', 'auto', 'off'];
 const DEFAULT_MAX_CYCLES = { spec: 4, plan: 4, implementation: 6 };
-const KEYS = ['enabled', 'mode', 'maxCycles', 'reviewer'];
+const DEFAULT_TIMEOUT_MINUTES = 30;
+const KEYS = ['enabled', 'mode', 'maxCycles', 'reviewer', 'timeoutMinutes'];
 const REVIEWER_KEYS = ['model', 'effort'];
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -36,6 +37,8 @@ function checkMode(value, name, errors) {
   return value;
 }
 
+const isCount = (value) => Number.isInteger(value) && value >= 1;
+
 const readers = {
   enabled(value, config, errors) {
     if (typeof value !== 'boolean') errors.push('enabled must be true or false');
@@ -53,7 +56,7 @@ const readers = {
   },
   maxCycles(value, config, errors) {
     for (const [phase, max] of knownEntries(value, PHASES, 'maxCycles', errors)) {
-      if (!Number.isInteger(max) || max < 1) {
+      if (!isCount(max)) {
         errors.push(`maxCycles.${phase} must be a whole number of 1 or more`);
       }
       config.maxCycles[phase] = max;
@@ -67,6 +70,10 @@ const readers = {
       }
       config.reviewer[cli] = entry;
     }
+  },
+  timeoutMinutes(value, config, errors) {
+    if (!isCount(value)) errors.push('timeoutMinutes must be a whole number of 1 or more');
+    config.timeoutMinutes = value;
   },
 };
 
@@ -83,6 +90,7 @@ function parseConfig(text) {
     mode: { spec: 'manual', plan: 'manual', implementation: 'manual' },
     maxCycles: { ...DEFAULT_MAX_CYCLES },
     reviewer: {},
+    timeoutMinutes: DEFAULT_TIMEOUT_MINUTES,
   };
   const errors = [];
   for (const [key, value] of knownEntries(data, KEYS, '', errors)) {
