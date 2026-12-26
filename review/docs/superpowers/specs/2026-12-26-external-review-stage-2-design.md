@@ -4,7 +4,7 @@
 
 Builds on [stage 1](2026-12-22-external-review-design.md) and the [skill fingerprint](2026-12-23-skill-fingerprint-design.md). Both stay in force. Where this document says nothing, they hold.
 
-This is a second design for stage 2. The [first one](2026-12-25-external-review-stage-2-design.md) is given up and nothing of it holds here, except what this document repeats (see [Approaches](#approaches), 3).
+This is a second design for stage 2. The first one is given up and deleted, together with its 14 reviews; it is in the history up to commit `14f72f8`. Nothing of it holds here, except what this document repeats (see [Approaches](#approaches), 3).
 
 Items marked *(my call)* were decided by the design's author, not by Alex. Everything else Alex decided, in the brief or in the brainstorming conversations of 2026-12-25 and 2026-12-26.
 
