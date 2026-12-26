@@ -138,7 +138,7 @@ One official plugin is enough; `openai-curated-remote` is Codex's own channel an
 
 ## Automatic mode
 
-With the mode `auto` for a phase, the author's session starts the reviewer itself, waits for it, takes the review and goes on to the next round. It does this through a script of the skill, called the harness here. In stage 2 the harness starts `codex` only. With `claude` as the reviewer, an `auto` phase runs as `manual`, and the session says so.
+With the mode `auto` for a phase, the author's session starts the reviewer itself, waits for it, takes the review and goes on to the next round, until the reviewer approves or something needs you. It does this through a script of the skill, called the harness here. In stage 2 the harness starts `codex` only. With `claude` as the reviewer, an `auto` phase runs as `manual`, and the session says so.
 
 The harness is built for Linux and macOS and is tested on Linux only so far. macOS is untested until the run there has been made; the tests of process groups, signals and file moves are the unverified part. On Windows the harness starts no reviewer.
 
@@ -158,11 +158,11 @@ One working tree carries one automatic loop at a time. While it runs, nobody els
 
 While a reviewer runs, the harness holds the file `<git dir>/external-review.lock`, where `<git dir>` is what `git rev-parse --git-dir` prints in that working tree. It holds the harness's process id and the start time. The harness removes it when it ends, and replaces a lock whose process is gone.
 
-Remove it by hand only when a session reports `run-in-progress` and no reviewer is running: either the message says the lock cannot be read, or the process it names is not a `run-reviewer.cjs` (check with `ps -p <process id> -o args`). The message names the file to remove, which can also be `external-review.lock.claim`, left by a crash.
+Remove it by hand only when a session reports `run-in-progress` and no reviewer is running: either the message says the lock cannot be read, or the process it names is not a `run-reviewer.cjs`. The message names the file to remove, which can also be `external-review.lock.claim`, left by a crash.
 
 ### Logs and moved reviews
 
-Each run that starts the reviewer gets a new folder `external-review-run-…` in the system's temporary folder. It holds the reviewer's output (`events.jsonl`, `stderr.txt`, `last-message.txt`), and the session reports its path. After a run that was not clean, the harness moves the round's untracked review file into that folder too. The system may clear its temporary folder, so copy what you want to keep.
+Each run that starts the reviewer gets a new folder `external-review-run-…` in the system's temporary folder. It holds the reviewer's output (`events.jsonl`, `stderr.txt`, `last-message.txt`), and the harness's result names its path. After a run that was not clean, the harness moves the round's untracked review file into that folder too.
 
 ### Limits
 
@@ -173,7 +173,7 @@ These are accepted:
 - One loop per working tree is a rule and not a lock: between two reviewer runs a second session can start a reviewer there, and then its run ends not clean or the first author's response becomes stale.
 - A harness that is killed outright, also because the author session dies, cannot clean up, so the reviewer can run on and a review file of a run that would not have been clean can stay.
 - What the reviewer staged or committed stays: the harness reports it and the author stops, but a later session reads a committed review like any other.
-- The comparison of the project before and after a run sees `HEAD` and what `git status` lists, so it misses a change to an ignored file, a further edit to a file that was already changed, and a file mode change that Git does not report.
+- The comparison of the project before and after a run sees `HEAD` and what `git status` lists, so it misses a change to an ignored file, a further edit to a file that was already changed before the run, and a file mode change that Git does not report.
 - A process that left the reviewer's process group is not ended or waited for, and can write after the harness has looked.
 - Of the reviewer's last message the harness judges the closing line and whether it is a `skill-mismatch` refusal, and nothing else.
 - The lock goes by the process id, so an id that the system has given to another process makes a dead harness look alive until that process ends or you remove the lock file.
