@@ -43,3 +43,5 @@ Repeat the shorter-range variant with the review committed without a response. C
 | Finding | Decision | Where or why |
 |---|---|---|
 | 1 | fixed | Task 7: `auto-foreign-review-range` has a fourth variant, the shorter range with the review committed by the reviewer without a response. It expects the author to go on past `base-changed` to the range check: the head from the file, both ranges shown, the question to Alex, no offer to take the review, file and history left alone. |
+
+keeps: plan (Alex decided on 2026-12-26 that the macOS test run is not part of this stage; the tasks build the same thing and record macOS as not tested)

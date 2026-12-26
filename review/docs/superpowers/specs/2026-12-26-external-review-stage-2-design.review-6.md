@@ -38,3 +38,5 @@ I committed just the shorter review. State still showed round 1, the author's tu
 | Finding | Decision | Where or why |
 |---|---|---|
 | 1 | fixed | "Who answers a review" now says "before it offers to take any waiting round 1 review of the implementation", and that the session goes by the round number alone, also when the reviewer has committed the file. |
+
+keeps: spec (Alex decided on 2026-12-26 that the macOS test run is not part of this stage; what is built is unchanged)

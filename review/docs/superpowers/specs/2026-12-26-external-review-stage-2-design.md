@@ -65,7 +65,7 @@ The feature has failed, even if it works technically, when any of these happens:
 - The skill text stays neutral about which CLI has which role. What only `codex` can do today is a property the harness reports *(my call)*.
 - The harness lives below `scripts/`, so it is part of the fingerprint and falls under the rule that scripts are plain files, with the same start-up checks as `state.cjs`.
 - Skill text is developed and tested with `superpowers:writing-skills`.
-- The harness is built and tested for Linux and macOS. On Windows it starts nothing and reports `start-failed` with that reason *(my call)*.
+- The harness is built for Linux and macOS and, within this stage, tested on Linux. The macOS test run is not part of this stage: Alex has no Mac, and someone he knows will run the tests on one later. Until then macOS counts as untested, and the install notes say so *(Alex's decision, 2026-12-26)*. On Windows it starts nothing and reports `start-failed` with that reason *(my call)*.
 - Documents for this work go under `review/docs/`.
 
 ## What the replay showed

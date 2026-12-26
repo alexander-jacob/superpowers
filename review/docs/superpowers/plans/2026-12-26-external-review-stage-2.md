@@ -24,7 +24,7 @@
 - Skill text is written with `superpowers:writing-skills`. Where that skill asks for test sessions with subagents, run headless sessions as `tests/external-review/scenarios/README.md` describes instead.
 - All work happens in `/home/alex/projects/alex/superpowers` on the branch `review`, not in a linked worktree: Codex copies the plugin from that checkout.
 - Every change below `skills/external-review/` changes the fingerprint. Before a command for an external review of this feature is printed or the trial starts, Codex's copy has to equal the checkout (`diff -rq skills/external-review ~/.codex/plugins/cache/superpowers-dev/superpowers/7.1.0/skills/external-review`). The refresh is `codex plugin remove superpowers@superpowers-dev`, then `codex plugin add superpowers@superpowers-dev`, and Alex runs it, always. When the copies differ, say so, name the two commands and wait.
-- The harness is tested on Linux and on macOS. This machine is Linux. The macOS run is Alex's, on a Mac. Until that run has passed, or Alex has changed the requirement in the spec, the platform check of Task 9 stays open and the feature is not called done; a run that cannot be made is recorded as not made and said to him, never passed over.
+- The harness is built for Linux and macOS and tested on Linux within this stage. The macOS run is not part of this stage (Alex's decision, 2026-12-26: he has no Mac, and someone he knows will run the tests on one later). The trial report and `install.md` record macOS as not tested, and name the tests of process groups, signals and file moves as unverified there.
 - Nothing is pushed.
 
 ## Review Focus
@@ -877,7 +877,7 @@ git commit -m "external-review: the author runs an auto phase through the harnes
 
 - [ ] **Step 1: Add a section "Automatic mode"**
 
-It says, for Alex: what `auto` needs (the reviewer's CLI on the `PATH` of the author's session and logged in, the fork installed in it, the author's CLI allowed to run `node <skill>/scripts/run-reviewer.cjs` as a background command); `timeoutMinutes`; that one working tree carries one automatic loop at a time and loops side by side need a worktree each; where the lock lies (`<git dir>/external-review.lock`) and when he may remove it; where the logs and a moved review go; and the limits of the spec's "Limits" section, each in one sentence.
+It says, for Alex: what `auto` needs (the reviewer's CLI on the `PATH` of the author's session and logged in, the fork installed in it, the author's CLI allowed to run `node <skill>/scripts/run-reviewer.cjs` as a background command); `timeoutMinutes`; that one working tree carries one automatic loop at a time and loops side by side need a worktree each; where the lock lies (`<git dir>/external-review.lock`) and when he may remove it; where the logs and a moved review go; and the limits of the spec's "Limits" section, each in one sentence. It also says that the harness is tested on Linux only so far, and that macOS is untested until the run there has been made.
 
 - [ ] **Step 2: Check**
 
@@ -918,12 +918,12 @@ With the other CLI as the author, as its scenario file says, twice, after Step 1
 
 - [ ] **Step 5: The platforms**
 
-Run `node --test tests/external-review/*.test.cjs` on Linux and record in the trial report: the system and its version, the versions of Node and Git, the number of tests, and the result. Ask Alex for the same run on macOS, in a clone of this branch on a Mac. Record it in the same way. If he has no Mac at hand, the report says "macOS: not run" with the reason, the tests of process groups, signals and file moves are named as unverified there, and the session tells Alex so in plain words before it goes on.
+Run `node --test tests/external-review/*.test.cjs` on Linux and record in the trial report: the system and its version, the versions of Node and Git, the number of tests, and the result. Record "macOS: not run in this stage" with the reason from Global Constraints, and name the tests of process groups, signals and file moves as unverified there.
 
 - [ ] **Step 6: Check the "Done when"**
 
 - All three phases of the trial went through without Alex's help until the reviewer approved or a stop applied, and Alex only approved the spec, approved the plan and answered the stops.
-- `node --test tests/external-review/*.test.cjs` passes on Linux **and** on macOS. A macOS run that is recorded as not made does not check this box. It stays open, the session says so to Alex, and only a passing macOS run or a change of the requirement by Alex, recorded for the spec as stage 1 has it for a change to an approved document, closes it. The other boxes are checked independently of this one.
+- `node --test tests/external-review/*.test.cjs` passes on Linux, and the trial report and `install.md` say that macOS is not tested yet.
 - Every scenario that existed before this plan has a run with the new text in its record (Task 7, Step 4), and every new one has its baseline and two runs.
 - `node review/scripts/check-pointers.cjs` prints 4 pointers in place, and `bash tests/skill-size/test-skill-size.sh` passes.
 
