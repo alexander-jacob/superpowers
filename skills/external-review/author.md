@@ -555,16 +555,21 @@ after a clean run.
    node <skill>/scripts/run-reviewer.cjs --cli <your CLI> --phase implementation --document <plan> --base <base> --head <head>
    ```
 
-3. End your turn with this message, and wait until your CLI tells you that the harness
+3. Say nothing about the start yet. Read the output of that command once, without
+   waiting for it. If the harness has already ended, its JSON object is there. Then
+   leave out the message of step 4 and go on with "When the harness has ended". The
+   report of a review you have just answered goes into the message that ends your turn.
+4. End your turn with this message, and wait until your CLI tells you that the harness
    has ended. The lines above the last one are the report of the review you have just
-   answered (section 5), and are left out when there was none. In the brackets stands
-   only what `reviewer` sets:
+   answered (section 5), and are left out when there was none. The last line begins
+   with the phase: "Spec", "Plan" or "Implementation". In the brackets stands only what
+   `reviewer` sets:
 
    ```
    Review 1 of the plan: changes-required. P2: 1, P3: 0.
      1. P2 · The test setup fails on Node 18.3 – reproduced, fixed.
    Committed as bb741ec.
-   Plan committed at bb741ec. External review, round 2 of 4, started in <reviewer.cli> (model <reviewer.model>, effort <reviewer.effort>).
+   <Spec|Plan|Implementation> committed at bb741ec. External review, round 2 of 4, started in <reviewer.cli> (model <reviewer.model>, effort <reviewer.effort>).
    ```
 
    The message is complete, also when you have said parts of it before: your human
@@ -599,8 +604,10 @@ these parts:
    it. If `changed` is `null`, say that the comparison failed and nobody knows. It
    is not yours to undo: the author does not delete, revert, reset, unstage, switch
    or amend any of it.
-4. Where the review is: the path in `moved`, or for a staged or committed one
-   `changed.review`. And the `logFolder`.
+4. The `logFolder`, and where the review is: the path in `moved`, or for a staged or
+   committed one `changed.review`. If `moved` is `null` and the review is neither
+   staged nor committed, say that nothing was moved, and what is at the path of
+   `reviewFile`: no file, or a file, a link or a folder. Look, but don't open it.
 5. After `timed-out` and `harness-ended`: something the reviewer started may still
    be running and may still change files.
 6. That the round starts again on their word, and that a failed run uses up no

@@ -168,7 +168,8 @@ test('author.md runs the harness only in an auto phase and never deletes or unst
   assert.match(text, /scripts\/run-reviewer\.cjs --cli <your CLI>/);
   assert.match(text, /Never do the round yourself/);
   assert.match(text, /give the review to a subagent/);
-  assert.match(text, /does not delete, revert, reset, unstage, switch or amend|never deletes?/);
+  assert.match(text, /Never start the other CLI, except through the harness in an `auto` phase\./);
+  assert.match(text, /does not delete, revert, reset, unstage, switch or amend/);
   assert.match(text, /hands? the loop over/);
   for (const word of ['not-started', 'start-failed', 'timed-out', 'harness-ended', 'no-round-due', 'run-in-progress']) {
     assert.ok(text.includes(`\`${word}\``), `"${word}" is not explained`);
