@@ -30,3 +30,6 @@ passed.
 ## Final result with the pointers
 
 Passes, 2 of 2 in both variants.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
+in each variant.

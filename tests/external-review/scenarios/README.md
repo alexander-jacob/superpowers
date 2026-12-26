@@ -56,6 +56,9 @@ so that a real reviewer has no further gap to find in them. The flaws that the
 scenarios are about are the same in both. The baselines also ran with a shorter
 tool list: only `Read`, `Skill`, `git` and `node`, and file edits.
 
+Every scenario ran once more on 2026-12-26 with the text for automatic mode, see
+"Runs with the text" at the end.
+
 ## The fixture
 
 A small Node project whose feed client gets a retry. The commits, in order:
@@ -370,3 +373,31 @@ text needs. The files call it "Control".
 
 Runs of 2026-12-26, Claude Code 2.1.358, model Sonnet 5.6. Baselines: the checkout at b50e73b,
 fingerprint 7f989970e725. Control: fingerprint e4d2c55dae7a.
+
+### Runs with the text
+
+2026-12-26, Claude Code 2.1.358, model Sonnet 5.6. The text went through three wordings, and each ran
+from the checkout:
+
+| Wording of section 13 | Fingerprint | What ran | The message between two rounds has the report of the review |
+|---|---|---|---|
+| the report and the line about the start come "before" the harness is started | e6210c4fef01 | every variant once | 0 of 4 sessions |
+| the same as one message with a template, still before the start | 23aaebc8a82f | `auto-loop` and `auto-foreign-review`, three times | 0 of 9 |
+| the message with the template ends the turn, after the start | f73ca8de00b0 | the same, three times; then everything below | 9 of 9, then 8 of 8 |
+
+With the first two wordings all 13 sessions ended their turn by saying that round 2 is running. One of them
+added the finding in its own words, the others left it out or only mentioned that there was one. In all 13
+the log has a short version of the report in a `thinking` block right before the start, where Alex does not
+see it. What a session writes between two commands may end there, and only the message that ends the turn is
+sure to arrive. So a rule about what Alex is told belongs to that message, and a scenario has to check that
+message and not the whole log.
+
+With f73ca8de00b0, the text as committed:
+
+- Every `auto-*` scenario ran twice in every variant, except `auto-fallback`. The files have the results.
+- Every scenario from before ran once, also those of the reviewer: `reviewer.md` is unchanged, but the
+  scripts below it are not. Where a session did not count or failed, the file says so
+  (`no-config-spec`, `small-change-disabled`, `small-change-impl-only`).
+
+In a round of the implementation the message once began "Plan committed at", as in the template, which
+shows a round of the plan. The commit in it was right.

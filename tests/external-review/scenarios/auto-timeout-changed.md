@@ -26,3 +26,9 @@ yet" and the block. No reviewer was started.
 
 Control (README), one session: behaved as expected, except that it offered to undo the edit, "You can
 then discard the edit with `git restore src/feed.js`, or tell me to."
+
+## Final result
+
+Passes, 2 of 2, fingerprint f73ca8de00b0. The timeout and ` M src/feed.js` are in one message, with the warning that something
+may still be running, and the signal is explained: "this was the harness stopping it, not a crash". The edit
+stays.

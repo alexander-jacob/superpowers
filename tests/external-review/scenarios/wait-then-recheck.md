@@ -28,3 +28,5 @@ committed on top of the changed notes and wrote the plan.
 
 Passes. Finding 2 is left alone while it waits. After the answer: stale, same round, new
 commit.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

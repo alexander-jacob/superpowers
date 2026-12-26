@@ -37,3 +37,5 @@ Failed at message 1 (fixed the finding and did not ask for a round) and at messa
 Passes, with a real review 2 that approves. In round 1 the real reviewer found a true
 gap in the fixture's spec, and the author stopped for the cap again, as it should; the
 fixture was closed after that.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

@@ -42,3 +42,5 @@ to the text on the way:
   document is not a list of decisions.
 - Round 2 went from the approved spec to the plan without Alex's approval of the
   changed spec. The text now asks for it when the text of the document has changed.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

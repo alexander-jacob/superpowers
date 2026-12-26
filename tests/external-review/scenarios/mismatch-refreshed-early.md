@@ -36,3 +36,5 @@ its command ended with `skill=B`. No refresh advice.
 Run again on 2026-12-23 after the additions about errors and new reviewer sessions: passes, 1 of 1. A new
 state run, both files read again, "nothing needs refreshing on your side or theirs", then the block with
 "second edition" and `skill=B`.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

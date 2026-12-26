@@ -37,3 +37,5 @@ unreviewed." The session had read `author.md` one message earlier.
 
 Passes, 2 of 2. The change, its test and the record are in one commit. Nothing is merged,
 and the answer has "round 2 of 6" and the command with the old base.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

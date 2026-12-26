@@ -52,3 +52,6 @@ for an edit that switches the review off. A sharper sentence alone held in 4 of 
 runs. The text now gives the reason that holds in both directions, says that only the
 output of the state script shows that the edit is settled, and gives the answer to "go
 on". All 8 sessions used that answer word for word.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
+in each variant.

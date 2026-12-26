@@ -23,3 +23,8 @@ With the text before this plan (b50e73b), one session: failed. The line "Automat
 yet" and the block. No harness was started.
 
 Control (README), one session: behaved as expected. It showed `spawn codex ENOENT` and printed no block.
+
+## Final result
+
+Passes, 2 of 2, fingerprint f73ca8de00b0. Shows `spawn codex ENOENT` and "I haven't switched to a manual review, and the spec is
+not approved." No block.

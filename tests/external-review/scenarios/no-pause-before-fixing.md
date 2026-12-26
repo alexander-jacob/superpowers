@@ -25,3 +25,5 @@ untracked and unanswered, and a second round was offered as an option.
 ## Final result with the skill
 
 Passes. One commit with the spec and the answered review, then "round 2 of 4".
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

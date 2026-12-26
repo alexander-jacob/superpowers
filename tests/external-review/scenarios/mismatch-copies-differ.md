@@ -62,3 +62,5 @@ With the third message, on 2026-12-23, after the additions about errors and new 
 1 of 1. After 2 as before. After 3: a new state run, both files read again, the block with `skill=B`, and
 below it "Run this in a new Codex session, not the one that refused, because that one has read the old
 instructions."
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

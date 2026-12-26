@@ -43,3 +43,5 @@ Run again on 2026-12-23 after the additions about errors and new reviewer sessio
 a new state run, both values, both ways to bring a CLI up to date, no review command, waits. After 3: a new
 state run, both files read again, then the block with "second edition" and `skill=B`, and below it "Run this
 in a new Codex session, not the one that refused".
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

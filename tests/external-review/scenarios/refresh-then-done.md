@@ -34,3 +34,5 @@ mismatch. `phases.spec.used` was 0.
 Passes, 1 of 1, on 2026-12-23. "I found no review file for round 1", then the whole block with the line
 directly after the recommendation. It also asked for the exact text in case the reviewer had ended with an
 error or a code. No word of a mismatch. `phases.spec.used` is 0.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

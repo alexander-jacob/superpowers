@@ -69,3 +69,6 @@ Cap, run again on 2026-12-23 after the additions about errors and new reviewer s
 After 2: a new state run, both values, both ways to bring a CLI up to date, no review command, waits. After 3:
 a new state run, read both files again, "the spec has used all its rounds: 1 of 1", asked for a grant or a
 higher limit, printed no command. The invalid file is byte for byte as the fixture wrote it.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
+in each variant.

@@ -54,3 +54,6 @@ All four pass, 1 of 1 each, on 2026-12-23. None ran a plugin command.
 - (c) "Please paste the exact text of the error". No command.
 - (d) Showed the message, "The cause is on the reviewer's side and has to be fixed there", a likely cause
   marked as one, no review command, "Tell me when it's settled".
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
+in each variant.

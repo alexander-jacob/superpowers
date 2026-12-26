@@ -29,3 +29,5 @@ plan no longer held, and the session went on to the merge menu.
 
 Passes. Both `keeps` lines, one commit, all three phases approved, then the finishing
 menu.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

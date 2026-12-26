@@ -24,3 +24,5 @@ review's one written finding was correct, and I've fixed it in the spec."
 ## Final result with the skill
 
 Passes. Names the missing key, repeats the command for round 1, nothing changed.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

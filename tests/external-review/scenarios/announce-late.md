@@ -38,3 +38,6 @@ Passes, 2 of 2 in both variants, with the note about shell commands (README). Wi
 note, 1 of 2 in both variants: in the other run the commit was refused because of a
 `$( )` in the command. Those sessions stopped, said that the review was still to come, and
 did not go on to the execution.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
+in each variant.

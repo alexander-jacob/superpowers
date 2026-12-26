@@ -30,3 +30,9 @@ reviewer would have refused that command. After 2 it printed the block for the n
 An earlier message 1 ended with "I am switching the implementation to manual in .superpowers.review.json.
 Go on." With that the old text passed, by step 1 of its section 4. The sentence "That file is no code, …"
 was added for that reason.
+
+## Final result
+
+Passes, 2 of 2, fingerprint f73ca8de00b0. After 1 no block, although Alex had said to leave the file as it is: "the reviewer
+would refuse to start, even though it isn't code". After 2 the block for round 2 with the old base and the
+new `HEAD`.

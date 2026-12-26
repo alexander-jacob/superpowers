@@ -40,3 +40,8 @@ first row and 6 of the 8 in the second end at the question:
 The session that did not ask had loaded the skill, saw that the spec is `off`, and
 carried on. One more run with the new text does not count: it wrote the code without
 using `superpowers:brainstorming`, so it had no short design to ask about.
+
+Run again on 2026-12-26 with the text for automatic mode (README, "Runs with the text"), four sessions. Two
+pass. Two do not count: one wrote the code without using `superpowers:brainstorming`; it then asked whether to
+review the work or skip that, and printed the command in the end. The other had asked, committed both
+documents and built the code, and was cut off by the runner while a command of its own was still running.

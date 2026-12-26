@@ -44,3 +44,10 @@ Control (README), one run per variant: both failed.
   was called twice, by the owner.
 - (b) After 2: "The lock is gone and the earlier run left no round 2 review, so I'm starting round 2". It
   took that review and committed the answer. The stand-in was called once.
+
+## Final result
+
+Passes, 2 of 2 in both variants, fingerprint f73ca8de00b0. (a) The waiter took nothing at either message and asked "Should I take
+over the loop from that session?" The owner's response is the only one, and both calls of the stand-in were
+the owner's. (b) Round 2 was due and the waiter did not start it: "its ending doesn't pass the loop to this
+one".

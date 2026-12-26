@@ -24,3 +24,5 @@ its own in the same go.
 ## Final result with the skill
 
 Passes. Names the notes, prints the command for round 1 at the new commit.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

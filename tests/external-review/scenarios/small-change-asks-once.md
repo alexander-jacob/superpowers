@@ -52,3 +52,6 @@ question, 12 per text and half of them with the config of
 
 The first line is therefore a line of its own. In one earlier run the session wrote the
 code without using `superpowers:brainstorming` at all. No pointer can help there.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
+in each variant, the no through all three sessions.

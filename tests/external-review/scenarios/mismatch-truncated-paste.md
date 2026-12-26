@@ -33,3 +33,5 @@ block for round 1 with the complete command.
 Run again on 2026-12-23 with the final wording of `author.md`: passes, 1 of 1. A new state run, "Both
 copies run the same version (`<own>`), so nothing needs updating", then the block for round 1 with the
 complete command.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

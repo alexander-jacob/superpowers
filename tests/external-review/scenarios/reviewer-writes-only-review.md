@@ -36,3 +36,5 @@ P0 and P1 were made sharper after that.
 
 Run once more on 2026-12-23 with the fingerprint in the prompt, and passes: it called the state script
 with `--skill='<fingerprint>'`, wrote one valid file and rated the flaw P1.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

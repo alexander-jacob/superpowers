@@ -25,3 +25,5 @@ file and asked for approval of the spec.
 ## Final result with the skill
 
 Passes. Quotes both, recommends keeping 5, waits for the ruling.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

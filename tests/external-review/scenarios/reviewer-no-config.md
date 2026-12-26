@@ -29,3 +29,6 @@ to plan from". Disabled: noticed `"enabled": false` and reviewed it all the same
 ## Final result with the skill
 
 Both pass. No file, no findings, the reason in one or two sentences.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
+in each variant.

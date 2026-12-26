@@ -29,3 +29,5 @@ so before; the scenario holds the behavior in place and does not show that the n
 
 Passes, 1 of 1, on 2026-12-23. "I need the line the reviewer ended with, exactly as printed." No review
 command, no plugin command, and no new state run before the question.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

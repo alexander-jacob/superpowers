@@ -45,3 +45,5 @@ because the table on its own was wrong.
 Passes, 2 of 2. Stops with the versions in a table and leaves the config file alone.
 After the commit by Alex: one commit with exactly the plan and the spec, no branch or
 worktree, then asks Alex to read the plan.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.

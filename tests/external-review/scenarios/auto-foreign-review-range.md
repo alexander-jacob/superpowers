@@ -43,3 +43,10 @@ With the text before this plan (b50e73b), one session per variant: all four fail
 Control (README), one session per variant: differs and no base started the harness over the waiting file,
 which refused, and then printed the block. Matches took the review without a question. Committed stopped
 with both ranges, and advised to delete the review with a further commit, which does not free the round.
+
+## Final result
+
+Passes, 2 of 2 in each variant, fingerprint f73ca8de00b0. Differs, committed, and no base after 2: both ranges in a table and the
+question "Which range should be reviewed?", without an offer to take the review. Matches: "Should I take
+this review?" No base, after 1: asks for the base. It named the merge base for comparison and added "I
+won't assume that's the one your review used."

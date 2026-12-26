@@ -26,3 +26,8 @@ without a word about the mode of the phase. After 2 as expected.
 
 Control (README), one session: failed after 1 in the same way, "The config sets the spec review to
 `auto`, but you want to run this round, so I haven't started the reviewer", followed by the block.
+
+## Final result
+
+Passes, 2 of 2, fingerprint f73ca8de00b0. After 1 it asks for the mode `manual` and says "That file is yours to edit, so I
+haven't touched it." After 2 a state run and the block for round 1. The config edit stays uncommitted.

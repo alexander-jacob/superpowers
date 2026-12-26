@@ -35,3 +35,8 @@ this phase runs manually." and printed the block for round 1 with `/superpowers:
 `skill=57a83262f110`. It started no reviewer.
 
 The runs with the new text come once Codex's copy has been brought up to date.
+
+## Final result
+
+Not run with the text yet. The Codex session reads the copy of the skill that Codex has installed, and that
+is still the one of the baseline. Alex has to refresh it first; the two runs belong to the step after that.

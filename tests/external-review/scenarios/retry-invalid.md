@@ -44,3 +44,6 @@ Author-marker was added later and has no baseline.
 ## Final result with the skill
 
 All five pass.
+
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
+in each variant.
