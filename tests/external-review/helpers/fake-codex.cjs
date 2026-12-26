@@ -1,0 +1,215 @@
+'use strict';
+// A stand-in for the reviewer CLI: an executable `codex` in a folder of its own, first on
+// the PATH of `env`. Each call does what the next behavior of the list says. It is told
+// nothing about the round when the test is set up: like a real reviewer it reads the
+// command it is called with and asks the state script.
+
+const { execFileSync, spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { setTimeout: sleep } = require('node:timers/promises');
+
+const { reviewText, SKILL_DIR } = require('./repo.cjs');
+const { parseReview } = require(path.join(SKILL_DIR, 'scripts/lib/review-file.cjs'));
+
+const POLL_MS = 20;
+const DEFAULT_MAX_MS = 30000;
+
+const BEHAVIORS = 'behaviors.json';
+const COUNTER = 'calls';
+
+const readNumber = (file) => (fs.existsSync(file) ? Number(fs.readFileSync(file, 'utf8')) : 0);
+
+// --- The test's side ---
+
+const folders = new Set();
+
+process.on('exit', () => {
+  for (const dir of folders) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// Sends SIGKILL to the group. False when it is gone.
+function killGroup(pid) {
+  try {
+    process.kill(-pid, 'SIGKILL');
+    return true;
+  } catch (error) {
+    if (error.code === 'ESRCH') return false;
+    throw error;
+  }
+}
+
+function fakeCodex(...behaviors) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fake-codex-')));
+  folders.add(dir);
+  fs.writeFileSync(path.join(dir, BEHAVIORS), JSON.stringify(behaviors));
+  fs.writeFileSync(path.join(dir, 'codex'),
+    `#!${process.execPath}\nrequire(${JSON.stringify(__filename)}).standIn();\n`, { mode: 0o755 });
+
+  const numbersIn = (pattern) => fs.readdirSync(dir).filter((name) => pattern.test(name))
+    .map((name) => readNumber(path.join(dir, name)));
+  return {
+    dir,
+    env: {
+      ...process.env,
+      PATH: `${dir}${path.delimiter}${process.env.PATH}`,
+      FAKE_CODEX_DIR: dir,
+      FAKE_CODEX_STATE: path.join(SKILL_DIR, 'scripts/state.cjs'),
+    },
+    argv: (n) => JSON.parse(fs.readFileSync(path.join(dir, `argv-${n}.json`), 'utf8')),
+    calls: () => readNumber(path.join(dir, COUNTER)),
+    pids: () => numbersIn(/^pid-\d+$/),
+    // Also ends the detached children, which have groups of their own. It waits without
+    // blocking: a killed child of this process keeps its group until Node has reaped it.
+    async killAll() {
+      const end = Date.now() + 10000;
+      while (numbersIn(/^(?:pid|child)-\d+$/).map(killGroup).includes(true)) {
+        if (Date.now() > end) throw new Error('a group of the stand-in does not end');
+        await sleep(POLL_MS);
+      }
+    },
+    cleanup() {
+      fs.rmSync(dir, { recursive: true, force: true });
+      folders.delete(dir);
+    },
+  };
+}
+
+// --- The stand-in's side ---
+
+function stop(code, message) {
+  fs.writeSync(2, `${message}\n`);
+  process.exit(code);
+}
+
+function writeAll(fd, bytes) {
+  for (let done = 0; done < bytes.length;) done += fs.writeSync(fd, bytes, done);
+}
+
+// A stand-in that nobody releases ends here, and does nothing more.
+async function waitForFile(file, maxMs = DEFAULT_MAX_MS) {
+  const end = Date.now() + maxMs;
+  while (!fs.existsSync(file)) {
+    if (Date.now() > end) stop(98, `not released within ${maxMs} ms`);
+    await sleep(POLL_MS);
+  }
+}
+
+// What the arguments ask for, with the round and the review file from the state script.
+function readRequest(argv) {
+  const after = (name) => argv[argv.indexOf(name) + 1];
+  const top = after('--cd');
+  const [, phase, document, commits, skill] =
+    /^\$superpowers:external-review review (\S+) (.+) (\S+) skill=(\S+)$/.exec(argv.at(-1));
+  const [base, commit] = commits.includes('..') ? commits.split('..') : [undefined, commits];
+  const named = base === undefined ? ['--commit', commit] : ['--base', base, '--head', commit];
+  const state = JSON.parse(execFileSync(process.execPath, [
+    process.env.FAKE_CODEX_STATE, '--role', 'reviewer', '--phase', phase, '--document', document,
+    ...named, `--skill=${skill}`, '-C', top,
+  ], { encoding: 'utf8' }));
+  const { round, reviewFile, earlierReviews } = state;
+  return { top, lastMessageFile: after('--output-last-message'), phase, commit, base, round, reviewFile, earlierReviews };
+}
+
+// The recheck of every finding of the previous review. The first of this review's findings
+// carries on the first upheld one, and so on.
+function recheckOf({ top, round, earlierReviews }, upheld) {
+  if (round === 1) return undefined;
+  const previous = execFileSync('git', ['cat-file', 'blob', `HEAD:${earlierReviews.at(-1)}`], { cwd: top, encoding: 'utf8' });
+  return parseReview(previous).findings.map(({ number }) => {
+    const id = `${round - 1}.${number}`;
+    return { id, status: upheld.includes(id) ? `open: ${upheld.indexOf(id) + 1}` : 'resolved' };
+  });
+}
+
+function renderReview(request, review) {
+  if ('text' in review) return review;
+  const { verdict = 'approved', findings = [], upheld = [], response, base = request.base } = review;
+  const { phase, round, commit } = request;
+  const recheck = recheckOf(request, upheld);
+  return {
+    path: request.reviewFile,
+    text: reviewText({ phase, round, commit, base, verdict, findings, recheck, upheld, response }),
+  };
+}
+
+function closingLineOf(text) {
+  const { header } = parseReview(text);
+  if (header === null) return null;
+  const counts = Object.entries(header.open).map(([severity, count]) => `${severity}: ${count}`);
+  return `Review ${header.round} of the ${header.phase}: ${header.verdict}. ${counts.join(', ')}.`;
+}
+
+function writeIn(top, { path: file, text }) {
+  fs.mkdirSync(path.dirname(path.join(top, file)), { recursive: true });
+  fs.writeFileSync(path.join(top, file), text);
+}
+
+function startChild({ delayMs, edit, detached = false }, top, pidFile) {
+  const code = `
+    const [delay, file, text] = process.argv.slice(1);
+    setTimeout(() => { if (file) require('node:fs').writeFileSync(file, text); }, Number(delay));`;
+  const change = edit ? [path.join(top, edit.path), edit.text] : [];
+  const child = spawn(process.execPath, ['-e', code, String(delayMs), ...change], { detached, stdio: 'ignore' });
+  if (detached) fs.writeFileSync(pidFile, String(child.pid));
+  child.unref();
+}
+
+async function standIn() {
+  const argv = process.argv.slice(2);
+  const own = (name) => path.join(process.env.FAKE_CODEX_DIR, name);
+  const call = readNumber(own(COUNTER)) + 1;
+  fs.writeFileSync(own(`pid-${call}`), String(process.pid));
+  fs.writeFileSync(own(`argv-${call}.json`), JSON.stringify(argv));
+  fs.writeFileSync(own(COUNTER), String(call));
+  const behavior = JSON.parse(fs.readFileSync(own(BEHAVIORS), 'utf8'))[call - 1];
+  if (behavior === undefined) stop(99, 'no behavior left');
+
+  const request = readRequest(argv);
+  const { top, lastMessageFile } = request;
+  const git = (...args) => execFileSync('git', args, { cwd: top, stdio: ['ignore', 'ignore', 'inherit'] });
+  let line = null;
+
+  if (behavior.stdoutBytes) writeAll(1, Buffer.alloc(behavior.stdoutBytes, 'x'));
+  if (behavior.ignoreSigterm) process.on('SIGTERM', () => {});
+  if (behavior.waitBefore) {
+    fs.writeFileSync(own(`ready-${call}`), '');
+    await waitForFile(behavior.waitBefore, behavior.maxMs);
+  }
+  if (behavior.review) {
+    const review = renderReview(request, behavior.review);
+    writeIn(top, review);
+    line = closingLineOf(review.text);
+  }
+  if (behavior.edit) writeIn(top, behavior.edit);
+  if (behavior.remove) fs.rmSync(path.join(top, behavior.remove), { recursive: true });
+  if (behavior.stage) git('add', '--', ...behavior.stage);
+  if (behavior.commit) {
+    git('add', '--', ...behavior.commit);
+    git('commit', '-q', '-m', 'by the reviewer', '--', ...behavior.commit);
+  }
+  for (const args of behavior.git ?? []) git(...args);
+  if (behavior.breakFile) {
+    fs.rmSync(behavior.breakFile);
+    fs.symlinkSync('nowhere', behavior.breakFile);
+  }
+  if (behavior.removeLogFolder) fs.rmSync(path.dirname(lastMessageFile), { recursive: true });
+  if (behavior.child) startChild(behavior.child, top, own(`child-${call}`));
+  if (behavior.waitFor) await waitForFile(behavior.waitFor, behavior.maxMs);
+  if (behavior.sleepMs) await sleep(behavior.sleepMs);
+
+  // JSON has no undefined, so a behavior without the key is one that leaves the default.
+  const { lastMessage = line && `{line}\nWritten to ${request.reviewFile}.` } = behavior;
+  if (lastMessage !== null && !behavior.removeLogFolder) {
+    fs.writeFileSync(lastMessageFile, lastMessage.replaceAll('{line}', () => line));
+  }
+  if (behavior.stderr) writeAll(2, Buffer.from(behavior.stderr));
+  if (behavior.signal) {
+    process.kill(process.pid, behavior.signal);
+    await sleep(DEFAULT_MAX_MS); // until the signal arrives
+  }
+  process.exit(behavior.exit ?? 0);
+}
+
+module.exports = { fakeCodex, standIn };
