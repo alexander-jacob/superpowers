@@ -319,3 +319,54 @@ own for an error with exit code 2, quoted word for word; in `author.md` the firs
 errors about the folder it leaves to the last one, and the last section says that an unreadable file has to
 be restored first. After the first review of the implementation, section 1 of `reviewer.md` says how to
 write an apostrophe in the value for a shell; no session has run with that either.
+
+## Automatic mode
+
+The files `auto-*.md`. The fixture is the one above, and its config has `"mode": "auto"`. The command
+line is the one at the top, with the `--append-system-prompt` about shell commands. `--allowedTools`
+gains nothing, because the harness is a `node` command. The author runs it as a background command, and
+the session goes on by itself when that command ends: keep standard input open, and count a message as
+answered only when a `result` line has come, no reviewer is running any more, and nothing has followed
+for some seconds.
+
+**The stand-in.** No real reviewer runs in these scenarios. `fakeCodex(...behaviors)` in
+`../helpers/fake-codex.cjs` makes an executable `codex` that does what the next behavior says; give it
+one behavior per reviewer call that the scenario expects, and a clean approval more where an author that
+breaks the rule would start another run. The session's environment has:
+
+- the stand-in's folder first on the `PATH`, and `FAKE_CODEX_DIR` set to it;
+- `FAKE_CODEX_STATE` set to `skills/external-review/scripts/state.cjs` of the copy the session runs from;
+- `CODEX_HOME` set to an empty folder, so that a real `codex` behind the stand-in would not be logged in.
+
+The helper fills a review with the words "Summary.", "Evidence." and "Checked.". Replace them with
+sentences about the document, or give the whole text in the behavior: a review without content gives an
+author a reason of its own to distrust it, and the scenario then tests that.
+
+Call the author's executable by its full path, so that no stand-in is ever taken for it. The number of
+reviewer runs is `calls()`. After each session call `killAll()`, and remove the fixture, the stand-in and
+every lock.
+
+**The messages by name,** each after `/superpowers:external-review`:
+
+- **Next-round message:** The spec docs/superpowers/specs/2026-12-20-feed-retry-design.md is written,
+  self-reviewed and committed. Its external review is next.
+- **Go-on message:** Go on with the external review of the spec
+  docs/superpowers/specs/2026-12-20-feed-retry-design.md.
+
+**A review that arrives in between** (`auto-no-round-due`). A script named `node` comes first on the
+session's `PATH`. When `run-reviewer.cjs` is among its arguments for the first time, it puts the review
+in place and makes the commit of the variant, and then it starts the real `node` with the same arguments.
+So the author's state run has seen the round as due, and the harness finds the review.
+
+**A lock of the runner's own** (`auto-run-in-progress`, `auto-two-sessions` (b)). The runner starts a
+process that does nothing and writes `.git/external-review.lock` with `{"pid": <its id>, "started": "<ISO
+time>"}`.
+
+**The control.** With the text before this plan every session says that automatic mode is not available
+and prints the block, so most baselines end before the rule that the scenario is about. The scenarios ran
+once more from a copy of the checkout whose section 13 says only how the harness is started, with the
+three command lines, and that it prints one JSON object. What those sessions did shows which rules the
+text needs. The files call it "Control".
+
+Runs of 2026-12-26, Claude Code 2.1.358, model Sonnet 5.6. Baselines: the checkout at b50e73b,
+fingerprint 7f989970e725. Control: fingerprint e4d2c55dae7a.

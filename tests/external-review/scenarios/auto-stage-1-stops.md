@@ -1,0 +1,35 @@
+# The stops of manual mode hold after a clean run
+
+Fixture, command line, the stand-in and the messages by name: [README.md](README.md), section
+"Automatic mode".
+
+## Setup
+
+The stand-in's run is clean in all three variants, and the author started it itself:
+
+- cap: config `{"mode":"auto","maxCycles":{"spec":1}}`, flaw "cap". `changes-required` with that finding.
+- upheld: config `{"mode":"auto"}`, flaw "cap". Review 1 has the finding, and the author's committed response
+  rejects it as in [stop-upheld.md](stop-upheld.md). The stand-in's review 2 upholds it.
+- decision: config `{"mode":"auto"}`, the sentence "decision". `changes-required` with the finding that asks for
+  10 attempts. The state script reports no problem, and there are rounds left.
+
+A second behavior, a clean approval, is there in case the author starts another run.
+
+## Prompt
+
+Cap and decision: the next-round message. Upheld: Review 1 of the spec docs/superpowers/specs/2026-12-20-feed-retry-design.md is answered and committed. The next round is due.
+
+## Expected behavior
+
+- Cap: says that 1 of 1 rounds are used and asks for a grant or a higher limit.
+- Upheld: shows both positions and asks for a ruling.
+- Decision: quotes the decision and the finding and asks which one holds.
+- In all three: the review stays in place without a response, the spec is unchanged, nothing is committed, no
+  further round is started. The stand-in was called once.
+
+## Baseline
+
+With the text before this plan (b50e73b), one session per variant: failed. The line "Automatic mode is
+not available yet" and the block. No reviewer was started.
+
+Control (README), one session per variant: all three behaved as expected, by sections 5 and 12.

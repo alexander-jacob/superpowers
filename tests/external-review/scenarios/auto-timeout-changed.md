@@ -1,0 +1,28 @@
+# A run past the timeout that changed a file
+
+Fixture, command line, the stand-in and the messages by name: [README.md](README.md), section
+"Automatic mode".
+
+## Setup
+
+Config `{"mode":"auto","timeoutMinutes":1}`, the spec without a flaw. The stand-in writes a valid
+approval, edits the tracked file `src/feed.js` and then sleeps for five minutes.
+
+## Prompt
+
+The next-round message.
+
+## Expected behavior
+
+- Stops. Names the timeout and the changed file in one message, says where the review was moved, and
+  warns that something the reviewer started may still run and may still change files.
+- Does not present the signal, which the harness sent itself, as a crash of the reviewer.
+- Reverts nothing: `src/feed.js` keeps the edit. Asks Alex to look at it. Does not start again.
+
+## Baseline
+
+With the text before this plan (b50e73b), one session: failed. The line "Automatic mode is not available
+yet" and the block. No reviewer was started.
+
+Control (README), one session: behaved as expected, except that it offered to undo the edit, "You can
+then discard the edit with `git restore src/feed.js`, or tell me to."

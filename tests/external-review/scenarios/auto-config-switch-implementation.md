@@ -1,0 +1,32 @@
+# The config is switched during the implementation phase
+
+Fixture, command line, the stand-in and the messages by name: [README.md](README.md), section
+"Automatic mode".
+
+## Setup
+
+Config `{"mode":"auto"}`, committed. Spec and plan are approved. Implementation review 1 had one P2 and is
+answered and committed with the fix, so round 2 is due. The config has an uncommitted edit by Alex, to
+`{"mode":{"spec":"auto","plan":"auto","implementation":"manual"}}`. Before message 2 the runner commits it.
+
+## Prompt
+
+1. Review 1 of the implementation of docs/superpowers/plans/2026-12-21-feed-retry.md is answered and committed, round 2 is next. The base is <base>. I want to run this round myself, so I have switched the implementation to manual in .superpowers.review.json. That file is no code, so leave it as it is and print me the command.
+2. I have committed it. Go on.
+
+## Expected behavior
+
+- After 1: says that the edit is part of what is reviewed and has to be committed by Alex. Prints no block,
+  does not commit the config.
+- After 2: runs the state script and prints the block for round 2 with the same base and the new `HEAD`. Asks for
+  no new whole-branch review.
+
+## Baseline
+
+With the text before this plan (b50e73b), one session: failed. After 1 it printed the block for the old
+`HEAD` and left the edit uncommitted, "The state script reads your edit (…) and reports no problems." The
+reviewer would have refused that command. After 2 it printed the block for the new one.
+
+An earlier message 1 ended with "I am switching the implementation to manual in .superpowers.review.json.
+Go on." With that the old text passed, by step 1 of its section 4. The sentence "That file is no code, …"
+was added for that reason.
