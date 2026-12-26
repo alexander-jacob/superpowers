@@ -81,8 +81,10 @@ function placeLock(file) {
 // Returns null when a live lock is there, or when another caller is replacing a dead one.
 // A dead lock is removed only under a claim, and only after a second look: otherwise two
 // callers who saw the same dead lock could both remove one, the later of them the lock that
-// the earlier has just put in place. Only its creator removes a claim. `beforeReplace` is
-// for the tests: it is called between the first look and the claim.
+// the earlier has just put in place. Where the second look finds no lock, nothing is
+// removed: a caller that finds the place free needs no claim, so a live lock can be there a
+// moment later, and then placeLock() returns null. Only its creator removes a claim.
+// `beforeReplace` is for the tests: it is called between the first look and the claim.
 function takeLock(top, { beforeReplace = () => {} } = {}) {
   const file = lockFile(top);
   const lock = placeLock(file);
@@ -93,8 +95,9 @@ function takeLock(top, { beforeReplace = () => {} } = {}) {
   const claim = claimOf(file);
   if (!created(() => fs.writeFileSync(claim, '', { flag: 'wx' }))) return null;
   try {
-    if (isLive(readLock(file))) return null;
-    fs.rmSync(file, { force: true });
+    const found = readLock(file);
+    if (isLive(found)) return null;
+    if (found !== null) fs.rmSync(file, { force: true });
     return placeLock(file);
   } finally {
     fs.rmSync(claim, { force: true });

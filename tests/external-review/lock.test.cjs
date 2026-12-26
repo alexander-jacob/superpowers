@@ -155,6 +155,53 @@ test('a dead lock that is gone before the claim: the lock is taken', () => {
   assert.equal(lock.pid, process.pid);
 });
 
+// A caller that finds no lock file links its lock without a claim, at any moment.
+test('a lock that another caller places after the second look found none stays', (t) => {
+  const other = startWaiting(t);
+  const r = makeRepo();
+  const file = lockFile(r.dir);
+  writeLock(r, deadPid());
+  const { readFileSync } = fs;
+  let placed = false;
+  const beforeReplace = () => {
+    fs.rmSync(file);
+    t.mock.method(fs, 'readFileSync', (target, ...rest) => {
+      try {
+        return readFileSync(target, ...rest);
+      } finally {
+        if (target === file && !placed) {
+          placed = true;
+          writeLock(r, other.pid);
+        }
+      }
+    });
+  };
+  assert.equal(takeLock(r.dir, { beforeReplace }), null);
+  assert.ok(placed);
+  assert.equal(liveLock(r.dir).pid, other.pid);
+  assert.deepEqual(lockFiles(r), ['external-review.lock']);
+});
+
+test('a lock that another caller places right after the dead one is removed stays', (t) => {
+  const other = startWaiting(t);
+  const r = makeRepo();
+  const file = lockFile(r.dir);
+  writeLock(r, deadPid());
+  const { rmSync } = fs;
+  let placed = false;
+  t.mock.method(fs, 'rmSync', (target, ...rest) => {
+    rmSync(target, ...rest);
+    if (target === file && !placed) {
+      placed = true;
+      writeLock(r, other.pid);
+    }
+  });
+  assert.equal(takeLock(r.dir), null);
+  assert.ok(placed);
+  assert.equal(liveLock(r.dir).pid, other.pid);
+  assert.deepEqual(lockFiles(r), ['external-review.lock']);
+});
+
 test('a claim that is in the way: no lock is taken, and an old one is reported', () => {
   const r = makeRepo();
   writeLock(r, deadPid());
