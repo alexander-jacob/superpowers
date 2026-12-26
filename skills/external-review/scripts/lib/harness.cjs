@@ -161,6 +161,15 @@ const logsIn = (folder) => ({
   lastMessage: path.join(folder, 'last-message.txt'),
 });
 
+function closeQuietly(file) {
+  try {
+    fs.closeSync(file);
+  } catch {
+    // Once the reviewer runs, this must not pass for a failed start. Before, there is an
+    // error already.
+  }
+}
+
 // Starts the reviewer as the leader of a process group of its own. Throws unless it has a
 // process id. `exited` is a promise of its exit code and signal.
 async function startReviewer(top, round, state, { env, tmpdir, platform }) {
@@ -180,7 +189,7 @@ async function startReviewer(top, round, state, { env, tmpdir, platform }) {
     if (child.pid === undefined) throw await failed;
     return { child, exited, logFolder };
   } finally {
-    for (const output of outputs) fs.closeSync(output);
+    for (const output of outputs) closeQuietly(output);
   }
 }
 
@@ -382,12 +391,14 @@ function describeChanges({ status, head, branch, review }) {
 }
 
 // Reports every reason why the run is not clean, so none for a clean one. What could not be
-// looked at is null, and has its reason already.
+// looked at is null, and has its reason already. `lastMessage` is { text }, where the text
+// is null when there is no such file.
 function judge(top, due, { exit, lastMessage, text, state, after, changed }, { report, attempt }) {
   const { reviewFile } = due;
 
   if (exit !== null) checkExit(exit, report);
-  checkLastMessage(lastMessage, due, text === null ? null : parseReview(text).header, report);
+  const header = text === null ? null : parseReview(text).header;
+  if (lastMessage !== null) checkLastMessage(lastMessage.text, due, header, report);
   const fault = attempt(() => reviewFault(top, due, state));
   if (fault !== null) report('no-valid-review', fault);
   if (text !== null && isAnswered(text)) report('review-answered', `${reviewFile} already holds a response of the author`);
@@ -478,7 +489,7 @@ function conclude(top, due, before, { cut, exit, isGone }, { child, logFolder },
     report('group-not-ended', `the process group ${child.pid} is still there ${KILL_LASTS_MS / 1000} s after SIGKILL`);
   }
 
-  const lastMessage = attempt(() => readLog(logs.lastMessage));
+  const lastMessage = attempt(() => ({ text: readLog(logs.lastMessage) }));
   const errorOutput = attempt(() => readEndOfLog(logs.errors, ERROR_OUTPUT_LENGTH)) ?? '';
   const after = attempt(() => lookAt(top));
   const changed = after && attempt(() => changesSince(top, before, after, reviewFile));
@@ -503,7 +514,7 @@ function conclude(top, due, before, { cut, exit, isGone }, { child, logFolder },
     clean,
     reasons,
     exit: exit ?? { code: null, signal: null },
-    lastMessage,
+    lastMessage: lastMessage?.text ?? null,
     errorOutput,
     logFolder,
     changed,

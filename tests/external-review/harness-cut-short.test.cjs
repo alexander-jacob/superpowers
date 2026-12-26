@@ -34,7 +34,8 @@ const messageOf = (result, code) => result.reasons.find((reason) => reason.code 
 const outsideFolder = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'outside-')));
 const shell = (command) => ['-c', `alias.do=!${command}`, 'do'];
 
-// A stand-in whose processes are ended after the test.
+// A stand-in whose processes are ended after the test. One that startCommand() uses gets
+// its cleanup there.
 function standIn(t, ...behaviors) {
   const fake = fakeCodex(...behaviors);
   t.after(() => fake.killAll());
@@ -55,8 +56,11 @@ function command(r, fake, { script = RUN, env } = {}) {
 }
 
 // The command line as a process beside the test. `ended` is a promise of how it ended.
-// `preload` is code that runs in it before the script.
-function startCommand(t, r, fake, preload) {
+// `preload` is code that runs in it before the script. `releases` are the files that the
+// stand-in waits for. The cleanup is one hook, because a hook that throws keeps the later
+// ones from running: the harness first, so that it starts nothing after the groups are
+// ended, and `check` last.
+function startCommand(t, r, fake, { preload, releases = [], check = () => {} } = {}) {
   const before = [];
   if (preload) {
     before.push('--require', path.join(outsideFolder(), 'preload.cjs'));
@@ -65,16 +69,17 @@ function startCommand(t, r, fake, preload) {
   const child = spawn(process.execPath, [...before, RUN, ...specArguments(r)],
     { env: fake.env, stdio: ['ignore', 'pipe', 'pipe'] });
   const output = { stdout: '', stderr: '' };
-  for (const name of ['stdout', 'stderr']) {
-    child[name].setEncoding('utf8').on('data', (text) => { output[name] += text; });
-  }
   const ended = once(child, 'close').then(([code, signal]) => ({ code, signal, ...output }));
-  // The harness first, so that it starts nothing after the groups are ended.
   t.after(async () => {
     child.kill('SIGKILL');
     await ended;
+    for (const release of releases) fs.writeFileSync(release, '');
     await fake.killAll();
+    check();
   });
+  for (const name of ['stdout', 'stderr']) {
+    child[name].setEncoding('utf8').on('data', (text) => { output[name] += text; });
+  }
   return { child, ended };
 }
 
@@ -188,12 +193,13 @@ test('timed-out: the group is ended, also a child that outlives the reviewer', T
       assert.deepEqual(sentTo(fake), ['SIGTERM']);
       assert.ok(duration < 1000 + 2000, `${duration} ms`);
     },
-    // The child ends between two looks of the harness at the group, and the time is up
-    // before the second one: the signal finds no group, and the run ended by itself.
+    // The harness looks at the group while the child lives, and again after pollMs. The
+    // child ends in between, and so does the time: the signal finds no group, and the run
+    // ended by itself.
     'the group is already gone when the time is up': async (t) => {
       const r = autoProject();
-      const fake = standIn(t, { review: {}, child: { delayMs: 500 } });
-      const result = await run(r, fake, {}, { timeoutMs: 4000, pollMs: 6000 });
+      const fake = standIn(t, { review: {}, child: { delayMs: 2000 } });
+      const result = await run(r, fake, {}, { timeoutMs: 5000, pollMs: 7000 });
       assert.deepEqual(sentTo(fake), ['SIGTERM']);
       assert.deepEqual([result.outcome, result.clean, result.reasons], ['ended', true, []]);
     },
@@ -222,14 +228,14 @@ test('a timeout that is longer than a timer can be is not up at once', LIMITED, 
 // arrive, so the reviewer goes on and the process of the harness has to end all the same.
 test('the timeout of the config, and a group that SIGKILL does not end', LIMITED, async (t) => {
   const r = autoProject({ config: { timeoutMinutes: 1 } });
-  const fake = standIn(t, { review: {}, sleepMs: 60000 });
-  const { ended } = startCommand(t, r, fake, `
+  const fake = fakeCodex({ review: {}, sleepMs: 60000 });
+  const { ended } = startCommand(t, r, fake, { preload: `
     const timers = require('node:timers/promises');
     const { setTimeout: sleep } = timers;
     timers.setTimeout = (ms, ...rest) => sleep(ms / 15, ...rest);
     const { kill } = process;
     process.kill = (pid, signal) => (pid < 0 && signal !== 0 ? true : kill.call(process, pid, signal));
-  `);
+  ` });
   const { result, duration } = await timed(async () => resultOf(await ended));
   assert.deepEqual([result.outcome, result.clean, result.timeoutMinutes], ['timed-out', false, 1]);
   assert.deepEqual(reasonCodes(result), ['timed-out', 'group-not-ended', 'no-last-message']);
@@ -249,12 +255,8 @@ test('harness-ended: SIGTERM, SIGINT and SIGHUP end the group and still give a r
     const r = autoProject();
     const release = path.join(outsideFolder(), 'release');
     const fake = fakeCodex({ review: {}, waitFor: release, maxMs: 30000 });
-    t.after(async () => {
-      fs.writeFileSync(release, '');
-      await fake.killAll();
-      assertGroupIsGone(fake);
-    });
-    const { child, ended } = startCommand(t, r, fake);
+    const { child, ended } = startCommand(t, r, fake,
+      { releases: [release], check: () => assertGroupIsGone(fake) });
     await waitForFile(inProject(r, REVIEW), 15000);
     child.kill(signal);
     const result = resultOf(await ended);
@@ -268,9 +270,9 @@ test('harness-ended: SIGTERM, SIGINT and SIGHUP end the group and still give a r
 
 test('a signal while the run is judged does not cost the result', LIMITED, async (t) => {
   const r = autoProject();
-  const fake = standIn(t, { review: {} });
+  const fake = fakeCodex({ review: {} });
   // The harness calls this form of git status before the run and after it.
-  const { ended } = startCommand(t, r, fake, `
+  const { ended } = startCommand(t, r, fake, { preload: `
     const processes = require('node:child_process');
     const { execFileSync } = processes;
     let calls = 0;
@@ -284,7 +286,7 @@ test('a signal while the run is judged does not cost the result', LIMITED, async
       }
       return execFileSync(file, args, options);
     };
-  `);
+  ` });
   const { stderr, ...rest } = await ended;
   assert.equal(stderr, 'signalled');
   const result = resultOf({ ...rest, stderr: '' });
@@ -308,11 +310,7 @@ test('while the reviewer runs, a second author session sees run-in-progress and 
   const r = autoProject({ plans: [PLAN] });
   const releases = ['release-1', 'release-2'].map((name) => path.join(outsideFolder(), name));
   const fake = fakeCodex({ waitBefore: releases[0], review: {}, waitFor: releases[1], maxMs: 30000, exit: 7 });
-  t.after(async () => {
-    for (const release of releases) fs.writeFileSync(release, '');
-    await fake.killAll();
-  });
-  const { child, ended } = startCommand(t, r, fake);
+  const { child, ended } = startCommand(t, r, fake, { releases });
   const compete = () => {
     assert.deepEqual(codes(askSpec(r)), ['run-in-progress']);
     assert.ok(codes(askPlan(r)).includes('run-in-progress'));
@@ -365,6 +363,42 @@ test('start-failed on Windows', LIMITED, async (t) => {
 });
 
 // --- Failures after the start ---
+
+test('a log that cannot be closed after the start does not cost the run', LIMITED, async (t) => {
+  const r = autoProject();
+  const fake = standIn(t, { review: {} });
+  const { openSync, closeSync } = fs;
+  const logs = new Set();
+  let failures = 0;
+  t.mock.method(fs, 'openSync', (file, flags, ...rest) => {
+    const opened = openSync(file, flags, ...rest);
+    if (flags === 'w' && /(?:events\.jsonl|stderr\.txt)$/.test(file)) logs.add(opened);
+    return opened;
+  });
+  t.mock.method(fs, 'closeSync', (opened) => {
+    closeSync(opened);
+    if (!logs.delete(opened)) return;
+    failures += 1;
+    throw Object.assign(new Error('EIO: i/o error, close'), { code: 'EIO' });
+  });
+  const result = await run(r, fake);
+  assert.equal(failures, 2);
+  assert.deepEqual([result.outcome, result.clean], ['ended', true]);
+  assert.equal(liveLock(r.dir), null);
+});
+
+test('a last message that cannot be read is not called missing', LIMITED, async (t) => {
+  const r = autoProject();
+  const tmpdir = outsideFolder();
+  const fake = standIn(t, {
+    review: {}, git: [shell(`cd ${tmpdir}/external-review-run-* && mkdir last-message.txt`)], lastMessage: null,
+  });
+  const result = await run(r, fake, {}, { tmpdir });
+  assert.deepEqual([result.outcome, result.clean, result.lastMessage], ['ended', false, null]);
+  assert.deepEqual(reasonCodes(result), ['check-failed']);
+  assert.match(messageOf(result, 'check-failed'), /EISDIR/);
+  assertMoved(r, result);
+});
 
 test('a failure of the second look keeps the outcome and moves the review', LIMITED, (t) => {
   const r = autoProject();
