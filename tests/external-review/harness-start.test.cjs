@@ -215,6 +215,19 @@ test('a review that git status does not list is not clean', async () => {
   assert.deepEqual(result.changed, UNCHANGED);
 });
 
+test('a link at the review path that leads to a valid review is not clean', async () => {
+  const r = autoProject();
+  const target = path.join(outsideFolder(), 'review.md');
+  const text = reviewText({ phase: 'spec', round: 1, commit: r.head(), verdict: 'approved' });
+  const link = specReviewPath(1);
+  const result = await run(r, fakeCodex({ review: { path: path.relative(r.dir, target), text }, link: { path: link, target } }));
+  assert.equal(result.lastMessage.split('\n')[0], GOOD);
+  assert.deepEqual([result.outcome, result.exit.code, result.clean], ['ended', 0, false]);
+  assert.deepEqual(result.changed, UNCHANGED);
+  assert.equal(fs.readlinkSync(inProject(r, link)), target);
+  assert.equal(askSpec(r).review.valid, true);
+});
+
 test('a run that changes the project is not clean, and changed lists what it did', async () => {
   const review = specReviewPath(1);
   const added = (line) => ({ line, change: 'added' });

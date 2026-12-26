@@ -209,12 +209,13 @@ function readLog(file) {
 const hasClosingLine = (lastMessage, { phase, round }, review) =>
   isDeepStrictEqual(closingLines(lastMessage ?? ''), [{ round, phase, verdict: review?.verdict, open: review?.open }]);
 
-// Whether the state shows a valid review of the round, and its file holds no response.
+// Whether the state shows a valid review of the round, and its file is a regular file, not a
+// link to one, that holds no response.
 function hasNewReview(top, { phase, round, reviewFile }, state) {
   if (state.phase !== phase || state.round !== round || state.reviewFile !== reviewFile) return false;
   if (state.turn !== 'author' || !state.review.valid) return false;
-  const text = readAt(top, null, reviewFile);
-  return text !== null && !isAnswered(text);
+  const stat = fs.lstatSync(path.join(top, reviewFile), { throwIfNoEntry: false });
+  return stat?.isFile() === true && !isAnswered(readAt(top, null, reviewFile));
 }
 
 // --- The run ---
