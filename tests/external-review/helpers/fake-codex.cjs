@@ -19,7 +19,22 @@ const DEFAULT_MAX_MS = 30000;
 const BEHAVIORS = 'behaviors.json';
 const COUNTER = 'calls';
 
+// The files of a call are read while the stand-in runs, so none may be seen empty.
+function writeWhole(file, text) {
+  fs.writeFileSync(`${file}.new`, text);
+  fs.renameSync(`${file}.new`, file);
+}
+
 const readNumber = (file) => (fs.existsSync(file) ? Number(fs.readFileSync(file, 'utf8')) : 0);
+
+// Throws when the file is not there in time, so that no test waits for ever.
+async function waitForFile(file, maxMs = DEFAULT_MAX_MS) {
+  const end = Date.now() + maxMs;
+  while (!fs.existsSync(file)) {
+    if (Date.now() > end) throw new Error(`${file} is not there after ${maxMs} ms`);
+    await sleep(POLL_MS);
+  }
+}
 
 // --- The test's side ---
 
@@ -29,8 +44,10 @@ process.on('exit', () => {
   for (const dir of folders) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-// Sends SIGKILL to the group. False when it is gone.
+// Sends SIGKILL to the group. False when it is gone, and for a number that names none: a
+// signal to group 0 goes to the caller's own, and one to "group" 1 to every process.
 function killGroup(pid) {
+  if (!Number.isInteger(pid) || pid <= 1) return false;
   try {
     process.kill(-pid, 'SIGKILL');
     return true;
@@ -88,13 +105,8 @@ function writeAll(fd, bytes) {
 }
 
 // A stand-in that nobody releases ends here, and does nothing more.
-async function waitForFile(file, maxMs = DEFAULT_MAX_MS) {
-  const end = Date.now() + maxMs;
-  while (!fs.existsSync(file)) {
-    if (Date.now() > end) stop(98, `not released within ${maxMs} ms`);
-    await sleep(POLL_MS);
-  }
-}
+const waitForRelease = (file, maxMs) =>
+  waitForFile(file, maxMs).catch((error) => stop(98, error.message));
 
 // What the arguments ask for, with the round and the review file from the state script.
 function readRequest(argv) {
@@ -152,7 +164,7 @@ function startChild({ delayMs, edit, detached = false }, top, pidFile) {
     setTimeout(() => { if (file) require('node:fs').writeFileSync(file, text); }, Number(delay));`;
   const change = edit ? [path.join(top, edit.path), edit.text] : [];
   const child = spawn(process.execPath, ['-e', code, String(delayMs), ...change], { detached, stdio: 'ignore' });
-  if (detached) fs.writeFileSync(pidFile, String(child.pid));
+  if (detached) writeWhole(pidFile, String(child.pid));
   child.unref();
 }
 
@@ -160,9 +172,9 @@ async function standIn() {
   const argv = process.argv.slice(2);
   const own = (name) => path.join(process.env.FAKE_CODEX_DIR, name);
   const call = readNumber(own(COUNTER)) + 1;
-  fs.writeFileSync(own(`pid-${call}`), String(process.pid));
-  fs.writeFileSync(own(`argv-${call}.json`), JSON.stringify(argv));
-  fs.writeFileSync(own(COUNTER), String(call));
+  writeWhole(own(`pid-${call}`), String(process.pid));
+  writeWhole(own(`argv-${call}.json`), JSON.stringify(argv));
+  writeWhole(own(COUNTER), String(call));
   const behavior = JSON.parse(fs.readFileSync(own(BEHAVIORS), 'utf8'))[call - 1];
   if (behavior === undefined) stop(99, 'no behavior left');
 
@@ -175,13 +187,14 @@ async function standIn() {
   if (behavior.ignoreSigterm) process.on('SIGTERM', () => {});
   if (behavior.waitBefore) {
     fs.writeFileSync(own(`ready-${call}`), '');
-    await waitForFile(behavior.waitBefore, behavior.maxMs);
+    await waitForRelease(behavior.waitBefore, behavior.maxMs);
   }
   if (behavior.review) {
     const review = renderReview(request, behavior.review);
     writeIn(top, review);
     line = closingLineOf(review.text);
   }
+  if (behavior.link) fs.symlinkSync(behavior.link.target, path.join(top, behavior.link.path));
   if (behavior.edit) writeIn(top, behavior.edit);
   if (behavior.remove) fs.rmSync(path.join(top, behavior.remove), { recursive: true });
   if (behavior.stage) git('add', '--', ...behavior.stage);
@@ -196,7 +209,7 @@ async function standIn() {
   }
   if (behavior.removeLogFolder) fs.rmSync(path.dirname(lastMessageFile), { recursive: true });
   if (behavior.child) startChild(behavior.child, top, own(`child-${call}`));
-  if (behavior.waitFor) await waitForFile(behavior.waitFor, behavior.maxMs);
+  if (behavior.waitFor) await waitForRelease(behavior.waitFor, behavior.maxMs);
   if (behavior.sleepMs) await sleep(behavior.sleepMs);
 
   // JSON has no undefined, so a behavior without the key is one that leaves the default.
@@ -212,4 +225,4 @@ async function standIn() {
   process.exit(behavior.exit ?? 0);
 }
 
-module.exports = { fakeCodex, standIn };
+module.exports = { fakeCodex, waitForFile, standIn };
