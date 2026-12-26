@@ -145,6 +145,15 @@ test('changes to the project make the run not clean and are listed', async () =>
         head: { from, to: fullHead(r) }, review: { path: REVIEW, index: true, commit: fullHead(r) },
       }),
     },
+    'd) the review committed and taken out of the index': {
+      behavior: { commit: [REVIEW], git: [['rm', '-q', '--cached', '--', REVIEW]] },
+      stays: `D  ${REVIEW}\n?? ${REVIEW}`,
+      expected: (r, from) => ({
+        status: [added(`D  ${REVIEW}`)],
+        head: { from, to: fullHead(r) },
+        review: { path: REVIEW, index: false, commit: fullHead(r) },
+      }),
+    },
     'e) a new branch at the same commit': {
       behavior: { git: [['checkout', '-q', '-b', 'other']] },
       expected: () => ({ branch: { from: 'refs/heads/main', to: 'refs/heads/other' } }),
@@ -297,6 +306,14 @@ test('a review path that an ignore rule covers', async () => {
       behavior: { exit: 7, git: [['add', '-f', '--', REVIEW], ['commit', '-q', '-m', 'review']] },
       reasons: ['exit-code', 'project-changed'],
       tracked: (r) => ({ path: REVIEW, index: true, commit: fullHead(r) }),
+    },
+    'exit 7, and the review committed and taken out of the index': {
+      behavior: {
+        exit: 7,
+        git: [['add', '-f', '--', REVIEW], ['commit', '-q', '-m', 'review'], ['rm', '-q', '--cached', '--', REVIEW]],
+      },
+      reasons: ['exit-code', 'project-changed'],
+      tracked: (r) => ({ path: REVIEW, index: false, commit: fullHead(r) }),
     },
   };
   for (const [name, { behavior, reasons, tracked }] of Object.entries(cases)) {

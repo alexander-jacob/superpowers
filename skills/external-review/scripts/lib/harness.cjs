@@ -208,13 +208,14 @@ function readLog(file) {
 
 const statOf = (top, file) => fs.lstatSync(path.join(top, file), { throwIfNoEntry: false });
 
-// Whether the path is a regular file that Git does not track. The query names such a file
-// also when an ignore rule covers it, and names none that is staged or committed.
+// Whether the path is a regular file that is not in the index. The query names such a file
+// also when an ignore rule covers it. It does not look at the history: a committed file that
+// was taken out of the index is named too, and `changed.review` tells it apart.
 const isUntrackedFile = (top, file) => statOf(top, file)?.isFile() === true
   && git(top, ['--literal-pathspecs', 'ls-files', '--others', '-z', '--', file]) === `${file}\0`;
 
 // Moves the review into the log folder and returns its new path, or null when there is
-// nothing to move: a folder, a link and a tracked file stay where they are.
+// nothing to move: a folder, a link and a file in the index stay where they are.
 function moveReview(top, reviewFile, logFolder) {
   if (!isUntrackedFile(top, reviewFile)) return null;
   const [from, to] = [path.join(top, reviewFile), path.join(logFolder, path.basename(reviewFile))];
@@ -302,7 +303,7 @@ function judge(top, due, { exit, lastMessage, state, after, changed }) {
   if (fault !== null) report('no-valid-review', fault);
   if (text !== null && isAnswered(text)) report('review-answered', `${reviewFile} already holds a response of the author`);
   // The author could not commit its response to such a review: git add refuses the file.
-  if (!after.status.includes(untrackedRecord(reviewFile)) && isUntrackedFile(top, reviewFile)) {
+  if (changed.review === null && !after.status.includes(untrackedRecord(reviewFile)) && isUntrackedFile(top, reviewFile)) {
     report('review-not-listed', `git status has no entry for the new file ${reviewFile}; an ignore rule is the likely cause`);
   }
   if (!isUnchanged(changed)) report('project-changed', `the project changed during the run: ${describeChanges(changed)}`);
@@ -362,7 +363,7 @@ async function runLocked(top, request, askState, { env, tmpdir, pollMs }) {
   const reasons = judge(top, due, { exit, lastMessage, state: stateAfter, after, changed });
   const clean = reasons.length === 0;
   let moved = null;
-  if (!clean) {
+  if (!clean && changed.review === null) { // a staged or committed review stays
     try {
       moved = moveReview(top, reviewFile, logFolder);
     } catch (error) {
