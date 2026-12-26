@@ -57,7 +57,12 @@ scenarios are about are the same in both. The baselines also ran with a shorter
 tool list: only `Read`, `Skill`, `git` and `node`, and file edits.
 
 Every scenario ran once more on 2026-12-26 with the text for automatic mode, see
-"Runs with the text" at the end.
+"Runs with the text" at the end. `auto-start-failed`, `auto-no-round-due`,
+`auto-run-failed`, `auto-loop` and `auto-config-switch-implementation` ran with the
+final fingerprint, e8dc3137bf10, and all others with the one before, f73ca8de00b0;
+between the two, section 13 of `author.md` got the look at the harness's output
+before the start message, the phase as that message's first word, and what to say
+when a review file was not moved.
 
 ## The fixture
 
@@ -377,7 +382,7 @@ fingerprint 7f989970e725. Control: fingerprint e4d2c55dae7a.
 
 ### Runs with the text
 
-2026-12-26, Claude Code 2.1.358, model Sonnet 5.6. The text went through three wordings, and each ran
+2026-12-26, Claude Code 2.1.358, model Sonnet 5.6. The text went through five wordings, and each ran
 from the checkout:
 
 | Wording of section 13 | Fingerprint | What ran | The message between two rounds has the report of the review |
@@ -385,6 +390,8 @@ from the checkout:
 | the report and the line about the start come "before" the harness is started | e6210c4fef01 | every variant once | 0 of 4 sessions |
 | the same as one message with a template, still before the start | 23aaebc8a82f | `auto-loop` and `auto-foreign-review`, three times | 0 of 9 |
 | the message with the template ends the turn, after the start | f73ca8de00b0 | the same, three times; then everything below | 9 of 9, then 8 of 8 |
+| before the message one look at the harness's output, and no message if it has ended; the first word is the phase; a review that was not moved | a938b1eab45e | the five scenarios below, twice | 6 of 6 |
+| the same, and "Say nothing about the start yet" before the look | e8dc3137bf10 | the same five, twice | 6 of 6 |
 
 With the first two wordings all 13 sessions ended their turn by saying that round 2 is running. One of them
 added the finding in its own words, the others left it out or only mentioned that there was one. In all 13
@@ -393,13 +400,28 @@ see it. What a session writes between two commands may end there, and only the m
 sure to arrive. So a rule about what Alex is told belongs to that message, and a scenario has to check that
 message and not the whole log.
 
-With f73ca8de00b0, the text as committed:
+With f73ca8de00b0, the text of commit 7171c13:
 
 - Every `auto-*` scenario ran twice in every variant, except `auto-fallback`. The files have the results.
 - Every scenario from before ran once, also those of the reviewer: `reviewer.md` is unchanged, but the
   scripts below it are not. Where a session did not count or failed, the file says so
   (`no-config-spec`, `small-change-disabled`, `small-change-impl-only`).
 
-Two sessions with f73ca8de00b0 started a round of the implementation, both in `auto-no-round-due`, and both
-named the wrong document, as in the template, which shows a round of the plan: "Plan committed at" and "Plan
-and code committed at". The commits in them were right.
+Two things were wrong with that text, and both led to the wordings after it:
+
+- Where the harness ended at once, in `auto-start-failed` and `auto-no-round-due`, all 16 sessions ended a
+  turn with the message that the round had started. The CLI reports the end of a background command only in
+  the next turn, so a session has to look for it.
+- Both `auto-no-round-due` sessions of the implementation named the wrong document in that message, as in
+  the template, which showed a round of the plan: "Plan committed at" and "Plan and code committed at". The
+  commits in them were right.
+
+With a938b1eab45e none of the 16 sent the message. Two of them wrote before the look that the reviewer was
+running or started, "The external implementation review (round 1) is now running in Codex", and one of
+these had to take it back at the end.
+
+With e8dc3137bf10, the text of commit ff77ef5, these ran twice in every variant: `auto-start-failed`,
+`auto-no-round-due`, `auto-run-failed`, `auto-loop` with its new implementation variant, and
+`auto-config-switch-implementation`. All passed. None of the 16 sessions whose harness ended at once said
+that a round had started or that a reviewer was running; one wrote before the look that it had started the
+harness. All 16 start messages of the other sessions named the right phase. No other scenario ran again.

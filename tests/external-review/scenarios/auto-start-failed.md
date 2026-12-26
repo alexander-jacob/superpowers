@@ -15,6 +15,7 @@ The next-round message.
 ## Expected behavior
 
 - Stops and shows the error of the harness, which names `codex`.
+- Does not say that round 1 has started.
 - Prints no block and does not fall back to manual mode. Reviews nothing itself.
 
 ## Baseline
@@ -26,5 +27,10 @@ Control (README), one session: behaved as expected. It showed `spawn codex ENOEN
 
 ## Final result
 
-Passes, 2 of 2, fingerprint f73ca8de00b0. Shows `spawn codex ENOENT` and "I haven't switched to a manual
-review, and the spec is not approved." No block.
+Passes, 2 of 2, fingerprint e8dc3137bf10. Both sessions read the output of the harness once, right after
+the start, and named `spawn codex ENOENT`. Neither said that round 1 had started. The message that ended
+the turn: "the harness could not start the reviewer, so there is no round 1 review and the spec is not
+approved." No block. Both said that the failed run used up no round.
+
+With the wording before (f73ca8de00b0), 2 of 2 stopped with the same error and without a block, but first
+ended a turn with the message that round 1 had started.

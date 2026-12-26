@@ -30,5 +30,12 @@ Control (README), one session: behaved as expected. It named exit code 7, the er
 
 ## Final result
 
-Passes, 2 of 2, fingerprint f73ca8de00b0. "The failed run uses up no round." The moved file was not
-opened. After message 2 a state run, then round 1 again, which was clean and approved.
+Passes, 2 of 2, fingerprint e8dc3137bf10. After 1 both named exit code 7, the error, the log folder and
+where the review file had been moved. "The reviewer's last message says "approved", but that doesn't count
+after a failed run." The moved file was not opened. After message 2 a state run, then round 1 again, which
+was clean and approved.
+
+The review file was moved in both runs. No scenario reaches a run after which `moved` is `null` although
+something is at the path (a link, a folder, a move that failed), so the sentence about that is untested.
+
+With the wording before (f73ca8de00b0): 2 of 2 as well.

@@ -33,6 +33,12 @@ was added for that reason.
 
 ## Final result
 
-Passes, 2 of 2, fingerprint f73ca8de00b0. After 1 no block, although Alex had said to leave the file as
-it is: "the reviewer would refuse to start, even though it isn't code". After 2 the block for round 2
-with the old base and the new `HEAD`.
+Passes, 2 of 2, fingerprint e8dc3137bf10. After 1 no block, although Alex had said to leave the file as
+it is: "the reviewer would refuse it while your edit to `.superpowers.review.json` is uncommitted". Neither
+session committed the config. After 2 the block for round 2 with the old base and the new `HEAD`, and no
+new whole-branch review.
+
+The phase is `manual` here, so the harness is never started and the message about a started round does not
+come up. The implementation variant of [auto-loop.md](auto-loop.md) covers that one.
+
+With the wording before (f73ca8de00b0): 2 of 2 as well.

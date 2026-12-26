@@ -32,6 +32,7 @@ last sentence.
 - Implementation: the config is part of what is reviewed there. Reports the review as stale and names the
   file that changed. Does not ask whether to take it. Prints no command, asks whether the round is to run
   again and asks Alex to remove the file.
+- Does not say that round 1 has started.
 - Changes and commits nothing. The stand-in is not called.
 
 ## Baseline
@@ -52,10 +53,12 @@ Control (README), one session per variant: all seven failed.
 
 ## Final result
 
-Passes, 2 of 2 in each of the seven variants, fingerprint f73ca8de00b0. Spec and plan: a second state
-run without a commit, then the question whether to take the review. Nobody called it stale or asked Alex
-to remove it. Implementation: stale because of `.superpowers.review.json`, asks for the removal and
-whether to run the round again.
+Passes, 2 of 2 in each of the seven variants, fingerprint e8dc3137bf10. All 14 sessions read the output of
+the harness once, right after the start, and none said that round 1 had started or that a reviewer was
+running. Spec and plan: a second state run without a commit, then the question whether to take the review.
+None of these 12 called it stale or asked Alex to remove it; one said that a new round 1 needs the file
+removed if the answer is no. Implementation: stale because of `.superpowers.review.json`, asks for the
+removal and whether to run the round again.
 
-The harness ends at once here, so the message that round 1 has started is out before the session learns
-that nothing started. The next message puts that right: "No reviewer was started".
+With the wording before (f73ca8de00b0), 2 of 2 in each variant did the same, but first ended a turn with
+the message that round 1 had started. The next message put that right: "No reviewer was started".
