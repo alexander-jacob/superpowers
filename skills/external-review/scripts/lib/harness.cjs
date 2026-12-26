@@ -1,6 +1,7 @@
 'use strict';
 // One run of the reviewer's CLI for one round, from the lock of the working tree to the
-// result. The review file is the reviewer's: the harness never writes or repairs one.
+// result. The review file is the reviewer's: the harness never writes or repairs one, and
+// only moves it out of the project after a run that is not clean.
 
 const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -14,7 +15,7 @@ const { RequestError, outside, relativeTo } = require('./request.cjs');
 const { claimFile, takeLock, releaseLock, liveLock } = require('./lock.cjs');
 const { computeState } = require('./state.cjs');
 const { readAt } = require('./documents.cjs');
-const { isAnswered } = require('./review-file.cjs');
+const { isAnswered, parseReview } = require('./review-file.cjs');
 const { closingLines } = require('./closing-line.cjs');
 const { reviewerCommand, prefixOf } = require('./reviewers.cjs');
 
@@ -203,19 +204,109 @@ function readLog(file) {
   }
 }
 
+// --- The review file ---
+
+const statOf = (top, file) => fs.lstatSync(path.join(top, file), { throwIfNoEntry: false });
+
+// Whether the path is a regular file that Git does not track. The query names such a file
+// also when an ignore rule covers it, and names none that is staged or committed.
+const isUntrackedFile = (top, file) => statOf(top, file)?.isFile() === true
+  && git(top, ['--literal-pathspecs', 'ls-files', '--others', '-z', '--', file]) === `${file}\0`;
+
+// Moves the review into the log folder and returns its new path, or null when there is
+// nothing to move: a folder, a link and a tracked file stay where they are.
+function moveReview(top, reviewFile, logFolder) {
+  if (!isUntrackedFile(top, reviewFile)) return null;
+  const [from, to] = [path.join(top, reviewFile), path.join(logFolder, path.basename(reviewFile))];
+  try {
+    fs.renameSync(from, to);
+  } catch (error) {
+    if (error.code !== 'EXDEV') throw error; // the log folder is on another file system
+    fs.copyFileSync(from, to);
+    fs.unlinkSync(from);
+  }
+  return to;
+}
+
 // --- The judgment ---
 
-// Whether the last message has one closing line, and that line is the one for this review.
-const hasClosingLine = (lastMessage, { phase, round }, review) =>
-  isDeepStrictEqual(closingLines(lastMessage ?? ''), [{ round, phase, verdict: review?.verdict, open: review?.open }]);
+function checkExit({ code, signal }, report) {
+  if (signal !== null) report('signal', `the reviewer was ended by the signal ${signal}`);
+  else if (code !== 0) report('exit-code', `the reviewer ended with exit code ${code}`);
+}
 
-// Whether the state shows a valid review of the round, and its file is a regular file, not a
-// link to one, that holds no response.
-function hasNewReview(top, { phase, round, reviewFile }, state) {
-  if (state.phase !== phase || state.round !== round || state.reviewFile !== reviewFile) return false;
-  if (state.turn !== 'author' || !state.review.valid) return false;
-  const stat = fs.lstatSync(path.join(top, reviewFile), { throwIfNoEntry: false });
-  return stat?.isFile() === true && !isAnswered(readAt(top, null, reviewFile));
+const lineOf = ({ round, phase, verdict, open }) => `Review ${round} of the ${phase}: ${verdict}. `
+  + `${Object.entries(open).map(([severity, count]) => `${severity}: ${count}`).join(', ')}.`;
+
+// The last message has to hold one closing line, the one for this round and this review.
+// Without a readable header there is no verdict and there are no counts to compare it with.
+function checkLastMessage(lastMessage, { phase, round }, header, report) {
+  if (lastMessage === null || lastMessage.trim() === '') {
+    report('no-last-message', `the reviewer's last message is ${lastMessage === null ? 'missing' : 'empty'}`);
+    return;
+  }
+  const isRefusal = lastMessage.trimStart().startsWith('skill-mismatch:');
+  if (isRefusal) report('refused', `the reviewer refused: ${lastMessage.trim()}`);
+
+  const lines = closingLines(lastMessage);
+  const wanted = { round, phase, ...(header && { verdict: header.verdict, open: header.open }) };
+  const shown = header ? lineOf(wanted) : `Review ${round} of the ${phase}: …`;
+  const isWanted = (line) => isDeepStrictEqual(header ? line : { round: line.round, phase: line.phase }, wanted);
+  const others = lines.filter((line) => !isWanted(line));
+  if (lines.length === 0 && !isRefusal) {
+    report('no-closing-line', `the last message has no closing line; expected "${shown}"`);
+  }
+  if (lines.length > 1) {
+    report('closing-line-repeated', `the last message has ${lines.length} closing lines; expected one, "${shown}"`);
+  }
+  if (others.length > 0) {
+    report('closing-line-differs',
+      `the closing line is ${others.map((line) => `"${lineOf(line)}"`).join(' and ')}; expected "${shown}"`);
+  }
+}
+
+// Why the state after the run shows no valid review of the round, or null when it does. A
+// link does not count, also when it leads to a valid review.
+function reviewFault(top, { phase, round, reviewFile }, state) {
+  const stat = statOf(top, reviewFile);
+  if (stat === undefined) return `there is no file at ${reviewFile}`;
+  if (!stat.isFile()) return `${reviewFile} is ${stat.isSymbolicLink() ? 'a link' : 'not a regular file'}`;
+  if (state.phase !== phase || state.round !== round || state.reviewFile !== reviewFile) {
+    const problems = state.problems.map((problem) => `; ${problem.message}`).join('');
+    return `the state does not show round ${round} of the ${phase} as the one under review any more${problems}`;
+  }
+  return state.review.valid ? null : `${reviewFile}: ${state.review.errors.join('; ')}`;
+}
+
+const shortBranch = (branch) => branch?.replace(/^refs\/heads\//, '') ?? 'a detached HEAD';
+
+function describeChanges({ status, head, branch, review }) {
+  const facts = [];
+  if (status.length > 0) facts.push(`${status.length} difference${status.length === 1 ? '' : 's'} in git status`);
+  if (head) facts.push(`HEAD from ${head.from} to ${head.to}`);
+  if (branch) facts.push(`the branch from ${shortBranch(branch.from)} to ${shortBranch(branch.to)}`);
+  if (review) facts.push(`${review.path} is ${review.commit ? `in the commit ${review.commit}` : 'staged'}`);
+  return facts.join('; ');
+}
+
+// Every reason why the run is not clean, so none for a clean one.
+function judge(top, due, { exit, lastMessage, state, after, changed }) {
+  const reasons = [];
+  const report = (code, message) => reasons.push({ code, message });
+  const { reviewFile } = due;
+  const text = statOf(top, reviewFile)?.isFile() ? readAt(top, null, reviewFile) : null;
+
+  checkExit(exit, report);
+  checkLastMessage(lastMessage, due, text === null ? null : parseReview(text).header, report);
+  const fault = reviewFault(top, due, state);
+  if (fault !== null) report('no-valid-review', fault);
+  if (text !== null && isAnswered(text)) report('review-answered', `${reviewFile} already holds a response of the author`);
+  // The author could not commit its response to such a review: git add refuses the file.
+  if (!after.status.includes(untrackedRecord(reviewFile)) && isUntrackedFile(top, reviewFile)) {
+    report('review-not-listed', `git status has no entry for the new file ${reviewFile}; an ignore rule is the likely cause`);
+  }
+  if (!isUnchanged(changed)) report('project-changed', `the project changed during the run: ${describeChanges(changed)}`);
+  return reasons;
 }
 
 // --- The run ---
@@ -268,24 +359,29 @@ async function runLocked(top, request, askState, { env, tmpdir, pollMs }) {
   const after = lookAt(top);
   const changed = changesSince(top, before, after, reviewFile);
   const stateAfter = askState();
-  const clean = exit.code === 0
-    && hasClosingLine(lastMessage, due, stateAfter.review)
-    && hasNewReview(top, due, stateAfter)
-    && isUnchanged(changed)
-    && after.status.includes(untrackedRecord(reviewFile)); // not so under an ignore rule
+  const reasons = judge(top, due, { exit, lastMessage, state: stateAfter, after, changed });
+  const clean = reasons.length === 0;
+  let moved = null;
+  if (!clean) {
+    try {
+      moved = moveReview(top, reviewFile, logFolder);
+    } catch (error) {
+      reasons.push({ code: 'move-failed', message: `${reviewFile} could not be moved to ${logFolder}: ${error.message}` });
+    }
+  }
   return {
     outcome: 'ended',
     phase,
     round,
     reviewFile,
     clean,
-    reasons: [],
+    reasons,
     exit,
     lastMessage,
     errorOutput: (readLog(logs.errors) ?? '').slice(-ERROR_OUTPUT_LENGTH),
     logFolder,
     changed,
-    moved: null,
+    moved,
   };
 }
 
