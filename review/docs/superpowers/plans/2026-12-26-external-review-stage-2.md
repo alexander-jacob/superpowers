@@ -260,6 +260,16 @@ test('run-in-progress: a run that ends while the state is read leaves no review 
   // move that file out of the project and remove the lock, in that order, then return what was read.
   // The state has turn 'reviewer', round 1, review null, used 0 and no problem: neither 'cap-reached' nor 'run-in-progress'.
 });
+test('run-in-progress: a whole run between the two looks leaves no review in the state', () => {
+  // maxCycles.spec 1, no lock at the start. Replace fs.readdirSync and fs.readFileSync for one computeState call:
+  // before the folder of the spec is listed, write a live lock and a valid changes-required review; right after the first
+  // read of that review, move the file out and remove the lock. Both looks for a lock see none.
+  // The state has turn 'reviewer', round 1, review null, used 0 and no problem.
+});
+test('a review that is only in HEAD is not read twice for this', () => {
+  // an unanswered review committed and removed from the working tree: one computeState call returns turn 'author' and a
+  // valid review, as today, and does not loop (count the calls of the inner read with t.mock)
+});
 test('run-in-progress: a lock and a review that appear while the state is read are not missed', () => {
   // Replace fs.readdirSync for the length of one computeState call (t.mock.method): on its first call for the folder of
   // the spec, write the lock of a live child process and a valid review into place, then call the real function.
@@ -279,7 +289,7 @@ Expected: FAIL, `lock.cjs` not found.
 - A lock is written whole to a temporary file beside it and put in place with `fs.linkSync`, which fails when the lock exists; the temporary file is removed in every case. So a lock is never read half-written, and two calls cannot both create one.
 - A process is alive when `process.kill(pid, 0)` does not throw, or throws `EPERM`.
 - `takeLock` on an existing lock whose process is gone replaces it under a claim, so that two callers who saw the same dead lock cannot both remove a lock: create the claim file with the flag `wx`; if that fails with `EEXIST`, return `null`. Under the claim, read the lock again; only if it is still there and its process is still gone, unlink it and put the own lock in place with `linkSync`; if it is now another caller's live lock, return `null`. Remove the claim in a `finally`. A claim is never removed by anyone but its creator: one that a crash left behind is reported by `liveLock` after 10 seconds, and Alex removes it. `takeLock(top, { beforeReplace })` takes a function that is called after the dead lock was read and before the claim is created; only the test uses it.
-- `state.cjs`: rename the present `completeState` to an inner function and make `completeState` a wrapper, for `request.role === 'author'` only; for the reviewer it calls the inner function and nothing else. The wrapper looks for a foreign lock (`liveLock(top)` not `null` and its `pid` not `request.ownLockPid`) **before** the inner function and **after** it. The inner function works on a copy of the opened state (`structuredClone(opened.state)` with a `report` of its own), so that it can be run again. Then: a lock after the read is reported as `run-in-progress`. A lock that was there before and is gone after means that a run ended while the state was read, and what was read may be a review that this run has just moved away: the snapshot is thrown away and the whole is done again, up to five times, after which `run-in-progress` is reported with `reviewer runs are starting and ending; ask again`. No lock before and none after is the ordinary case and costs two looks. The check after the read also holds for a missing config, an invalid one, a disabled project and an opt-out. The messages: `a reviewer run started at <started> is in progress in this working tree (lock <file>, process <pid>)`, and for a lock or claim that cannot be read `the lock <file> cannot be read; if no reviewer is running, remove it`.
+- `state.cjs`: rename the present `completeState` to an inner function and make `completeState` a wrapper, for `request.role === 'author'` only; for the reviewer it calls the inner function and nothing else. The wrapper looks for a foreign lock (`liveLock(top)` not `null` and its `pid` not `request.ownLockPid`) **before** the inner function and **after** it. The inner function works on a copy of the opened state (`structuredClone(opened.state)` with a `report` of its own), so that it can be run again. Then: a lock after the read is reported as `run-in-progress`. A lock that was there before and is gone after means that a run ended while the state was read, and what was read may be a review that this run has just moved away: the snapshot is thrown away and the whole is done again, up to five times, after which `run-in-progress` is reported with `reviewer runs are starting and ending; ask again`. No lock before and none after does not yet prove that no run came and went in between, with its review read under its lock and moved away before the second look. So the inner function also returns what it read of the waiting review from the working tree, `pending: { file, text } | null` (`null` when no review waits or when the text came from `HEAD`), and before the wrapper returns a state without a lock it reads that file again: if it is gone or its text differs, the snapshot is thrown away and read again, within the same bound of five. A review that was read from `HEAD` because the working copy was absent needs no such look. The check after the read also holds for a missing config, an invalid one, a disabled project and an opt-out. The messages: `a reviewer run started at <started> is in progress in this working tree (lock <file>, process <pid>)`, and for a lock or claim that cannot be read `the lock <file> cannot be read; if no reviewer is running, remove it`.
 
 - [ ] **Step 4: Run all tests**
 
@@ -316,7 +326,9 @@ test('plain, and with marks of emphasis', () => {
     'Review 2 of the plan: `changes-required`. P0: 0, P1: 0, P2: 1, P3: 1.',
     '_Review 2 of the plan: changes-required. P0: 0, P1: 0, P2: 1, P3: 1._',
     'Review 2 of the plan: ***changes-required***. P0: 0, P1: 0, P2: 1, P3: 1.',
-    'Review 2 of the plan: **_changes-required_**. P0: 0, P1: 0, P2: 1, P3: 1.']) {
+    'Review 2 of the plan: **_changes-required_**. P0: 0, P1: 0, P2: 1, P3: 1.',
+    '**Review 2 of the plan: _changes-required_**. P0: 0, P1: 0, P2: 1, P3: 1.',       // two spans end together
+    '**_Review 2 of the plan: changes-required_. P0: 0, P1: 0, P2: 1, P3: 1.**']) {    // two spans start together
     assert.deepEqual(closingLines(line), [PARSED]);
   }
 });
@@ -325,7 +337,11 @@ test('inside a longer message, with CRLF and trailing spaces', () => {
 });
 test('twice is two', () => assert.equal(closingLines(`${LINE}\n${LINE}`).length, 2));
 test('the plain line and a nested-emphasis one together are two', () => {
-  assert.equal(closingLines(`${LINE}\nReview 2 of the plan: ***changes-required***. P0: 0, P1: 0, P2: 1, P3: 1.`).length, 2);
+  for (const nested of ['Review 2 of the plan: ***changes-required***. P0: 0, P1: 0, P2: 1, P3: 1.',
+    '**Review 2 of the plan: _changes-required_**. P0: 0, P1: 0, P2: 1, P3: 1.',
+    '**_Review 2 of the plan: changes-required_. P0: 0, P1: 0, P2: 1, P3: 1.**']) {
+    assert.equal(closingLines(`${LINE}\n${nested}`).length, 2, nested);
+  }
 });
 test('a mark inside a word, or one without its partner, is no emphasis', () => {
   for (const text of ['Review 2 of the plan: changes-requi_red. P0: 0, P1: 0, P2: 1, P3: 1.',
@@ -357,7 +373,7 @@ Expected: FAIL, module not found.
 
 - [ ] **Step 3: Implement `closingLines`**
 
-Per line, trimmed. A **run** is a longest stretch of the characters `*`, `_` and backtick. A run opens when it stands at the start of the line or after a space, and a character other than a space follows it. A run closes when a character other than a space stands before it, and the end of the line, a space, or one of `.` `,` `:` follows it. So `***approved***` has one opening and one closing run, however the marks nest. Walk the line once with a stack of runs: an opening run is pushed; a closing run has to be the top of the stack read backwards, and pops it. A run that neither opens nor closes, a closing run that does not fit, and a stack that is not empty at the end mean that the line is no closing line. Otherwise remove the runs and match the whole rest against the form in Global Constraints, with the phases `spec`, `plan`, `implementation` and the verdicts `approved`, `changes-required`.
+Per line, trimmed. A **run** is a longest stretch of the characters `*`, `_` and backtick. A run opens when it stands at the start of the line or after a space, and a character other than a space follows it. A run closes when a character other than a space stands before it, and the end of the line, a space, or one of `.` `,` `:` follows it. The edges are checked per run, and the marks are matched one character at a time, so that one closing run can end several spans that were opened in different places, and the other way round. Walk the line once with a stack of characters: an opening run pushes its characters from left to right; a closing run is read from left to right, and each of its characters has to equal the top of the stack and pops it. A run that neither opens nor closes, a character that does not fit or meets an empty stack, and a stack that is not empty at the end mean that the line is no closing line. Otherwise remove the runs and match the whole rest against the form in Global Constraints, with the phases `spec`, `plan`, `implementation` and the verdicts `approved`, `changes-required`.
 
 - [ ] **Step 4: Run** `node --test tests/external-review/closing-line.test.cjs` — Expected: PASS.
 
@@ -379,14 +395,14 @@ git commit -m "external-review: find the reviewer's closing line in a last messa
 
 **Interfaces:**
 - Consumes: `computeState`, `takeLock`, `releaseLock`, `reviewerCommand`, `prefixOf`, `closingLines`, `parseReview` and `isAnswered` (`review-file.cjs`), `fingerprint`. `firstCommit` of `state-checks.cjs` is not used and not changed: it leaves out additions on merged branches, which is right for what it serves and wrong here.
-- Produces: `harness.cjs` also exports `addedBy(top, file): string | null`, the id of a commit in the history of `HEAD` that added the path, also on a merged branch and also when a merge commit itself added it: the last line of `git --literal-pathspecs log --full-history -m --no-patch --no-follow --no-show-signature --diff-filter=A --format=%H HEAD -- <file>`, or `null`. With `-m` a merge is listed once per parent; the last line is one id all the same.
+- Produces: `harness.cjs` also exports `addedBy(top, file): string | null`, the id of a commit in the history of `HEAD` that added the path, also on a merged branch and also when a merge commit itself added it: the last line of `git --literal-pathspecs log --full-history --diff-merges=separate --root --no-patch --no-follow --no-show-signature --diff-filter=A --format=%H HEAD -- <file>`, or `null`. `--diff-merges=separate` and `--root` are named so that the settings `log.diffMerges` and `log.showRoot` of a repository cannot switch them off. A merge is then listed once per parent; the last line is one id all the same.
 - Produces: `harness.cjs` exports `async runReviewer(cwd, request, options): Promise<Result>`.
   - `request`: `{ cli, phase, document, commit? , base?, head?, extraRounds? }`, the author's request without `role`.
   - `options`: `{ skillDir, env = process.env, tmpdir = os.tmpdir(), timeoutMs?, pollMs = 200 }`. `timeoutMs` and `tmpdir` are for tests; without `timeoutMs` the config's `timeoutMinutes` counts.
   - `Result` always has `outcome`. For `not-started`: `reason`, `state`, and when they apply `headMoved: { requested, head }` (full ids) and `reviewPath: { path, found: string[] }` with entries `'working tree'`, `'index'`, `'commit <full id>'`. For every started run: `phase`, `round`, `reviewFile`, `clean`, `reasons: Array<{ code, message }>`, `exit: { code, signal }`, `lastMessage: string | null`, `errorOutput: string` (at most the last 4000 characters), `logFolder`, `changed`, `moved: string | null`. `changed` is `{ status: Array<{ line, change: 'added' | 'removed' }>, head: { from, to } | null, branch: { from, to } | null, review: { path, index: boolean, commit: string | null } | null }`, and counts as empty when `status` is empty and the other three are `null`.
 - Produces: `fake-codex.cjs` exports `fakeCodex(...behaviors): { env, dir, argv(n), calls(), pids(), killAll(), cleanup }`. It makes a temporary folder `dir` outside every fixture with an executable `codex` (a Node script) and a file `behaviors.json`, and returns an `env` with that folder first on `PATH` and `FAKE_CODEX_DIR` set. Each call of the stand-in takes the next behavior of the list, by a counter file in `dir`; a call beyond the list writes `no behavior left` to its error output and exits 99. It writes its argument list to `dir/argv-<n>.json` and its process id, which is its group id, to `dir/pid-<n>`; `argv(n)` reads the one, `pids()` the others, `calls()` is the number so far, and `killAll()` sends `SIGKILL` to every recorded group and waits until none is left. Every test that leaves a stand-in waiting registers `killAll` as its cleanup before it does anything that could fail.
   - The stand-in works out the request **when it is called**, not when the test is set up: it reads `--cd` and `--output-last-message`, takes phase, document, commits and `skill=` from the prompt, and asks `state.cjs --role reviewer` of the checkout under test for `round` and `reviewFile`, as a real reviewer does. So a second call after the author's response commit gets round 2 at the new commit.
-  - A behavior is an object, done in this order: `stdoutBytes` (write that many bytes); `ignoreSigterm` (install an empty handler); `review` (see below); `edit: { path, text }`; `remove: path`; `stage: [paths]`; `commit: [paths]`; `git: [[args]]`; `breakFile: <absolute path>` (replace that file by a link that leads nowhere); `removeLogFolder: true` (remove the folder of `--output-last-message`); `child: { delayMs, edit, detached }` (start a process that edits later); `waitFor: file` (wait until the file exists, and for at most `maxMs`, default 30000, so that a stand-in nobody releases ends by itself); `sleepMs`; `lastMessage`; `stderr`; then `exit` (a code, default 0) or `signal`.
+  - A behavior is an object, done in this order: `stdoutBytes` (write that many bytes); `ignoreSigterm` (install an empty handler); `waitBefore: file` (write `dir/ready-<n>`, then wait until the file exists, for at most `maxMs`); `review` (see below); `edit: { path, text }`; `remove: path`; `stage: [paths]`; `commit: [paths]`; `git: [[args]]`; `breakFile: <absolute path>` (replace that file by a link that leads nowhere); `removeLogFolder: true` (remove the folder of `--output-last-message`); `child: { delayMs, edit, detached }` (start a process that edits later); `waitFor: file` (wait until the file exists, and for at most `maxMs`, default 30000, so that a stand-in nobody releases ends by itself); `sleepMs`; `lastMessage`; `stderr`; then `exit` (a code, default 0) or `signal`.
   - `review` is `false` (write none), a literal `{ path, text }`, or `{ verdict = 'approved', findings = [], upheld = [], response, base }`: the stand-in then renders the file with `reviewText` for the phase, round and commit of the call, at `reviewFile`, and from round 2 on with a recheck table that marks every finding of the previous review, read from `HEAD`, as `resolved`, or as `open: N` for the ids in `upheld`.
   - `lastMessage` is `undefined` (the correct closing line for the review that was rendered, followed by `Written to <reviewFile>.`), `null` (write no file), or a string in which `{line}` stands for the correct closing line.
 - Produces: `auto-project.cjs` exports `SPEC`, `PLAN`, `CONFIG`, `autoProject({ config, plans, spec })` (a repository with a committed `README.md`, the config with `mode: 'auto'` merged with `config`, the spec and the plans), `ask(r, phase, document, extra)`, `askSpec`, `askPlan`, `codes(state)`, `specReviewPath(round)`, and `run(r, fake, extra, options)`, which calls `runReviewer(r.dir, { cli: 'claude', phase: 'spec', document: SPEC, commit: r.head(), ...extra }, { skillDir: SKILL_DIR, env: fake.env, ...options })`. The helpers inside `state-turns.test.cjs` stay where they are and are not shared: that file is not rearranged.
@@ -396,10 +412,10 @@ The decisions of `runReviewer`, in the order of the spec's steps:
 
 1. The author's CLI is required: without `cli` the call is a wrong call. `takeLock(top)`; `null` gives `{ outcome: 'not-started', reason: 'run-in-progress', state }`, where `state` is the author's state.
 2. Under the lock: `computeState(top, { role: 'author', ...request, ownLockPid: process.pid })`. A request without a commit (or without base and head) is a wrong call. Go on only when the requested commit (the head, for the implementation) equals `HEAD`, `config.status` is `ok`, `phases[phase].mode` is `auto`, `turn` is `reviewer`, `state.phase` is the requested phase, `problems` is empty, and the review path is free: nothing at the path in the working tree (`lstat`, so a folder or a link counts too), no index entry (`git ls-files -- <path>` with `--literal-pathspecs`), and `addedBy` is `null`. Otherwise release the lock and return `not-started` with `no-round-due`. The reviewer's CLI is `state.reviewer.cli` from here on, with `state.reviewer.model` and `state.reviewer.effort`.
-3. Note `HEAD` (full id), the branch as the full reference (`git symbolic-ref -q HEAD`, such as `refs/heads/main`, `null` when detached; `changed.branch` holds full references, and only a message shortens them), and the records of `git status --porcelain=v1 -z --untracked-files=all`.
+3. Note `HEAD` (full id), the branch as the full reference (`git symbolic-ref -q HEAD`, such as `refs/heads/main`, `null` when detached; `changed.branch` holds full references, and only a message shortens them), and the records of `git status --porcelain=v1 -z --untracked-files=all`, read as bytes: the harness calls Git for this with `encoding: 'buffer'` and keeps each record as a byte string (`toString('latin1')`), because a path need not be valid UTF-8 and two different paths can decode to the same text. Only for showing a record in `changed` is it decoded, as UTF-8 when it is valid, and otherwise with every byte from 0x80 on written as `\xNN`.
 4. The log folder has to lie outside the working tree. Compare `fs.realpathSync.native(tmpdir)` with `fs.realpathSync.native(top)` before anything is created: when the temporary folder is the top folder or lies below it, release the lock and return `start-failed` with the error `the temporary folder <path> lies inside the project; set TMPDIR to a folder outside it`. Otherwise make the log folder with `fs.mkdtempSync(path.join(root, 'external-review-run-'))`, where `root` is that same real path of the temporary folder and not the path as it was given: the two can name different folders, as with `<top>/link/..` when `link` leads outside. Every log path, also the one passed to the reviewer, is built from the folder that `mkdtempSync` returns. Anything that fails from here until the reviewer has a process id, the real path of a temporary folder that does not exist, the log folder, the two log files, or a `spawn` that throws at once as for a model with a NUL character, is `start-failed` with the error: close what was opened, release the lock, move nothing, return the result. None of these is a wrong call. The prompt is `${prefixOf(state.reviewer.cli)}superpowers:external-review review <phase> <document> <commits> skill=<fingerprint>`, where `<document>` is the path as the state reports it, `<commits>` is `git rev-parse --short <commit>` or `<short base>..<short head>`, and the fingerprint is that of `skillDir`. Spawn with `cwd: top`, `detached: true`, `stdio: ['ignore', <file events.jsonl>, <file stderr.txt>]`, and `--output-last-message <logFolder>/last-message.txt`.
 5. Wait until the child has exited and `process.kill(-pid, 0)` throws `ESRCH`, polling every `pollMs`.
-6. Judge the run (Tasks 5 and 6 add the other reasons). Clean when: exit code 0; exactly one closing line, for this round and phase, with the verdict and counts of the review file's header; the state after the run has the phase, round and review file of step 2, `turn` `author` and `review.valid`; the file is not `isAnswered`; `HEAD` and branch as noted; the status entries differ in exactly one added entry, `?? <review file>`.
+6. Judge the run (Tasks 5 and 6 add the other reasons). Clean when: exit code 0; exactly one closing line, for this round and phase, with the verdict and counts of the review file's header; the state after the run has the phase, round and review file of step 2, `turn` `author` and `review.valid`; the file is not `isAnswered`; `HEAD` and branch as noted; and the status records after the run, with the record `?? <review file>` taken out if it is there, equal those before it. The record is absent when an ignore rule covers the review path, and the run is clean all the same.
 8. Release the lock and return the result.
 
 - [ ] **Step 1: Write the failing tests**
@@ -487,6 +503,8 @@ test('not started: the review path is not free, and the result says where', asyn
   // f) a folder at the path with a file in it   -> found ['working tree'], the folder and its file are still there
   // g) added in a merge commit itself (git merge --no-ff --no-commit other, add the review, commit) and deleted by the
   //    next commit, neither parent holding the file -> found ['commit <id of the merge>']
+  // h) the same as g) with `git config log.diffMerges off` in the repository -> the same result
+  // i) the path added in the root commit and deleted later, with `git config log.showRoot false` -> found ['commit <root>']
   // d) staged and present                       -> found ['working tree', 'index']
   // each: outcome not-started, reason no-round-due, reviewPath.path is the round's path, nothing started
 });
@@ -601,7 +619,8 @@ test('changes to the project make the run not clean and are listed', async () =>
   // c) the review staged           -> changed.review { path, index: true, commit: null }; NOT moved, moved === null, file still there and staged
   // d) the review committed        -> changed.head { from, to }, changed.review { path, index: true, commit: <to> }; not moved
   // h) the review committed on a new branch that the stand-in merges -> changed.review.commit is the adding commit
-  // i) the review added in a merge commit that the stand-in makes -> changed.review.commit is the merge
+  // i) the review added in a merge commit that the stand-in makes -> changed.review.commit is the merge,
+  //    also with `git config log.diffMerges off`
   // j) with a tag named main, the stand-in runs `git branch -m heads/main`: same commit, same status, same short name;
   //    changed.branch is { from: 'refs/heads/main', to: 'refs/heads/heads/main' }
   // k) before the run two files are renamed and the new names added with `git add -N`; the stand-in swaps the contents
@@ -610,9 +629,17 @@ test('changes to the project make the run not clean and are listed', async () =>
   // e) a new branch, same commit   -> changed.branch { from: 'refs/heads/main', to: 'refs/heads/other' }
   // f) a detached HEAD             -> changed.branch { from: 'refs/heads/main', to: null }
   // g) an untracked file removed   -> [{ line: '?? scratch.txt', change: 'removed' }]
+  // l) on Linux only (skipped elsewhere, with the reason): an untracked file whose name ends in the byte e9 is renamed
+  //    to the same name ending in e0 -> one record removed and one added, shown with \xe9 and \xe0
 });
 test('what was changed before the run and stayed is not listed', async () => {
   // an unstaged edit, a staged edit and an untracked file before the run: clean, changed empty
+});
+test('a review path that an ignore rule covers', async () => {
+  // `*.review-*.md` in .git/info/exclude, so that git status never lists the review:
+  // a) a clean run stays clean: changed is empty and the review is in place
+  // b) exit 7 with a valid approval: the file is moved, askSpec(r) then reports round 1 due and used 0
+  // c) exit 7 with the approval staged by `git add -f`, and d) committed: not moved, as without the rule
 });
 test('the move takes the review file and nothing else', async () => {
   // a) the stand-in makes a folder at the review path with other.txt in it and exits 7:
@@ -636,7 +663,7 @@ Expected: FAIL: `clean` is wrong or `moved` is `null`.
 
 - The reasons, each with a message that names the facts (the exit code, the signal, both closing lines, the state's review errors). A last message that starts with `skill-mismatch:` gives `refused` and not `no-closing-line`.
 - `changed`: work it out before any move. `review` is set when the round's path is in the index or a commit added it since the noted `HEAD` (`addedBy`).
-- The move, only after a run that is not clean, and only when both hold: `fs.lstatSync` shows a regular file at the path, and the status after the run has exactly the entry `?? <path>` for it. A folder, a link, a tracked or staged file and anything the harness is not sure of stays where it is. Then `fs.renameSync` into the log folder, with copy and unlink as the fallback for `EXDEV`. A failure of the move is caught: it adds the reason `move-failed` with the path and the error, leaves `moved` as `null`, and the result is returned and the lock released as always.
+- The move, only after a run that is not clean, and only when both hold: `fs.lstatSync` shows a regular file at the path, and `git --literal-pathspecs ls-files --others -z -- <path>` returns exactly that path. That query names an untracked file whether or not an ignore rule covers it, and names nothing once the file is staged or committed; the status listing is not used for this, because it leaves an ignored review out. A folder, a link, a tracked or staged file and anything the harness is not sure of stays where it is. Then `fs.renameSync` into the log folder, with copy and unlink as the fallback for `EXDEV`. A failure of the move is caught: it adds the reason `move-failed` with the path and the error, leaves `moved` as `null`, and the result is returned and the lock released as always.
 
 - [ ] **Step 4: Run all tests**
 
@@ -691,7 +718,10 @@ test('harness-ended: SIGTERM, SIGINT and SIGHUP end the group and still give a r
 });
 test('while the reviewer runs, a second author session sees run-in-progress and not the review', () => {
   // spawn the command line; the stand-in writes a valid approval, then waitFor a release file, then exits 7
-  // before the stand-in has written (it first waits for a second file) and once the review file exists, each time:
+  // the stand-in has waitBefore: <release 1>, then the review, then waitFor: <release 2>, then exit 7.
+  // When dir/ready-1 exists, assert that the review path is absent; make the competing calls below; create release 1;
+  // wait for the review file and assert that askSpec without the lock check (ownLockPid of the harness) calls it valid;
+  // make the competing calls again. t.after() creates both release files and calls fake.killAll(). Each time:
   // askSpec(r) and askPlan(r) both report 'run-in-progress', and a second call of the command line returns
   // not-started with run-in-progress, moves nothing, and fake.calls() stays 1
   // create the release file; the command exits 0 with clean false and reasons ['exit-code'], the review is moved,
