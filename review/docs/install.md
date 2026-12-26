@@ -136,6 +136,48 @@ codex plugin add superpowers@openai-curated-remote
 
 One official plugin is enough; `openai-curated-remote` is Codex's own channel and had the newer version. Not known: whether `add` works for a remote plugin after it was removed, and whether removing it had any effect beyond this machine. If the `add` fails, `codex plugin add superpowers@claude-plugins-official` is the other source.
 
+## Automatic mode
+
+With the mode `auto` for a phase, the author's session starts the reviewer itself, waits for it, takes the review and goes on to the next round. It does this through a script of the skill, called the harness here. In stage 2 the harness starts `codex` only. With `claude` as the reviewer, an `auto` phase runs as `manual`, and the session says so.
+
+The harness is built for Linux and macOS and is tested on Linux only so far. macOS is untested until the run there has been made; the tests of process groups, signals and file moves are the unverified part. On Windows the harness starts no reviewer.
+
+### What it needs
+
+- `codex` is on the `PATH` of the author's session and is logged in.
+- The fork is installed in Codex, and Codex's copy of the skill equals the checkout (see [Codex](#codex)).
+- The author's CLI can run a command in the background and is told when it ends, as Claude Code can. It is allowed to run `node <skill>/scripts/run-reviewer.cjs` that way, where `<skill>` is the `external-review` skill folder that the author's session uses.
+
+One run may take 30 minutes. To change that, set `timeoutMinutes`, a whole number of 1 or more, in `.superpowers.review.json`. It holds for every phase.
+
+### One loop per working tree
+
+One working tree carries one automatic loop at a time. While it runs, nobody else works there: no second loop, no other author session, no edits by hand. Loops that are to run side by side need a linked worktree each.
+
+### The lock
+
+While a reviewer runs, the harness holds the file `<git dir>/external-review.lock`, where `<git dir>` is what `git rev-parse --git-dir` prints in that working tree. It holds the harness's process id and the start time. The harness removes it when it ends, and replaces a lock whose process is gone.
+
+Remove it by hand only when a session reports `run-in-progress` and no reviewer is running: either the message says the lock cannot be read, or the process it names is not a `run-reviewer.cjs` (check with `ps -p <process id> -o args`). The message names the file to remove, which can also be `external-review.lock.claim`, left by a crash.
+
+### Logs and moved reviews
+
+Each run that starts the reviewer gets a new folder `external-review-run-…` in the system's temporary folder. It holds the reviewer's output (`events.jsonl`, `stderr.txt`, `last-message.txt`), and the session reports its path. After a run that was not clean, the harness moves the round's untracked review file into that folder too. The system may clear its temporary folder, so copy what you want to keep.
+
+### Limits
+
+These are accepted:
+
+- A later session does not know how an earlier run ended, so after a failed run whose stop you did not answer, a new session starts the round again without asking you.
+- A review that waits and that the state script calls valid is taken on your word, wherever it came from, also one you ran by hand in an `auto` phase or one that was finished after its harness was killed, and the session cannot tell you how that run ended.
+- One loop per working tree is a rule and not a lock: between two reviewer runs a second session can start a reviewer there, and then its run ends not clean or the first author's response becomes stale.
+- A harness that is killed outright, also because the author session dies, cannot clean up, so the reviewer can run on and a review file of a run that would not have been clean can stay.
+- What the reviewer staged or committed stays: the harness reports it and the author stops, but a later session reads a committed review like any other.
+- The comparison of the project before and after a run sees `HEAD` and what `git status` lists, so it misses a change to an ignored file, a further edit to a file that was already changed, and a file mode change that Git does not report.
+- A process that left the reviewer's process group is not ended or waited for, and can write after the harness has looked.
+- Of the reviewer's last message the harness judges the closing line and whether it is a `skill-mismatch` refusal, and nothing else.
+- The lock goes by the process id, so an id that the system has given to another process makes a dead harness look alive until that process ends or you remove the lock file.
+
 ## Repository scripts that are not for this
 
 `scripts/package-codex-plugin.sh` and `scripts/sync-to-codex-plugin.sh` belong to upstream's release process. The second one pushes a branch and opens a pull request in another repository. Neither is needed to install the fork, and neither should be run for it.
