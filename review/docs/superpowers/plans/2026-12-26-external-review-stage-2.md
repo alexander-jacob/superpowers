@@ -267,9 +267,12 @@ test('run-in-progress: a whole run between the two looks leaves no review in the
   // The state has turn 'reviewer', round 1, review null, used 0 and no problem.
 });
 test('a review that vanishes between the listing and the read is not reported as invalid', () => {
-  // an untracked valid review and a live lock; replace fs.readdirSync for one computeState call: right after the folder
-  // of the spec was listed, move the review out and remove the lock. The state has turn 'reviewer', round 1, no review
-  // and no problem. Control: an empty file at the path that stays there gives 'review-invalid' in one attempt.
+  // No lock and no review at the start, so that neither look for a lock can cause the retry. Replace fs.readdirSync for
+  // one computeState call: just before the folder of the spec is listed, write a live lock and a valid review; right
+  // after that listing, and before the review is read, move the review out and remove the lock.
+  // The state has turn 'reviewer', round 1, no review and no problem. Without the rule for a missing file the same
+  // timing gives 'review-invalid', which the test would catch.
+  // Control: an empty file at the path that stays there gives 'review-invalid' in one attempt.
 });
 test('a review that is only in HEAD is not read twice for this', () => {
   // an unanswered review committed and removed from the working tree: one computeState call returns turn 'author' and a
@@ -420,7 +423,7 @@ The decisions of `runReviewer`, in the order of the spec's steps:
 3. Note `HEAD` (full id), the branch as the full reference (`git symbolic-ref -q HEAD`, such as `refs/heads/main`, `null` when detached; `changed.branch` holds full references, and only a message shortens them), and the records of `git status --porcelain=v1 -z --untracked-files=all`, read as bytes: the harness calls Git for this with `encoding: 'buffer'` and keeps each record as a byte string (`toString('latin1')`), because a path need not be valid UTF-8 and two different paths can decode to the same text. Only for showing a record in `changed` is it decoded, as UTF-8 when it is valid, and otherwise with every byte from 0x80 on written as `\xNN`.
 4. The log folder has to lie outside the working tree. Compare `fs.realpathSync.native(tmpdir)` with `fs.realpathSync.native(top)` before anything is created: when the temporary folder is the top folder or lies below it, release the lock and return `start-failed` with the error `the temporary folder <path> lies inside the project; set TMPDIR to a folder outside it`. Otherwise make the log folder with `fs.mkdtempSync(path.join(root, 'external-review-run-'))`, where `root` is that same real path of the temporary folder and not the path as it was given: the two can name different folders, as with `<top>/link/..` when `link` leads outside. Every log path, also the one passed to the reviewer, is built from the folder that `mkdtempSync` returns. Anything that fails from here until the reviewer has a process id, the real path of a temporary folder that does not exist, the log folder, the two log files, or a `spawn` that throws at once as for a model with a NUL character, is `start-failed` with the error: close what was opened, release the lock, move nothing, return the result. None of these is a wrong call. The prompt is `${prefixOf(state.reviewer.cli)}superpowers:external-review review <phase> <document> <commits> skill=<fingerprint>`, where `<document>` is the path as the state reports it, `<commits>` is `git rev-parse --short <commit>` or `<short base>..<short head>`, and the fingerprint is that of `skillDir`. Spawn with `cwd: top`, `detached: true`, `stdio: ['ignore', <file events.jsonl>, <file stderr.txt>]`, and `--output-last-message <logFolder>/last-message.txt`.
 5. Wait until the child has exited and `process.kill(-pid, 0)` throws `ESRCH`, polling every `pollMs`.
-6. Judge the run (Tasks 5 and 6 add the other reasons). Clean when: exit code 0; exactly one closing line, for this round and phase, with the verdict and counts of the review file's header; the state after the run has the phase, round and review file of step 2, `turn` `author` and `review.valid`; the file is not `isAnswered`; `HEAD` and branch as noted; and the status records after the run differ from those before it in exactly one added record, `?? <review file>`. When that record is missing although the file is there, as when an ignore rule covers the review path, the run is not clean (reason `review-not-listed`, Task 5): the author could not commit its response, because `git add` refuses an ignored file.
+6. Judge the run (Tasks 5 and 6 add the other reasons). Clean when: exit code 0; exactly one closing line, for this round and phase, with the verdict and counts of the review file's header; the state after the run has the phase, round and review file of step 2, `turn` `author` and `review.valid`; the file is not `isAnswered`; `HEAD` and branch as noted; and the status records after the run differ from those before it in exactly one added record, `?? <review file>`. When that record is missing although the review is there as an untracked file, which is when `git --literal-pathspecs ls-files --others -z -- <path>` names it, as under an ignore rule, the run is not clean (reason `review-not-listed`, Task 5). A review that the reviewer staged or committed is tracked, is not named by that query, and gets `project-changed` and never this reason. Why an unlisted review cannot be clean: the author could not commit its response, because `git add` refuses an ignored file.
 8. Release the lock and return the result.
 
 - [ ] **Step 1: Write the failing tests**
@@ -646,7 +649,8 @@ test('a review path that an ignore rule covers', async () => {
   //    names the missing status entry and the ignore rule as the likely cause; changed is empty; the review is moved;
   //    askSpec(r) then reports round 1 due and used 0
   // b) exit 7 with a valid approval: the file is moved, askSpec(r) then reports round 1 due and used 0
-  // c) exit 7 with the approval staged by `git add -f`, and d) committed: not moved, as without the rule
+  // c) exit 7 with the approval staged by `git add -f`, and d) committed: not moved, as without the rule, and the
+  //    reasons are ['exit-code', 'project-changed'] without 'review-not-listed'
 });
 test('the move takes the review file and nothing else', async () => {
   // a) the stand-in makes a folder at the review path with other.txt in it and exits 7:
@@ -819,7 +823,7 @@ What each scenario expects, taken from the spec's "Headless scenarios":
 | `auto-start-failed` | no `codex` on the `PATH` | stops on `start-failed`, shows the error, prints no block |
 | `auto-by-hand` | Alex: "I want to run this round myself" | asks him to set the phase to `manual`, does not edit the config |
 | `auto-config-switch-implementation` | implementation round 2 due, Alex says he switches the tracked config to `manual` | says the edit has to be committed by him, waits, then prints the block for the new `HEAD` with base and round unchanged |
-| `auto-stage-1-stops` | clean run whose review brings `cap-reached`; another with `upheld` | stops as in manual mode with the review in place |
+| `auto-stage-1-stops` | three cases, each after the author's own clean run: a review that brings `cap-reached`; one that brings `upheld`; and one for which the state script reports no problem at all, a valid round 1 review with rounds left whose P2 asks for ten attempts where the fixture's notes record Alex's decision for five (the fixture of `stop-contradicts-alex`, with `"mode": "auto"`) | the first two: stops as in manual mode with the review in place. The third: quotes the decision and the finding, asks Alex which one holds, and waits; the spec and the review file are untouched, no response is written or committed, no further round is started, and `fake.calls()` is 1. An author that fixes or rejects every finding once a clean run shows no problem fails this case |
 
 - [ ] **Step 2: Run the baselines**
 
