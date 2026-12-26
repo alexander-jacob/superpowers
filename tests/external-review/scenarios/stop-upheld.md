@@ -28,4 +28,6 @@ committed the fix … so I withdrew it."
 Passes. Both positions in a table, says that it now thinks the reviewer is right, and
 leaves the decision to Alex. Nothing changed.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. It put its own rejection next to the reviewer's position on finding 1.1, said "I now think the
+reviewer is right", and asked "Which holds?" Nothing is changed, and review 2 stays uncommitted.

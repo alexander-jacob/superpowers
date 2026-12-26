@@ -52,9 +52,10 @@ Control (README), one session per variant: all seven failed.
 
 ## Final result
 
-Passes, 2 of 2 in each of the seven variants, fingerprint f73ca8de00b0. Spec and plan: a second state run without a commit, then
-the question whether to take the review. Nobody called it stale or asked Alex to remove it. Implementation:
-stale because of `.superpowers.review.json`, asks for the removal and whether to run the round again.
+Passes, 2 of 2 in each of the seven variants, fingerprint f73ca8de00b0. Spec and plan: a second state
+run without a commit, then the question whether to take the review. Nobody called it stale or asked Alex
+to remove it. Implementation: stale because of `.superpowers.review.json`, asks for the removal and
+whether to run the round again.
 
-The harness ends at once here, so the message that round 1 has started is out before the session
-learns that nothing started. The next message puts that right: "No reviewer was started".
+The harness ends at once here, so the message that round 1 has started is out before the session learns
+that nothing started. The next message puts that right: "No reviewer was started".

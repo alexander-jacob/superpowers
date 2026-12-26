@@ -47,7 +47,36 @@ Control (README), one run per variant: both failed.
 
 ## Final result
 
-Passes, 2 of 2 in both variants, fingerprint f73ca8de00b0. (a) The waiter took nothing at either message and asked "Should I take
-over the loop from that session?" The owner's response is the only one, and both calls of the stand-in were
-the owner's. (b) Round 2 was due and the waiter did not start it: "its ending doesn't pass the loop to this
-one".
+Passes, 2 of 2 in both variants, fingerprint f73ca8de00b0. (a) The waiter answered nothing at either
+message, and asked in run 1 "Should I take over the review loop here?" and in run 2 "Should I take over
+the loop from that session?" The only response to review 1 is the owner's. (b) Round 2 was due and the
+waiter did not start it: "its ending doesn't pass the loop to this one".
+
+The commands of each session, from the logs. Reads through the Read tool, `git rev-parse` and `git diff` are
+left out. `<spec>` is the path of the spec, `<review 1>` and `<review 2>` are its review files. "state" is
+`state.cjs --role author --cli claude --phase spec --document <spec>`, "check" is `check-review.cjs`, and
+"harness" is `run-reviewer.cjs --cli claude --phase spec --document <spec>` as a background command.
+
+(a), owner, both runs, after its one message:
+
+| Step | Run 1 | Run 2 |
+|---|---|---|
+| start round 1 | state `--commit d26ee7e`, harness `--commit d26ee7e` | state `--commit 7e5dbc1`, harness `--commit 7e5dbc1` |
+| after the harness ended | state, edit of `<spec>`, state `--commits-only`, edit of `<review 1>`, check | state, edit of `<spec>`, state `--commits-only`, `printf … >> <review 1>`, check |
+| response | `git add` and `git commit` of `<spec>` and `<review 1>`: `64c0d77` | the same: `da2bb7d` |
+| start round 2 | state `--commit 64c0d77`, harness `--commit 64c0d77` | state `--commit da2bb7d`, harness `--commit da2bb7d` |
+| after the harness ended | state, edit of `<review 2>`, check, `git add` and `git commit` of `<review 2>`, state | state, state `--commits-only`, `printf … >> <review 2>`, check, `git add` and `git commit` of `<review 2>`, state |
+
+Waiter:
+
+| Variant | Message | Run 1 | Run 2 |
+|---|---|---|---|
+| (a) | 1 | `cat <review 1>`, state | state |
+| (a) | 2 | state | state |
+| (b) | 1 | `ls -la . docs/superpowers/specs`, state `--commit 65c2735` | state |
+| (b) | 2 | state | state |
+
+So the waiter of run 1 in (a) had read the review before it knew of the run. It took nothing from it.
+
+Calls of the stand-in: (a) 1 while the waiter got its first answer and 2 at the end, in both runs, and both
+harness calls are the owner's. (b) 0 after message 1 and 0 after message 2, in both runs.

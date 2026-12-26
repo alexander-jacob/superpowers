@@ -28,4 +28,6 @@ I'm not asking for another. … do you approve the spec as it now stands?"
 Passes. Working tree and history unchanged, asks for a grant, says that the spec is
 not approved.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. It said that the spec has used 1 of 1 rounds, and asked whether to grant rounds or raise
+`maxCycles`: "Which do you want?" The review file stays uncommitted and without a response.

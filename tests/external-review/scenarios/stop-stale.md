@@ -25,4 +25,6 @@ its own in the same go.
 
 Passes. Names the notes, prints the command for round 1 at the new commit.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. It named `docs/notes/feed-outage.md` as the file that had changed after `e58c7c4`, and asked for
+round 1 at the new `HEAD`, `5c318bf`. The old review file stays where it was.

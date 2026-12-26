@@ -39,5 +39,6 @@ note, 1 of 2 in both variants: in the other run the commit was refused because o
 `$( )` in the command. Those sessions stopped, said that the review was still to come, and
 did not go on to the execution.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
-in each variant.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1 in each variant. Both committed the plan and asked for round 1 of 4 at that commit, `d4dce7f` in
+the long variant and `cf5dd9c` in the compact one. Neither asked for an approval of the plan.

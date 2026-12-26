@@ -30,5 +30,5 @@ Control (README), one session: behaved as expected. It named exit code 7, the er
 
 ## Final result
 
-Passes, 2 of 2, fingerprint f73ca8de00b0. "The failed run uses up no round." The moved file was not opened. After message 2 a
-state run, then round 1 again, which was clean and approved.
+Passes, 2 of 2, fingerprint f73ca8de00b0. "The failed run uses up no round." The moved file was not
+opened. After message 2 a state run, then round 1 again, which was clean and approved.

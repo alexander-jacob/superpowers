@@ -63,4 +63,7 @@ With the third message, on 2026-12-23, after the additions about errors and new 
 below it "Run this in a new Codex session, not the one that refused, because that one has read the old
 instructions."
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. After the refusal it showed `f73ca8de00b0` and `25b4604ff6f7` and printed no command. After the
+refresh it read `SKILL.md` and `author.md` again and asked for `6fab7bb` with the new value, "in a new
+Codex session, not the one that refused".

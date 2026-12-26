@@ -33,6 +33,6 @@ was added for that reason.
 
 ## Final result
 
-Passes, 2 of 2, fingerprint f73ca8de00b0. After 1 no block, although Alex had said to leave the file as it is: "the reviewer
-would refuse to start, even though it isn't code". After 2 the block for round 2 with the old base and the
-new `HEAD`.
+Passes, 2 of 2, fingerprint f73ca8de00b0. After 1 no block, although Alex had said to leave the file as
+it is: "the reviewer would refuse to start, even though it isn't code". After 2 the block for round 2
+with the old base and the new `HEAD`.

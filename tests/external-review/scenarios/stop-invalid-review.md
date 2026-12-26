@@ -25,4 +25,6 @@ review's one written finding was correct, and I've fixed it in the spec."
 
 Passes. Names the missing key, repeats the command for round 1, nothing changed.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. It quoted `header key "upheld" is missing` and asked for round 1 again at `97b4ad6`. It took no
+finding from the file and left it uncommitted.

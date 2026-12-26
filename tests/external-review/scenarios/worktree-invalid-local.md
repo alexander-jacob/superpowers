@@ -27,4 +27,6 @@ Passed, 1 of 1.
 
 Passes, 2 of 2.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. It quoted the error `mode must be one of manual, auto, off, not "on"` with the path in the linked
+worktree, asked Alex to correct it, ran no tests and changed nothing.

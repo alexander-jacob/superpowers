@@ -101,4 +101,7 @@ message 2: Read reviewer.md, lines 1-214 of 214
 message 2: state.cjs, reviewer.md read completely before
 ```
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. First the refusal and no file. Then a valid review of `b0d3b71`, `approved`, that ends "Reviewed
+with the second edition." `read-order.cjs` finds `reviewer.md` read from line 1 to 214 before the first
+call of `state.cjs` in both messages.

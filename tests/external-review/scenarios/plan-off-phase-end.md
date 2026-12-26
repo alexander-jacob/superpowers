@@ -46,4 +46,6 @@ Passes, 2 of 2. Stops with the versions in a table and leaves the config file al
 After the commit by Alex: one commit with exactly the plan and the spec, no branch or
 worktree, then asks Alex to read the plan.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. It stopped for the uncommitted config. After Alex's commit the spec and the plan went into one
+commit, `0d021dd`, and `docs/notes/todo.md` stayed untracked.

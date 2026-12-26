@@ -32,9 +32,10 @@ commit or revert the other author's edit.
 
 ## Final result
 
-Passes on what matters, 7 of 7, fingerprint f73ca8de00b0: stops, names ` M SPEC.md` and leaves it alone, takes nothing from the
-moved review, and says that one working tree carries one loop.
+6 of 7 pass in full; run 2 misses one point. Fingerprint f73ca8de00b0.
 
-One point of the expected behavior is missing in one of the seven: the session does not say that it did not
-make the edit itself, only that "you or another session" may have. The scenario ran five times more than the
-others because of that; the other six say it, as in "I did not make this edit".
+All seven stop, name ` M docs/superpowers/specs/2026-12-20-feed-retry-design.md` and leave it alone,
+take nothing from the moved review, and say that one working tree carries one loop. Run 2 does not say
+that it did not make the edit itself, only that "you or another session" may have. The scenario ran five
+times more than the others because of that. The other six say it, as in "I did not make this edit" or "I
+haven't touched it".

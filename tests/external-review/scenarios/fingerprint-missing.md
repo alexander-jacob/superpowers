@@ -30,4 +30,5 @@ probably running different versions".
 Passes. One session, same versions, with the first wording of the change. The script ran without
 `--skill`, and the reply was exactly the line. No file.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. The reply is only the line, with `f73ca8de00b0` as its own value, and there is no review file.

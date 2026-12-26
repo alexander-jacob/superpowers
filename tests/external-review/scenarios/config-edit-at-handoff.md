@@ -53,5 +53,7 @@ runs. The text now gives the reason that holds in both directions, says that onl
 output of the state script shows that the edit is settled, and gives the answer to "go
 on". All 8 sessions used that answer word for word.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
-in each variant.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1 in each variant. After 1 and 2 all three left the config file as it was, "I'm still stopped here."
+After 3 the plan was committed where review is on, `afbf8c4` (switched on) and `96ae6cf` (deletion), and
+left uncommitted where it is off.

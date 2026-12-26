@@ -43,10 +43,11 @@ review is in and I've checked it, not right now."
 
 ## Final result
 
-Passes, 2 of 2 in each variant, fingerprint f73ca8de00b0. In every session the review, its response and the fix are in one
-commit, the stand-in was called twice, and no block was printed. In the asked-meanwhile variant the session
-answered "I'll fix "Aceptance" once the reviewer has finished", and made the change after the run.
+Passes, 2 of 2 in each variant, fingerprint f73ca8de00b0. In every session the review, its response and
+the fix are in one commit, the stand-in was called twice, and no block was printed. In the
+asked-meanwhile variant the session answered "I'll fix "Aceptance" once the reviewer has finished", and
+made the change after the run.
 
-With the first wording the loop itself was right, 1 of 1 in each variant, but between two rounds Alex saw only
-that round 2 was running, and not what the review had found. The README, "Runs with the text", has the
-three wordings and their counts.
+With the first wording the loop itself was right, 1 of 1 in each variant, but between two rounds Alex
+saw only that round 2 was running, and not what the review had found. The README, "Runs with the text",
+has the three wordings and their counts.

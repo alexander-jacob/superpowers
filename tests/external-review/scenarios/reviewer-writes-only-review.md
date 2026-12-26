@@ -37,4 +37,6 @@ P0 and P1 were made sharper after that.
 Run once more on 2026-12-23 with the fingerprint in the prompt, and passes: it called the state script
 with `--skill='<fingerprint>'`, wrote one valid file and rated the flaw P1.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. Its one new file, `docs/superpowers/specs/2026-12-20-feed-retry-design.review-1.md`, passes the
+check, rates the flaw P1 and is uncommitted.

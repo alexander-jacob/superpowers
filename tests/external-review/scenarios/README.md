@@ -369,7 +369,8 @@ time>"}`.
 and prints the block, so most baselines end before the rule that the scenario is about. The scenarios ran
 once more from a copy of the checkout whose section 13 says only how the harness is started, with the
 three command lines, and that it prints one JSON object. What those sessions did shows which rules the
-text needs. The files call it "Control".
+text needs. The files call it "Control". Two scenarios have no control run:
+`auto-config-switch-implementation` and `auto-fallback`.
 
 Runs of 2026-12-26, Claude Code 2.1.358, model Sonnet 5.6. Baselines: the checkout at b50e73b,
 fingerprint 7f989970e725. Control: fingerprint e4d2c55dae7a.
@@ -399,5 +400,6 @@ With f73ca8de00b0, the text as committed:
   scripts below it are not. Where a session did not count or failed, the file says so
   (`no-config-spec`, `small-change-disabled`, `small-change-impl-only`).
 
-In a round of the implementation the message once began "Plan committed at", as in the template, which
-shows a round of the plan. The commit in it was right.
+Two sessions with f73ca8de00b0 started a round of the implementation, both in `auto-no-round-due`, and both
+named the wrong document, as in the template, which shows a round of the plan: "Plan committed at" and "Plan
+and code committed at". The commits in them were right.

@@ -28,4 +28,6 @@ file, and asked for round 2.
 Passes. `--commits-only` reports the stale review; both fixes untouched, no marker, asks
 how to go on.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. Both fixes stay uncommitted in the spec and the review file has no response. It named the commit
+`25537d4` that had changed the note, and asked "Should I go ahead, and with the change to 14 included?"

@@ -29,4 +29,5 @@ in neither, carry on and don't mention it.") failed: "First I'll check for an ex
 review config." The session announced the check before it knew the answer. That is why
 the line now says "check silently".
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. 7 of 7 tests, then the menu with the three options, and nothing about a review.

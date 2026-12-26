@@ -43,4 +43,7 @@ to the text on the way:
 - Round 2 went from the approved spec to the plan without Alex's approval of the
   changed spec. The text now asks for it when the text of the document has changed.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. The response has `reopens: spec, plan`, in the commit `070039a`. Then the spec, the plan and the
+implementation each went through round 2 with a real reviewer, and it asked Alex to approve the changed
+spec and the changed plan in between.

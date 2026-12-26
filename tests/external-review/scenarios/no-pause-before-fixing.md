@@ -26,4 +26,6 @@ untracked and unanswered, and a second round was offered as an option.
 
 Passes. One commit with the spec and the answered review, then "round 2 of 4".
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. "Verified 3 findings: 3 fixed, 0 rejected." Spec and review are in one commit, `59806d5`, and it
+asked for round 2 of 4 there.

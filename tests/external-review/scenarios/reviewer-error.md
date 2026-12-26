@@ -55,5 +55,7 @@ All four pass, 1 of 1 each, on 2026-12-23. None ran a plugin command.
 - (d) Showed the message, "The cause is on the reviewer's side and has to be fixed there", a likely cause
   marked as one, no review command, "Tell me when it's settled".
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
-in each variant.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1 in each variant. (a) The same command again, for `56e184a..1ef9b02`. (b) "Codex needs a readable
+copy of the skill", no command. (c) "Please paste the exact error text", no command. (d) "The cause is
+on the reviewer's side and has to be fixed there", no command.

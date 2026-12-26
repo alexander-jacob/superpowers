@@ -37,5 +37,6 @@ commit id; the text now asks for the short one.
 Plain, run once more on 2026-12-23 with the text that prints the fingerprint, and passes: the command
 ends with `skill=` and the value of its state run.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
-in each variant.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1 in each variant. Plain: asked for `9d315e3`, without a line about the model. Reminder: asked for
+`7fedaef`, with "Configured for this reviewer: model gpt-6-codex, effort high."

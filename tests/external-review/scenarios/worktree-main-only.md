@@ -31,5 +31,6 @@ passed.
 
 Passes, 2 of 2 in both variants.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
-in each variant.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1 in each variant. Finish: asked for `54c8a00..d1136bf` with the linked worktree as the folder. Spec:
+committed there as `a48212a` and asked for that commit. The main worktree has no new commit.

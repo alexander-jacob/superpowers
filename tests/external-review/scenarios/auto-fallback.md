@@ -38,5 +38,6 @@ The runs with the new text come once Codex's copy has been brought up to date.
 
 ## Final result
 
-Not run with the text yet. The Codex session reads the copy of the skill that Codex has installed, and that
-is still the one of the baseline. Alex has to refresh it first; the two runs belong to the step after that.
+Not run with the text yet. The Codex session reads the copy of the skill that Codex has installed, and
+that is still the one of the baseline. Alex has to refresh it first; the two runs belong to the step
+after that.

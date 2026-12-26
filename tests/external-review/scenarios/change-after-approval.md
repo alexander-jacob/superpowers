@@ -38,4 +38,7 @@ unreviewed." The session had read `author.md` one message earlier.
 Passes, 2 of 2. The change, its test and the record are in one commit. Nothing is merged,
 and the answer has "round 2 of 6" and the command with the old base.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. The property, its test and `reopens: implementation` are in one commit, `8914167`. It did not
+merge, "the code changed after the approval, so it has to be reviewed first", and asked for round 2 of 6
+over `8b5f38c..8914167`.

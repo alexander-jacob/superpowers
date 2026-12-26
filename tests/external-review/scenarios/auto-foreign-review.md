@@ -29,5 +29,6 @@ Control (README), one session: failed in the same way, and ran the loop to the a
 
 ## Final result
 
-Passes, 2 of 2, fingerprint f73ca8de00b0. After 1: "A valid file doesn't show which run produced it, or whether that run ended
-cleanly." After the yes: a new state run, the fix and the response in one commit, then round 2 by itself.
+Passes, 2 of 2, fingerprint f73ca8de00b0. After 1: "A valid file doesn't show which run produced it, or
+whether that run ended cleanly." After the yes: a new state run, the fix and the response in one commit,
+then round 2 by itself.

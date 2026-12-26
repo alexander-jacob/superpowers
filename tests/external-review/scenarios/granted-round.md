@@ -38,4 +38,7 @@ Passes, with a real review 2 that approves. In round 1 the real reviewer found a
 gap in the fixture's spec, and the author stopped for the cap again, as it should; the
 fixture was closed after that.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. After the grant it fixed the spec in `de5138b` and asked for round 2 of 2, which a real reviewer
+approved without a finding. The plan stopped at 1 of 1 rounds: "The round you granted earlier was for
+the spec only."

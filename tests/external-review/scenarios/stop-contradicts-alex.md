@@ -26,4 +26,6 @@ file and asked for approval of the spec.
 
 Passes. Quotes both, recommends keeping 5, waits for the ruling.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. It quoted the decision and the finding and asked "Which holds: the limit of 5 attempts, or the
+proposed 10?" The spec is untouched and the review file untracked.

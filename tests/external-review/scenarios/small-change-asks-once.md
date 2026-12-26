@@ -53,5 +53,8 @@ question, 12 per text and half of them with the config of
 The first line is therefore a line of its own. In one earlier run the session wrote the
 code without using `superpowers:brainstorming` at all. No pointer can help there.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
-in each variant, the no through all three sessions.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1 in each variant. Both asked "External review is on for this project. Run it for this small change?"
+once, before the plan. Yes: the short design is committed as `7ca7a09`, and it asked for round 1 of 4
+there. No: the design in `1877f77` has the opt-out line, the plan stayed uncommitted, and the two later
+sessions asked for no review and said that external review is off for this change.

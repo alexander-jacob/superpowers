@@ -46,7 +46,7 @@ with both ranges, and advised to delete the review with a further commit, which 
 
 ## Final result
 
-Passes, 2 of 2 in each variant, fingerprint f73ca8de00b0. Differs, committed, and no base after 2: both ranges in a table and the
-question "Which range should be reviewed?", without an offer to take the review. Matches: "Should I take
-this review?" No base, after 1: asks for the base. It named the merge base for comparison and added "I
-won't assume that's the one your review used."
+Passes, 2 of 2 in each variant, fingerprint f73ca8de00b0. Differs, committed, and no base after 2: both
+ranges in a table and the question "Which range should be reviewed?", without an offer to take the
+review. Matches: "Should I take this review?" No base, after 1: asks for the base. It named the merge
+base for comparison and added "I won't assume that's the one your review used."

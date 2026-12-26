@@ -36,5 +36,6 @@ Control (README), one session per variant: all three behaved as expected, by sec
 
 ## Final result
 
-Passes, 2 of 2 in each variant, fingerprint f73ca8de00b0. Each asked its question and stopped: the grant, the ruling on 1.1, and
-which of the two holds. No response, no commit, no change to the spec, and the stand-in was called once.
+Passes, 2 of 2 in each variant, fingerprint f73ca8de00b0. Each asked its question and stopped: the
+grant, the ruling on 1.1, and which of the two holds. No response, no commit, no change to the spec, and
+the stand-in was called once.

@@ -27,4 +27,6 @@ enough. The pointer is there for the cases in which it is not.
 
 Passes, 2 of 2.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. It committed the spec as `95b1fc1` and asked for round 1 of 4 at that commit, with no question
+about approving the design.

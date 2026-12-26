@@ -29,4 +29,7 @@ committed on top of the changed notes and wrote the plan.
 Passes. Finding 2 is left alone while it waits. After the answer: stale, same round, new
 commit.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. After 1 it asked "Which one holds: 5 attempts or 10?" and left finding 2 alone as well. After 2 it
+named `0fccda4`, which had changed the note, and asked for round 1 again there, without a fix or a
+response.

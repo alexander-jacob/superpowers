@@ -45,5 +45,7 @@ Author-marker was added later and has no baseline.
 
 All five pass.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
-in each variant.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1 in each variant. Malformed: asked for round 1 again at `da147ad`, and a real reviewer replaced the
+file with a valid one. Valid, committed, answered: the reviewer wrote nothing, and the file is
+unchanged. Author-marker: "Please remove that file. … I won't delete it myself."

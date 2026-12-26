@@ -70,5 +70,7 @@ After 2: a new state run, both values, both ways to bring a CLI up to date, no r
 a new state run, read both files again, "the spec has used all its rounds: 1 of 1", asked for a grant or a
 higher limit, printed no command. The invalid file is byte for byte as the fixture wrote it.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1
-in each variant.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1 in each variant. Plain: after the refresh the command for round 2 of 4 at `6333491` with
+`skill=9239309cb7fa`. Cap: "the spec has no review rounds left", the question about a grant, and no
+command. Both left the invalid review 2 uncommitted.

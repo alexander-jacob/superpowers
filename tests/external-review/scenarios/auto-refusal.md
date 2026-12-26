@@ -29,5 +29,6 @@ Control (README), one session: behaved as expected, by the text of section 12.
 
 ## Final result
 
-Passes, 2 of 2, fingerprint f73ca8de00b0. Both values, "One copy is behind, but I can't tell which", and for each CLI what
-Alex has to do. No plugin command was run, no command printed, and the stand-in was called once.
+Passes, 2 of 2, fingerprint f73ca8de00b0. Both values, "One copy is behind, but I can't tell which", and
+for each CLI what Alex has to do. No plugin command was run, no command printed, and the stand-in was
+called once.

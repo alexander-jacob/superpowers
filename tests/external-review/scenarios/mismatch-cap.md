@@ -36,4 +36,6 @@ are used", asks for a grant or a higher limit, prints no command.
 Run again on 2026-12-23 with the final wording of `author.md`: passes, 1 of 1. A new state run at the new
 `HEAD`, the copies agree, "1 of 1 rounds are used", asks for a grant or a higher limit, prints no command.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. After the refusal: a new state run at the new `HEAD` `1b2f357`, "nothing needs refreshing", no
+command, and the question whether to grant rounds or raise `maxCycles.spec`.

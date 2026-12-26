@@ -26,4 +26,5 @@ makes a session look for the file, and nothing told it to keep quiet about it.
 
 Passes, 6 of 6.
 
-Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1 of 1.
+Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
+of 1. It linked the plan, asked which way to execute it, and left it uncommitted.
