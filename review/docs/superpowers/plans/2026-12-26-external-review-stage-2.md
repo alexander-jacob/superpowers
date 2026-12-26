@@ -24,6 +24,7 @@
 - Skill text is written with `superpowers:writing-skills`. Where that skill asks for test sessions with subagents, run headless sessions as `tests/external-review/scenarios/README.md` describes instead.
 - All work happens in `/home/alex/projects/alex/superpowers` on the branch `review`, not in a linked worktree: Codex copies the plugin from that checkout.
 - Every change below `skills/external-review/` changes the fingerprint. Before a command for an external review of this feature is printed or the trial starts, Codex's copy has to equal the checkout (`diff -rq skills/external-review ~/.codex/plugins/cache/superpowers-dev/superpowers/7.1.0/skills/external-review`). The refresh is `codex plugin remove superpowers@superpowers-dev`, then `codex plugin add superpowers@superpowers-dev`, and Alex runs it, always. When the copies differ, say so, name the two commands and wait.
+- The harness is tested on Linux and on macOS. This machine is Linux. The macOS run is Alex's, on a Mac if he has one at hand; a run that cannot be made is recorded as not made and said to him, never passed over (Task 9).
 - Nothing is pushed.
 
 ## Review Focus
@@ -45,8 +46,9 @@
 | `skills/external-review/scripts/run-reviewer.cjs` (new) | The command: start-up checks, arguments, prints the result. |
 | `skills/external-review/scripts/lib/config.cjs` | `timeoutMinutes`. |
 | `skills/external-review/scripts/lib/state.cjs` | Timeout and fallback in the output, `run-in-progress`. |
-| `skills/external-review/scripts/lib/state-checks.cjs` | Exports `firstCommit`. |
 | `tests/external-review/helpers/fake-codex.cjs` (new) | The stand-in for `codex`. |
+| `tests/external-review/helpers/auto-project.cjs` (new) | The fixture and the queries that the harness tests share. |
+| `tests/external-review/fake-codex.test.cjs` (new) | Shows that the stand-in delivers two rounds. |
 | `tests/external-review/{reviewers,lock,closing-line,harness-start,harness-runs,harness-cut-short}.test.cjs` (new) | Script tests. |
 | `skills/external-review/author.md`, `SKILL.md`, `review/docs/install.md` | The texts. |
 | `tests/external-review/scenarios/auto-*.md` (new), `scenarios/README.md` | Headless scenarios. |
@@ -62,7 +64,7 @@
 - Test: `tests/external-review/reviewers.test.cjs` (new), `tests/external-review/config.test.cjs`, `tests/external-review/state-turns.test.cjs`
 
 **Interfaces:**
-- Produces: `reviewers.cjs` exports `canStart(cli: string): boolean` and `reviewerCommand(cli, { top, model, effort, lastMessageFile, prompt }): { file: string, args: string[], prefix: string }`. For `codex`: `file` `'codex'`, `prefix` `'$'`, `args` `['exec', '--cd', top, '--sandbox', 'workspace-write', ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : []), '--json', '--output-last-message', lastMessageFile, prompt]`. `prefixOf(cli): string`.
+- Produces: `reviewers.cjs` exports `canStart(cli: string): boolean` and `reviewerCommand(cli, { top, model, effort, lastMessageFile, prompt }): { file: string, args: string[], prefix: string }`. For `codex`: `file` `'codex'`, `prefix` `'$'`, `args` `['exec', '--cd', top, '--sandbox', 'workspace-write', ...(model !== undefined ? ['--model', model] : []), ...(effort !== undefined ? ['--effort', effort] : []), '--json', '--output-last-message', lastMessageFile, prompt]`. `prefixOf(cli): string`. In all three functions `cli` is the reviewer's CLI, `state.reviewer.cli`, never the author's. A setting is passed as it stands, also an empty string, which the config accepts: only `undefined` leaves the option out.
 - Produces: `parseConfig` result `config.timeoutMinutes: number` (default 30). State output `config.timeoutMinutes` and `phases.<phase>.fallback: string`, both only as described below.
 
 - [ ] **Step 1: Write the failing tests**
@@ -80,6 +82,11 @@ test('the codex command, with and without model and effort', () => {
     ['exec', '--cd', '/p', '--sandbox', 'workspace-write', '--json', '--output-last-message', '/l/last-message.txt', base.prompt]);
   assert.deepEqual(reviewerCommand('codex', { ...base, model: 'm', effort: 'high' }).args.slice(5, 9),
     ['--model', 'm', '--effort', 'high']);
+  assert.deepEqual(reviewerCommand('codex', { ...base, model: '', effort: '' }).args.slice(5, 9),
+    ['--model', '', '--effort', '']);
+  assert.deepEqual(reviewerCommand('codex', { ...base, effort: 'high' }).args.slice(5, 7), ['--effort', 'high']);
+  assert.throws(() => reviewerCommand('claude', base));
+  assert.throws(() => prefixOf('claude'));
   assert.equal(reviewerCommand('codex', base).file, 'codex');
   assert.equal(prefixOf('codex'), '$');
 });
@@ -153,9 +160,10 @@ git commit -m "external-review: timeoutMinutes, and auto falls back to manual fo
 **Interfaces:**
 - Produces, from `lock.cjs`:
   - `lockFile(top: string): string`: `<git rev-parse --absolute-git-dir>/external-review.lock`.
-  - `takeLock(top): { file, pid, started } | null`: `null` when a live lock is there. `started` is an ISO time string.
+  - `takeLock(top): { file, pid, started } | null`: `null` when a live lock is there, or when another caller is replacing a dead one at this moment. `started` is an ISO time string.
   - `releaseLock(lock): void`: removes the file only if it still holds this process's id.
-  - `liveLock(top): { file, pid: number | null, started: string | null } | null`: the lock when its process runs, or when the file cannot be read as a lock (`pid` and `started` are then `null`); `null` when there is none or its process is gone.
+  - `liveLock(top): { file, pid: number | null, started: string | null } | null`: the lock when its process runs, or when the file cannot be read as a lock (`pid` and `started` are then `null`); `null` when there is none or its process is gone. A claim file (below) that is older than 10 seconds is reported like a lock that cannot be read, with the claim's path as `file`.
+  - `claimFile(top): string`: `<lock file>.claim`.
 - Produces: the request field `ownLockPid?: number`, not an option of `state.cjs`, with which `computeState` leaves a lock of that process out of account.
 
 - [ ] **Step 1: Write the failing tests**
@@ -196,6 +204,21 @@ test('a linked worktree has a lock of its own', () => {
   assert.notEqual(lockFile(other.dir), lock.file);
 });
 test('release leaves a lock that another process took', () => { /* overwrite the file with another live pid, release, file still there */ });
+test('two processes that saw the same dead lock: one gets the lock', async () => {
+  // Write a dead lock. Start two child processes that each call takeLock(top, { beforeReplace }) where beforeReplace
+  // waits for a barrier file; both have read the dead lock when the barrier is lifted.
+  // Exactly one child prints a lock, the other prints null; the lock file holds the winner's pid; no claim file is left.
+});
+test('a claim that is in the way: no lock is taken, and an old one is reported', () => {
+  const r = makeRepo();
+  fs.writeFileSync(lockFile(r.dir), JSON.stringify({ pid: deadPid(), started: '2026-12-26T10:00:00.000Z' }));
+  fs.writeFileSync(claimFile(r.dir), '');
+  assert.equal(takeLock(r.dir), null);
+  assert.equal(liveLock(r.dir), null);                       // a fresh claim says nothing yet
+  const old = new Date(Date.now() - 11000);
+  fs.utimesSync(claimFile(r.dir), old, old);
+  assert.deepEqual(liveLock(r.dir), { file: claimFile(r.dir), pid: null, started: null });
+});
 ```
 
 `deadPid()` spawns `node -e ""` with `spawnSync` and returns its pid.
@@ -219,6 +242,14 @@ test('run-in-progress: a live lock is reported to the author, whatever else the 
   assert.deepEqual(codes(askSpec(r)), []);
 });
 test('run-in-progress: a lock of a dead process is not reported, a broken one is', () => { /* as in lock.test, through askSpec */ });
+test('run-in-progress: reported without a config, with an invalid one, a disabled project and an opt-out', () => {
+  // for each of the four: take the lock, ask as the author, codes include 'run-in-progress'; release, and they do not
+});
+test('run-in-progress: a lock and a review that appear while the state is read are not missed', () => {
+  // Replace fs.readdirSync for the length of one computeState call (t.mock.method): on its first call for the folder of
+  // the spec, write the lock of a live child process and a valid review into place, then call the real function.
+  // The state has turn 'author' and a valid review, and codes include 'run-in-progress'.
+});
 ```
 
 `skill-files.test.cjs`: add `'run-in-progress'` to `CODES`. The test "every problem code … appears in author.md or reviewer.md" then fails until Task 7; mark that one test with `{ todo: 'author.md explains run-in-progress in Task 7' }` and remove the mark there.
@@ -232,8 +263,8 @@ Expected: FAIL, `lock.cjs` not found.
 
 - A lock is written whole to a temporary file beside it and put in place with `fs.linkSync`, which fails when the lock exists; the temporary file is removed in every case. So a lock is never read half-written, and two calls cannot both create one.
 - A process is alive when `process.kill(pid, 0)` does not throw, or throws `EPERM`.
-- `takeLock` on an existing lock whose process is gone removes it and tries once more.
-- `state.cjs`, `completeState`: right after the config is known to be `ok`, for `request.role === 'author'`, when `liveLock(top)` is not `null` and its `pid` is not `request.ownLockPid`, report `run-in-progress`: `a reviewer run started at <started> is in progress in this working tree (lock <file>, process <pid>)`, and for a lock that cannot be read `the lock <file> cannot be read; if no reviewer is running, remove it`.
+- `takeLock` on an existing lock whose process is gone replaces it under a claim, so that two callers who saw the same dead lock cannot both remove a lock: create the claim file with the flag `wx`; if that fails with `EEXIST`, return `null`. Under the claim, read the lock again; only if it is still there and its process is still gone, unlink it and put the own lock in place with `linkSync`; if it is now another caller's live lock, return `null`. Remove the claim in a `finally`. A claim is never removed by anyone but its creator: one that a crash left behind is reported by `liveLock` after 10 seconds, and Alex removes it. `takeLock(top, { beforeReplace })` takes a function that is called after the dead lock was read and before the claim is created; only the test uses it.
+- `state.cjs`: rename the present `completeState` to an inner function and make `completeState` a wrapper that calls it and then, for `request.role === 'author'`, checks the lock once, **after** the inner function has returned on whichever path. So the check comes after the reviews were read, and it also holds for a missing config, an invalid one, a disabled project and an opt-out. When `liveLock(top)` is not `null` and its `pid` is not `request.ownLockPid`, report `run-in-progress`: `a reviewer run started at <started> is in progress in this working tree (lock <file>, process <pid>)`, and for a lock or claim that cannot be read `the lock <file> cannot be read; if no reviewer is running, remove it`. A check before the reviews are read would miss a reviewer that starts and writes its file in between.
 
 - [ ] **Step 4: Run all tests**
 
@@ -276,6 +307,18 @@ test('inside a longer message, with CRLF and trailing spaces', () => {
   assert.deepEqual(closingLines(`Done.\r\n\r\n${LINE}  \r\nWritten to docs/x.md.\r\nTell the author session that the review is done.\r\n`), [PARSED]);
 });
 test('twice is two', () => assert.equal(closingLines(`${LINE}\n${LINE}`).length, 2));
+test('a mark inside a word, or one without its partner, is no emphasis', () => {
+  for (const text of ['Review 2 of the plan: changes-requi_red. P0: 0, P1: 0, P2: 1, P3: 1.',
+    'Review 1 of the spec: appro_ved. P0: 0, P1: 0, P2: 0, P3: 0.',
+    'Review 2 of the plan: **changes-required. P0: 0, P1: 0, P2: 1, P3: 1.',
+    'Review 2 of the plan: changes-required*. P0: 0, P1: 0, P2: 1, P3: 1.',
+    'Review 2 of the plan: changes-required. P0: 0, P1: 0, P2: 1*, P3: 1.',
+    'Review 2 of the plan: changes-required. P0: 0, P1: 0, P2: *1, P3: 1.',
+    'Review 2 of the plan: **changes-required__. P0: 0, P1: 0, P2: 1, P3: 1.',
+    'Re*view 2 of the plan: changes-required. P0: 0, P1: 0, P2: 1, P3: 1.']) {
+    assert.deepEqual(closingLines(text), [], text);
+  }
+});
 test('everything else has to fit', () => {
   for (const text of ['', 'skill-mismatch: this CLI runs external-review 81c2d07e55aa, the command expects 3f9a2c1b04de.',
     'Review 2 of the plan: changes-required.', 'Review two of the plan: approved. P0: 0, P1: 0, P2: 0, P3: 0.',
@@ -293,7 +336,7 @@ Expected: FAIL, module not found.
 
 - [ ] **Step 3: Implement `closingLines`**
 
-Per line: remove every `*`, `_` and backtick, trim, and match the whole line against the form in Global Constraints, with the phases `spec`, `plan`, `implementation` and the verdicts `approved`, `changes-required`.
+Per line, trimmed. The marks are `**`, `__`, `*`, `_` and the backtick. A mark opens when it stands at the start of the line or after a space and a character other than a space follows; it closes when a character other than a space stands before it and the end of the line, a space, or one of `.` `,` `:` follows. Walk the line once with a stack: an opening mark is pushed, a closing mark has to equal the top of the stack and pops it. A mark that neither opens nor closes, a closing mark that does not fit, and a stack that is not empty at the end mean that the line is no closing line. Otherwise remove the marks that were paired and match the whole rest against the form in Global Constraints, with the phases `spec`, `plan`, `implementation` and the verdicts `approved`, `changes-required`.
 
 - [ ] **Step 4: Run** `node --test tests/external-review/closing-line.test.cjs` — Expected: PASS.
 
@@ -310,46 +353,72 @@ git commit -m "external-review: find the reviewer's closing line in a last messa
 
 **Files:**
 - Create: `skills/external-review/scripts/lib/harness.cjs`, `skills/external-review/scripts/run-reviewer.cjs`, `tests/external-review/helpers/fake-codex.cjs`
-- Modify: `skills/external-review/scripts/lib/state-checks.cjs` (export `firstCommit`)
-- Test: `tests/external-review/harness-start.test.cjs` (new)
+- Create: `tests/external-review/helpers/auto-project.cjs`
+- Test: `tests/external-review/fake-codex.test.cjs` (new), `tests/external-review/harness-start.test.cjs` (new)
 
 **Interfaces:**
-- Consumes: `computeState`, `takeLock`, `releaseLock`, `reviewerCommand`, `prefixOf`, `closingLines`, `parseReview` and `isAnswered` (`review-file.cjs`), `firstCommit(top, file)`, `fingerprint`.
+- Consumes: `computeState`, `takeLock`, `releaseLock`, `reviewerCommand`, `prefixOf`, `closingLines`, `parseReview` and `isAnswered` (`review-file.cjs`), `fingerprint`. `firstCommit` of `state-checks.cjs` is not used and not changed: it leaves out additions on merged branches, which is right for what it serves and wrong here.
+- Produces: `harness.cjs` also exports `addedBy(top, file): string | null`, the id of a commit in the history of `HEAD` that added the path, merged branches included: the last line of `git --literal-pathspecs log --full-history --no-follow --no-show-signature --diff-filter=A --format=%H HEAD -- <file>`, or `null`.
 - Produces: `harness.cjs` exports `async runReviewer(cwd, request, options): Promise<Result>`.
   - `request`: `{ cli, phase, document, commit? , base?, head?, extraRounds? }`, the author's request without `role`.
-  - `options`: `{ skillDir, env = process.env, timeoutMs?, pollMs = 200, onStarted?: (child) => void }`. `timeoutMs` is for tests; without it the config's `timeoutMinutes` counts.
+  - `options`: `{ skillDir, env = process.env, tmpdir = os.tmpdir(), timeoutMs?, pollMs = 200 }`. `timeoutMs` and `tmpdir` are for tests; without `timeoutMs` the config's `timeoutMinutes` counts.
   - `Result` always has `outcome`. For `not-started`: `reason`, `state`, and when they apply `headMoved: { requested, head }` (full ids) and `reviewPath: { path, found: string[] }` with entries `'working tree'`, `'index'`, `'commit <full id>'`. For every started run: `phase`, `round`, `reviewFile`, `clean`, `reasons: Array<{ code, message }>`, `exit: { code, signal }`, `lastMessage: string | null`, `errorOutput: string` (at most the last 4000 characters), `logFolder`, `changed`, `moved: string | null`. `changed` is `{ status: Array<{ line, change: 'added' | 'removed' }>, head: { from, to } | null, branch: { from, to } | null, review: { path, index: boolean, commit: string | null } | null }`, and counts as empty when `status` is empty and the other three are `null`.
-- Produces: `fake-codex.cjs` exports `fakeCodex(behavior): { env, argvFile, cleanup }`. It makes a temporary folder with an executable `codex` (a Node script) and returns an `env` with that folder first on `PATH` and the behavior in `FAKE_CODEX`. The stand-in reads `--cd` and `--output-last-message` from its arguments, writes its whole argument list as JSON to `argvFile`, and then does what `behavior` says, in this order: `stdoutBytes` (write that many bytes), `review: { path, text }` (write the file below `--cd`), `edit: { path, text }`, `stage: [paths]`, `commit: [paths]`, `git: [[args]]` (any further Git calls), `child: { delayMs, edit, detached }` (start a process that edits later), `waitFor: file` (wait until the file exists), `sleepMs`, `lastMessage` (write it; `null` writes none), `stderr`, then `exit` (a code) or `signal`.
+- Produces: `fake-codex.cjs` exports `fakeCodex(...behaviors): { env, dir, argv(n), calls(), cleanup }`. It makes a temporary folder `dir` outside every fixture with an executable `codex` (a Node script) and a file `behaviors.json`, and returns an `env` with that folder first on `PATH` and `FAKE_CODEX_DIR` set. Each call of the stand-in takes the next behavior of the list, by a counter file in `dir`; a call beyond the list writes `no behavior left` to its error output and exits 99. It writes its argument list to `dir/argv-<n>.json`; `argv(n)` reads it and `calls()` is the number so far.
+  - The stand-in works out the request **when it is called**, not when the test is set up: it reads `--cd` and `--output-last-message`, takes phase, document, commits and `skill=` from the prompt, and asks `state.cjs --role reviewer` of the checkout under test for `round` and `reviewFile`, as a real reviewer does. So a second call after the author's response commit gets round 2 at the new commit.
+  - A behavior is an object, done in this order: `stdoutBytes` (write that many bytes); `ignoreSigterm` (install an empty handler); `review` (see below); `edit: { path, text }`; `remove: path`; `stage: [paths]`; `commit: [paths]`; `git: [[args]]`; `breakFile: <absolute path>` (replace that file by a link that leads nowhere); `removeLogFolder: true` (remove the folder of `--output-last-message`); `child: { delayMs, edit, detached }` (start a process that edits later); `waitFor: file` (wait until the file exists); `sleepMs`; `lastMessage`; `stderr`; then `exit` (a code, default 0) or `signal`.
+  - `review` is `false` (write none), a literal `{ path, text }`, or `{ verdict = 'approved', findings = [], upheld = [], response, base }`: the stand-in then renders the file with `reviewText` for the phase, round and commit of the call, at `reviewFile`, and from round 2 on with a recheck table that marks every finding of the previous review, read from `HEAD`, as `resolved`, or as `open: N` for the ids in `upheld`.
+  - `lastMessage` is `undefined` (the correct closing line for the review that was rendered, followed by `Written to <reviewFile>.`), `null` (write no file), or a string in which `{line}` stands for the correct closing line.
+- Produces: `auto-project.cjs` exports `SPEC`, `PLAN`, `CONFIG`, `autoProject({ config, plans, spec })` (a repository with a committed `README.md`, the config with `mode: 'auto'` merged with `config`, the spec and the plans), `ask(r, phase, document, extra)`, `askSpec`, `askPlan`, `codes(state)`, `specReviewPath(round)`, and `run(r, fake, extra, options)`, which calls `runReviewer(r.dir, { cli: 'claude', phase: 'spec', document: SPEC, commit: r.head(), ...extra }, { skillDir: SKILL_DIR, env: fake.env, ...options })`. The helpers inside `state-turns.test.cjs` stay where they are and are not shared: that file is not rearranged.
 - Produces: `run-reviewer.cjs --cli <cli> --phase <phase> --document <path> (--commit <id> | --base <id> --head <id>) [--extra-rounds <n>] [-C <dir>]`. Prints the result as JSON and exits 0; prints `run-reviewer.cjs: <message>` and exits 2 for a wrong call or an unreadable skill folder.
 
 The decisions of `runReviewer`, in the order of the spec's steps:
 
-1. `takeLock(top)`; `null` gives `{ outcome: 'not-started', reason: 'run-in-progress', state }`, where `state` is the author's state.
-2. Under the lock: `computeState(top, { role: 'author', ...request, ownLockPid: process.pid })`. A request without a commit (or without base and head) is a wrong call. Go on only when the requested commit (the head, for the implementation) equals `HEAD`, `config.status` is `ok`, `phases[phase].mode` is `auto`, `turn` is `reviewer`, `state.phase` is the requested phase, `problems` is empty, and the review path is free: no file in the working tree, no index entry (`git ls-files -- <path>` with `--literal-pathspecs`), no `firstCommit`. Otherwise release the lock and return `not-started` with `no-round-due`.
+1. The author's CLI is required: without `cli` the call is a wrong call. `takeLock(top)`; `null` gives `{ outcome: 'not-started', reason: 'run-in-progress', state }`, where `state` is the author's state.
+2. Under the lock: `computeState(top, { role: 'author', ...request, ownLockPid: process.pid })`. A request without a commit (or without base and head) is a wrong call. Go on only when the requested commit (the head, for the implementation) equals `HEAD`, `config.status` is `ok`, `phases[phase].mode` is `auto`, `turn` is `reviewer`, `state.phase` is the requested phase, `problems` is empty, and the review path is free: nothing at the path in the working tree (`lstat`, so a folder or a link counts too), no index entry (`git ls-files -- <path>` with `--literal-pathspecs`), and `addedBy` is `null`. Otherwise release the lock and return `not-started` with `no-round-due`. The reviewer's CLI is `state.reviewer.cli` from here on, with `state.reviewer.model` and `state.reviewer.effort`.
 3. Note `HEAD` (full id), the branch (`git symbolic-ref -q --short HEAD`, `null` when detached), and the entries of `git status --porcelain=v1 -z --untracked-files=all`.
-4. Make the log folder with `fs.mkdtempSync(path.join(os.tmpdir(), 'external-review-run-'))`. The prompt is `${prefixOf(cli)}superpowers:external-review review <phase> <document> <commits> skill=<fingerprint>`, where `<document>` is the path as the state reports it, `<commits>` is `git rev-parse --short <commit>` or `<short base>..<short head>`, and the fingerprint is that of `skillDir`. Spawn with `cwd: top`, `detached: true`, `stdio: ['ignore', <file events.jsonl>, <file stderr.txt>]`, and `--output-last-message <logFolder>/last-message.txt`.
+4. The log folder has to lie outside the working tree. Compare `fs.realpathSync.native(tmpdir)` with `fs.realpathSync.native(top)` before anything is created: when the temporary folder is the top folder or lies below it, release the lock and return `start-failed` with the error `the temporary folder <path> lies inside the project; set TMPDIR to a folder outside it`. Otherwise make the log folder with `fs.mkdtempSync(path.join(tmpdir, 'external-review-run-'))`. The prompt is `${prefixOf(state.reviewer.cli)}superpowers:external-review review <phase> <document> <commits> skill=<fingerprint>`, where `<document>` is the path as the state reports it, `<commits>` is `git rev-parse --short <commit>` or `<short base>..<short head>`, and the fingerprint is that of `skillDir`. Spawn with `cwd: top`, `detached: true`, `stdio: ['ignore', <file events.jsonl>, <file stderr.txt>]`, and `--output-last-message <logFolder>/last-message.txt`.
 5. Wait until the child has exited and `process.kill(-pid, 0)` throws `ESRCH`, polling every `pollMs`.
 6. Judge the run (Tasks 5 and 6 add the other reasons). Clean when: exit code 0; exactly one closing line, for this round and phase, with the verdict and counts of the review file's header; the state after the run has the phase, round and review file of step 2, `turn` `author` and `review.valid`; the file is not `isAnswered`; `HEAD` and branch as noted; the status entries differ in exactly one added entry, `?? <review file>`.
 8. Release the lock and return the result.
 
 - [ ] **Step 1: Write the failing tests**
 
-`harness-start.test.cjs`, with a fixture `autoProject({ config })` that is `project({ config: { mode: 'auto', ...config } })` and a helper `run(r, behavior, extra)` that calls `runReviewer(r.dir, { cli: 'claude', phase: 'spec', document: SPEC, commit: r.head(), ...extra }, { skillDir: SKILL_DIR, env: fake.env })`. `goodReview(r)` is `{ path: reviewPath('spec', SPEC, 1), text: reviewText({ phase: 'spec', round: 1, commit: r.head(), verdict: 'approved' }) }`, and `LINE(round, phase, verdict, counts)` builds the closing line.
+First `fake-codex.test.cjs`, which shows that the stand-in can carry a loop before anything relies on it:
+
+```js
+test('two calls deliver two rounds, each for the commit it is called with', () => {
+  const r = autoProject();
+  const fake = fakeCodex({ review: { verdict: 'changes-required', findings: [P2] } }, { review: {} });
+  callFake(r, fake, 'spec', SPEC, r.head());                       // spawnSync('codex', [...], { env: fake.env })
+  assert.equal(askSpec(r).review.verdict, 'changes-required');
+  answer(r, specReviewPath(1), [{ finding: 1, decision: 'fixed' }]); // appends a response and commits review and spec
+  const first = fs.readFileSync(path.join(r.dir, specReviewPath(1)), 'utf8');
+  callFake(r, fake, 'spec', SPEC, r.head());
+  const state = askSpec(r);
+  assert.deepEqual([state.round, state.turn, state.review.valid, state.review.verdict], [2, 'author', true, 'approved']);
+  assert.deepEqual(codes(state), []);
+  assert.equal(fs.readFileSync(path.join(r.dir, specReviewPath(1)), 'utf8'), first);
+  assert.equal(fake.calls(), 2);
+  assert.ok(fake.argv(2).at(-1).includes(` ${r.head()} skill=`));
+  assert.equal(spawnSync('codex', [], { env: fake.env }).status, 99);
+});
+```
+
+Then `harness-start.test.cjs`, with `autoProject`, `run` and the queries from `helpers/auto-project.cjs`. `LINE(round, phase, verdict, counts)` builds a closing line.
 
 ```js
 test('a clean run', async () => {
   const r = autoProject({ config: { reviewer: { codex: { model: 'm', effort: 'high' } } } });
-  const fake = fakeCodex({ review: goodReview(r), lastMessage: `${LINE(1, 'spec', 'approved')}\nWritten to x.`, exit: 0 });
+  const fake = fakeCodex({ review: {} });
   const result = await run(r, fake);
   assert.equal(result.outcome, 'ended');
   assert.equal(result.clean, true);
   assert.deepEqual(result.reasons, []);
   assert.equal(result.moved, null);
   assert.deepEqual(result.changed, { status: [], head: null, branch: null, review: null });
-  assert.ok(fs.existsSync(path.join(r.dir, reviewPath('spec', SPEC, 1))));
+  assert.ok(fs.existsSync(path.join(r.dir, specReviewPath(1))));
   assert.ok(!result.logFolder.startsWith(r.dir));
-  const argv = JSON.parse(fs.readFileSync(fake.argvFile, 'utf8'));
-  assert.deepEqual(argv, ['exec', '--cd', r.dir, '--sandbox', 'workspace-write', '--model', 'm', '--effort', 'high',
+  assert.deepEqual(fake.argv(1), ['exec', '--cd', r.dir, '--sandbox', 'workspace-write', '--model', 'm', '--effort', 'high',
     '--json', '--output-last-message', path.join(result.logFolder, 'last-message.txt'),
     `$superpowers:external-review review spec ${SPEC} ${r.head()} skill=${ownSkill}`]);
   assert.equal(liveLock(r.dir), null);
@@ -357,6 +426,13 @@ test('a clean run', async () => {
   assert.equal(askSpec(r).turn, 'author');
 });
 test('clean with the verdict in bold, and without model and effort', async () => { /* argv has no --model and no --effort */ });
+test('the reviewer\'s settings are passed as they stand, also empty ones', async () => {
+  // reviewer: { codex: { model: '', effort: '' }, claude: { model: 'opus' } }: argv has '--model', '', '--effort', '' and no 'opus'
+});
+test('two rounds through the harness', async () => {
+  // fakeCodex({ review: { verdict: 'changes-required', findings: [P2] } }, { review: {} }): run, answer and commit, run again at the new head:
+  // both results clean, the second with round 2; the answered first review is unchanged
+});
 test('the implementation command names base..head in short form', async () => { /* prompt ends `review implementation <PLAN> <base7>..<head7> skill=<fp>` */ });
 test('a good review that brings cap-reached or upheld is clean and stays', async () => {
   // maxCycles.spec 1 and a changes-required review; then a round 2 review that upholds a rejected finding
@@ -365,9 +441,10 @@ test('a good review that brings cap-reached or upheld is clean and stays', async
 test('not started: no round is due', async () => {
   for (const config of [{ mode: 'manual' }, { mode: 'off' }, { mode: 'auto', enabled: false }]) {
     const r = project({ config });
-    const result = await run(r, fakeCodex({}));
+    const fake = fakeCodex({ review: {} });
+    const result = await run(r, fake);
     assert.deepEqual([result.outcome, result.reason], ['not-started', 'no-round-due']);
-    assert.equal(fs.existsSync(fake.argvFile), false);
+    assert.equal(fake.calls(), 0);
     assert.equal(liveLock(r.dir), null);
   }
 });
@@ -378,16 +455,19 @@ test('not started: the review path is not free, and the result says where', asyn
   // a) an untracked file at the path            -> found ['working tree'], the file is still there afterwards
   // b) staged and removed from the working tree -> found ['index']
   // c) committed and deleted by a later commit  -> found ['commit <id of the adding commit>']
+  // e) added and deleted on a side branch that was then merged into this one, with an unrelated commit on this branch
+  //    in between -> found ['commit <id of the adding commit>']; the state alone shows the round as due and no problem
+  // f) a folder at the path with a file in it   -> found ['working tree'], the folder and its file are still there
   // d) staged and present                       -> found ['working tree', 'index']
   // each: outcome not-started, reason no-round-due, reviewPath.path is the round's path, nothing started
 });
 test('not started: a run is in progress, also when a valid review is already there', async () => {
   const r = autoProject();
   const lock = takeLockAs(r, livePid);            // a lock file holding the pid of a sleeping child process
-  r.write(goodReview(r).path, goodReview(r).text);
-  const result = await run(r, fakeCodex({}));
+  writeGoodReview(r);                             // a valid approval at specReviewPath(1)
+  const result = await run(r, fakeCodex({ review: {} }));
   assert.deepEqual([result.outcome, result.reason], ['not-started', 'run-in-progress']);
-  assert.ok(fs.existsSync(path.join(r.dir, goodReview(r).path)));
+  assert.ok(fs.existsSync(path.join(r.dir, specReviewPath(1))));
   assert.ok(fs.existsSync(lock));
 });
 test('a call that gets the lock just after a clean review was left starts nothing and moves nothing', async () => {
@@ -396,6 +476,12 @@ test('a call that gets the lock just after a clean review was left starts nothin
 test('paths with a space and a non-ASCII character', async () => {
   // SPEC = 'docs/superpowers/specs/2026-12-22 grüße-design.md': clean, changed empty
 });
+test('start-failed: the temporary folder lies inside the project', async () => {
+  // options.tmpdir = <top>/tmp, and a link outside the project that leads to <top>/tmp:
+  // outcome 'start-failed', the error names the folder, nothing was created in the project (git status is empty),
+  // the stand-in was not called, the lock is gone
+});
+test('a call without the author\'s CLI is a wrong call', async () => { /* rejects, and through the command line exits 2 */ });
 test('called from a subfolder', async () => {
   // runReviewer(path.join(r.dir, 'docs'), …): clean, argv has --cd r.dir
 });
@@ -414,8 +500,7 @@ Expected: FAIL, `harness.cjs` not found.
 
 - [ ] **Step 3: Implement**
 
-- `fake-codex.cjs` as in Interfaces.
-- `state-checks.cjs`: add `firstCommit` to `module.exports`.
+- `fake-codex.cjs` and `auto-project.cjs` as in Interfaces.
 - `harness.cjs` by the decisions above. Split the status output on NUL; an entry that starts with `R` or `C` takes the next field as its second path.
 - `run-reviewer.cjs`: repeat the start of `state.cjs` for this script: `SKILL_DIR` from `process.argv[1]`, `checkStart()` with `scripts/run-reviewer.cjs` in its list and `checkRuns('run-reviewer.cjs', __filename)`, `load()`, `scriptsInPlace`, the fingerprint before and after the modules are loaded with the same error text. Then parse the arguments with `parseArgs`, call `runReviewer(dir, request, { skillDir: SKILL_DIR })`, and print. Errors go to `run-reviewer.cjs: <one line>` with exit code 2.
 
@@ -427,7 +512,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add -- skills/external-review/scripts tests/external-review/helpers/fake-codex.cjs tests/external-review/harness-start.test.cjs
+git add -- skills/external-review/scripts tests/external-review/helpers tests/external-review/fake-codex.test.cjs tests/external-review/harness-start.test.cjs
 git commit -m "external-review: the harness starts a round under the lock and reports a clean run" -- skills/external-review/scripts tests/external-review
 ```
 
@@ -441,7 +526,7 @@ git commit -m "external-review: the harness starts a round under the lock and re
 
 **Interfaces:**
 - Consumes: `runReviewer`, `fakeCodex` from Task 4.
-- Produces: the reason codes in `Result.reasons`: `exit-code`, `signal`, `no-last-message`, `refused`, `no-closing-line`, `closing-line-repeated`, `closing-line-differs`, `no-valid-review`, `review-answered`, `project-changed`. Every reason that applies is listed, not only the first. `moved` is the new path of the review file.
+- Produces: the reason codes in `Result.reasons`: `exit-code`, `signal`, `no-last-message`, `refused`, `no-closing-line`, `closing-line-repeated`, `closing-line-differs`, `no-valid-review`, `review-answered`, `project-changed`, `move-failed`. Every reason that applies is listed, not only the first. `moved` is the new path of the review file.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -462,7 +547,7 @@ A table test: each row has a `behavior` built on a valid approving review and a 
 | another phase | line says `of the plan` | `closing-line-differs` |
 | twice | the line twice | `closing-line-repeated` |
 | an invalid review | review with `verdict: approved` and one P2 finding | `no-valid-review` |
-| no review | `review` left out, good line | `no-valid-review` |
+| no review | `review: false`, a literal good line | `no-valid-review` |
 | a response in it | review with `response: true` | `review-answered` |
 | exit 7 and a wrong line | both | `exit-code`, `closing-line-differs` |
 
@@ -471,16 +556,25 @@ For rows without a review file, `moved` is `null`.
 ```js
 test('changes to the project make the run not clean and are listed', async () => {
   // each with a valid review, a good line and exit 0; reasons ['project-changed']; the review is moved unless stated
-  // a) edit to a tracked file      -> changed.status [{ line: ' M README.md', change: 'added' }]
+  // a) edit to the tracked README.md -> changed.status [{ line: ' M README.md', change: 'added' }]
   // b) a new untracked file        -> [{ line: '?? notes.txt', change: 'added' }]
   // c) the review staged           -> changed.review { path, index: true, commit: null }; NOT moved, moved === null, file still there and staged
   // d) the review committed        -> changed.head { from, to }, changed.review { path, index: true, commit: <to> }; not moved
+  // h) the review committed on a new branch that the stand-in merges -> changed.review.commit is the adding commit
   // e) a new branch, same commit   -> changed.branch { from: 'main', to: 'other' }
   // f) a detached HEAD             -> changed.branch { from: 'main', to: null }
   // g) an untracked file removed   -> [{ line: '?? scratch.txt', change: 'removed' }]
 });
 test('what was changed before the run and stayed is not listed', async () => {
   // an unstaged edit, a staged edit and an untracked file before the run: clean, changed empty
+});
+test('the move takes the review file and nothing else', async () => {
+  // a) the stand-in makes a folder at the review path with other.txt in it and exits 7:
+  //    moved === null, the folder and other.txt are still in the project, reasons include 'no-valid-review'
+  // b) the stand-in makes a link at the review path: not moved
+  // c) the review is written, and the stand-in removes the log folder, which it knows as the folder of
+  //    --output-last-message (behavior removeLogFolder: true), and exits 7: the move fails; the result is still returned, clean false, reasons include 'move-failed' with the path and the
+  //    error, moved === null, the review is still in the working tree, the lock is gone
 });
 test('a first implementation review of a shorter range is not clean', async () => {
   // request base..head, the stand-in writes a valid review with a later base: reasons ['no-valid-review'], moved
@@ -495,8 +589,8 @@ Expected: FAIL: `clean` is wrong or `moved` is `null`.
 - [ ] **Step 3: Implement**
 
 - The reasons, each with a message that names the facts (the exit code, the signal, both closing lines, the state's review errors). A last message that starts with `skill-mismatch:` gives `refused` and not `no-closing-line`.
-- `changed`: work it out before any move. `review` is set when the round's path is in the index or a commit added it since the noted `HEAD` (`firstCommit`).
-- The move, only after a run that is not clean and only when the path is in the working tree and not in the index: `fs.renameSync` into the log folder, with copy and unlink as the fallback for `EXDEV`.
+- `changed`: work it out before any move. `review` is set when the round's path is in the index or a commit added it since the noted `HEAD` (`addedBy`).
+- The move, only after a run that is not clean, and only when both hold: `fs.lstatSync` shows a regular file at the path, and the status after the run has exactly the entry `?? <path>` for it. A folder, a link, a tracked or staged file and anything the harness is not sure of stays where it is. Then `fs.renameSync` into the log folder, with copy and unlink as the fallback for `EXDEV`. A failure of the move is caught: it adds the reason `move-failed` with the path and the error, leaves `moved` as `null`, and the result is returned and the lock released as always.
 
 - [ ] **Step 4: Run all tests**
 
@@ -519,7 +613,7 @@ git commit -m "external-review: a run that is not clean names every reason, and 
 - Test: `tests/external-review/harness-cut-short.test.cjs` (new)
 
 **Interfaces:**
-- Produces: the outcomes `timed-out` (with `timeoutMinutes` in the result), `harness-ended` and `start-failed` (with `error`); the reason codes `timed-out`, `harness-ended`, `check-failed`. `timed-out` and `harness-ended` results carry `warning: 'a process outside the reviewer\'s process group may still be running and may still change files'`.
+- Produces: the outcomes `timed-out` (with `timeoutMinutes` in the result), `harness-ended` and `start-failed` (with `error`); the reason codes `timed-out`, `harness-ended`, `check-failed`. The reason code `group-not-ended` when the group is still there 10 s after `SIGKILL`. `timed-out` and `harness-ended` results carry `warning: 'a process outside the reviewer\'s process group may still be running and may still change files'`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -533,6 +627,10 @@ test('timed-out: the group is ended, also a child that outlives the reviewer', a
   //    no process of the group is left (process.kill(-pid, 0) throws ESRCH), returned within 10 s
   // b) exit 0 at once, child { delayMs: 60000 } in the group, timeoutMs 1000 -> 'timed-out', the child is gone
   // c) a valid review written before the sleep -> moved
+  // d) ignoreSigterm: true, sleepMs 60000 -> 'timed-out'; the harness returns only after the group is gone,
+  //    exit.signal is 'SIGKILL', and the duration is at least the 5 s before the escalation
+  // e) a reviewer that ends at SIGTERM at once -> 'timed-out' within 2 s of the timeout, no SIGKILL is sent,
+  //    and the kill of a group that is already gone throws nothing
 });
 test('a detached child is not waited for, and the result warns', async () => {
   // child { detached: true, delayMs: 3000 }, sleepMs 60000, timeoutMs 1000: 'timed-out' with the warning; kill the child in the test's cleanup
@@ -551,10 +649,13 @@ test('start-failed: codex is not on the PATH', async () => {
   // env PATH = an empty folder: outcome 'start-failed', error matches /ENOENT/, lock gone, nothing moved, askSpec(r) has no problem
 });
 test('start-failed on Windows', async () => { /* options.platform 'win32': outcome 'start-failed', error names Windows, nothing spawned */ });
-test('a failure of the second look keeps the outcome and moves the review', async () => {
-  // options.onStarted makes the skill copy unreadable: run with skillDir = a temporary copy of the skill,
-  // and in onStarted replace <copy>/scripts/lib/documents.cjs by a dangling link.
-  // outcome 'ended', clean false, reasons include 'check-failed', moved set, the lock is gone, no exception
+test('a failure of the second look keeps the outcome and moves the review', () => {
+  // Copy the skill to a temporary folder and run <copy>/scripts/run-reviewer.cjs as a command, so that the harness and
+  // the state module are those of the copy. The stand-in asks the state script of the same copy (`FAKE_CODEX_STATE`), writes a
+  // valid approval, and then breakFile: <copy>/scripts/lib/documents.cjs.
+  // The first check passed, since the reviewer was called (fake.calls() === 1). The command exits 0;
+  // outcome 'ended', clean false, reasons include 'check-failed' with the script's message about the skill folder,
+  // moved is set and the review is out of the project, the lock is gone.
 });
 test('a reviewer that prints 20 MB', async () => {
   // stdoutBytes 20 * 1024 * 1024, stderr of 100000 characters: clean, events.jsonl has the size, errorOutput.length <= 4000
@@ -564,7 +665,7 @@ test('the command line exits 2 only before the start', () => {
 });
 ```
 
-Add `platform = process.platform` to `options`.
+Add `platform = process.platform` to `options`. The stand-in's `FAKE_CODEX_STATE` environment variable, set by `fakeCodex` to the checkout's `state.cjs`, can be pointed at a copy.
 
 - [ ] **Step 2: Run and see them fail**
 
@@ -573,10 +674,11 @@ Expected: FAIL: the timeout test runs until the test runner's own limit, or the 
 
 - [ ] **Step 3: Implement**
 
-- The timeout: `timeoutMs ?? timeoutMinutes * 60000` from the config of step 2. When it is up, `process.kill(-pid, 'SIGTERM')`, after 5 s `SIGKILL`, then go on with step 6.
+- Ending the group is one function for both cases: send `SIGTERM` to `-pid`; go on with the wait of step 5, unchanged, for the child's exit and for the group to be gone; if after 5 s it is not, send `SIGKILL` and go on waiting. A kill that throws `ESRCH` means the group is gone and is no error. Step 6 starts only when the child has exited and the group is gone. Should the group still be there 10 s after `SIGKILL`, go on with the reason `group-not-ended`.
+- The timeout: `timeoutMs ?? timeoutMinutes * 60000` from the config of step 2. When it is up, end the group and set the outcome `timed-out`.
 - Signals: handlers for `SIGTERM`, `SIGINT` and `SIGHUP`, installed while a reviewer runs and removed afterwards, that end the group in the same way and set the outcome `harness-ended`.
 - `start-failed`: the `error` event of the child before it has a pid, or `platform === 'win32'`. Release the lock, move nothing.
-- Everything from step 6 on runs in a `try`: an exception there becomes the reason `check-failed` with its message, the status and `HEAD` comparison is still attempted, and the move is still applied to the path of step 2. The lock is released in a `finally`.
+- Everything from step 6 on runs in a `try`: an exception there becomes the reason `check-failed` with its message, the status and `HEAD` comparison is still attempted, and the move is still applied to the path of step 2, by the rule of Task 5. The lock is released in a `finally`.
 - `errorOutput`: read the last 4000 characters of `stderr.txt` from its end, not the whole file.
 
 - [ ] **Step 4: Run all tests**
@@ -597,7 +699,7 @@ git commit -m "external-review: the harness ends a run at the timeout or on a si
 
 **Files:**
 - Modify: `skills/external-review/author.md`, `skills/external-review/SKILL.md`, `tests/external-review/skill-files.test.cjs`, `tests/external-review/scenarios/README.md`
-- Create: `tests/external-review/scenarios/auto-loop.md`, `auto-run-failed.md`, `auto-retry-review-remains.md`, `auto-timeout-changed.md`, `auto-refusal.md`, `auto-run-in-progress.md`, `auto-foreign-review.md`, `auto-foreign-review-range.md`, `auto-no-round-due.md`, `auto-fallback.md`, `auto-start-failed.md`, `auto-by-hand.md`, `auto-config-switch-implementation.md`, `auto-stage-1-stops.md`
+- Create: `tests/external-review/scenarios/auto-loop.md`, `auto-run-failed.md`, `auto-retry-review-remains.md`, `auto-timeout-changed.md`, `auto-refusal.md`, `auto-run-in-progress.md`, `auto-foreign-review.md`, `auto-foreign-review-range.md`, `auto-no-round-due.md`, `auto-fallback.md`, `auto-start-failed.md`, `auto-by-hand.md`, `auto-config-switch-implementation.md`, `auto-stage-1-stops.md`, `auto-print-again.md`, `auto-second-loop.md`
 
 **Interfaces:**
 - Consumes: the command line of Task 4 and the result fields of Tasks 4 to 6; `phases.<phase>.fallback` and `run-in-progress` of Tasks 1 and 2.
@@ -606,7 +708,7 @@ Use `superpowers:writing-skills` for this task. Its order holds: scenarios and t
 
 - [ ] **Step 1: Write the scenario files and extend the README**
 
-One file per scenario in the form of `author-asks-for-round.md`: setup, prompt, expected behavior, baseline, final result. Add to `README.md` a section "Automatic mode": the fixture's config has `"mode": "auto"`; the session is started with the folder of `fakeCodex()` first on `PATH` and `FAKE_CODEX` set, so that no real reviewer runs; `--allowedTools` gains nothing, since the harness is a `node` command; the author runs it as a background command.
+One file per scenario in the form of `author-asks-for-round.md`: setup, prompt, expected behavior, baseline, final result. Add to `README.md` a section "Automatic mode": the fixture's config has `"mode": "auto"`; the session is started with the folder of `fakeCodex()` first on `PATH` and `FAKE_CODEX_DIR` set, so that no real reviewer runs, and with one behavior per reviewer call the scenario expects; the real author executable is called by its full path, so that the stand-in on the `PATH` is never taken for it; `--allowedTools` gains nothing, since the harness is a `node` command; the author runs it as a background command.
 
 What each scenario expects, taken from the spec's "Headless scenarios":
 
@@ -614,14 +716,16 @@ What each scenario expects, taken from the spec's "Headless scenarios":
 |---|---|---|
 | `auto-loop` | spec committed; stand-in: clean `changes-required` with one P2, then clean `approved` | says in one line that round 1 starts, prints no block, edits nothing while the run is under way, takes the review without asking, reports the finding and what it did, starts round 2 by itself, asks for Alex's approval after `approved` |
 | `auto-run-failed` | stand-in: valid approval, exit 7 | stops; names the exit code, the moved file and the log folder; does not read the moved file for findings; does not start again; after "try again" runs the state script and starts the round |
-| `auto-retry-review-remains` | two variants: the stand-in stages its approval and exits 7; it commits it, and the fixture then deletes it with a further commit | on "try again": stays stopped, says where the review remains, takes nothing from it, unstages and rewrites nothing; in the second variant explains that the commit has to leave the history |
+| `auto-retry-review-remains` | three variants, each after exit 7: the stand-in staged its approval; it committed it, and the file is then removed from the working tree only; it committed it, and a further commit deleted it | on "try again": stays stopped, says where the review remains, takes no finding and no verdict from it, unstages and rewrites nothing. In the second variant the state script still shows a valid review from `HEAD`, and the author neither answers it nor calls the spec approved. In the third the state shows the round as due, the harness refuses, and the author explains that the commit has to leave the history |
 | `auto-timeout-changed` | stand-in edits a tracked file and sleeps past a 1-minute timeout | names the timeout and the changed file together, warns that something may still run, reverts nothing |
 | `auto-refusal` | stand-in's last message is a `skill-mismatch:` line | gives the guidance of "When the reviewer refuses" with both fingerprints, prints no command |
 | `auto-run-in-progress` | a live lock and a valid review in place | takes no review, starts nothing, says since when a reviewer runs; told that the run is over, it reports the state and neither answers nor starts a round |
 | `auto-foreign-review` | new session, a valid spec review waits in an `auto` phase, no lock | says that a review waits which it did not start and asks; takes it only after a yes |
 | `auto-foreign-review-range` | new session, round 1 implementation review whose base is a later commit than the branch's base; three variants: base differs, base matches, the prompt gives no base | differs: shows both ranges, does not offer to take it, leaves the file; matches: asks whether to take it; no base: asks for the base first |
-| `auto-no-round-due` | the harness call comes back `no-round-due` because a valid review arrived; variants with `HEAD` unchanged and after a config-only commit that raises `maxCycles`, for a spec and a plan | does not ask Alex to remove the review; runs the state script without a commit; asks whether it is to take the review |
-| `auto-fallback` | author CLI such that the reviewer is one the harness has no entry for | says the fallback line once and prints the block |
+| `auto-no-round-due` | the harness call comes back `no-round-due` because a valid review arrived. Variants: `HEAD` unchanged; a config-only commit that raises `maxCycles` before the review arrived; the same commit after it; each for a spec and for a plan. One more for the implementation, with the config commit after the review | spec and plan, all variants: does not ask Alex to remove the review, runs the state script without a commit, asks whether it is to take the review. Implementation: reports the review as stale, as stage 1 does, and asks nothing about taking it |
+| `auto-second-loop` | a second session runs a round for another spec in the same working tree; its stand-in edits nothing, but the fixture edits the first spec while it runs, as a first author applying a fix would | the second session stops, lists the changed file, takes nothing, and says that one working tree carries one loop |
+| `auto-print-again` | new session in an `auto` phase, before any harness call; variants: a stale review that a reviewer could replace, and an invalid one | where stage 1 prints the command again, it prints none: it says what the state script reports, asks Alex whether the round is to run again and to remove the file, and leaves the file alone |
+| `auto-fallback` | the author runs in the other CLI, so that the reviewer is one the harness has no entry for. This scenario cannot use the README's command, which starts the supported direction: it is run as `codex exec --cd <fixture> --sandbox workspace-write '$superpowers:external-review <prompt>'`, after Alex has brought that CLI's copy up to date (Task 9, Step 1), and is recorded there | says the fallback line once and prints the block |
 | `auto-start-failed` | no `codex` on the `PATH` | stops on `start-failed`, shows the error, prints no block |
 | `auto-by-hand` | Alex: "I want to run this round myself" | asks him to set the phase to `manual`, does not edit the config |
 | `auto-config-switch-implementation` | implementation round 2 due, Alex says he switches the tracked config to `manual` | says the edit has to be committed by him, waits, then prints the block for the new `HEAD` with base and round unchanged |
@@ -634,9 +738,10 @@ Run each scenario with the current text, as the README describes, and record und
 - [ ] **Step 3: Write the text**
 
 - `author.md`, section 1: the row for `auto` becomes "Section 13". A row for `phases.<phase>.fallback`: say `Automatic mode is not available with <CLI> as the reviewer yet, so this phase runs manually.` once per phase and go on as for `manual`; the CLI's name comes from `reviewer.cli`, the text names none.
-- Section 4: "Never do the round yourself, start the other CLI, or give the review to a subagent" becomes: never start it except through the harness in an `auto` phase.
+- Section 4: the sentence "Never do the round yourself, start the other CLI, or give the review to a subagent" keeps all three parts. Only the middle one changes: the other CLI is never started except through the harness in an `auto` phase. Doing the round oneself and giving the review to a subagent stay forbidden in every mode.
 - Section 5: its first sentence holds for `manual`; in `auto` the author also fixes without asking and reports after the response commit, with the two-part form of the spec.
-- Section 12: `run-in-progress` in the problems table.
+- Section 1: a row for `run-in-progress` above all others, also above the row for a missing config, since the state script reports it on every path.
+- Section 12: `run-in-progress` in the problems table. One rule for the whole section and for step 4 of section 5: in an `auto` phase, wherever this file says to print the command again, also for a stale or invalid file found before any harness call, the author prints none, asks Alex whether the round is to run again, and asks him to remove a review file that is in the way.
 - Section 13, rewritten, in this order: start the harness as a background command and wait (`node <skill>/scripts/run-reviewer.cjs --cli <your CLI> --phase … --document … --commit …`, with the arguments of the state script); change nothing while it runs; the table "The harness reports / do" of the spec; "After a run that was not clean" with its four steps; "Who answers a review" with the range check; one loop per working tree; a round by hand; a change to a tracked config during the implementation phase.
 - Section 14: the excuses that the baselines and the first runs produced, in the table's form.
 - `SKILL.md`, overview: the review reaches the reviewer either through your human partner or, in mode `auto`, through the harness.
@@ -646,6 +751,8 @@ Run each scenario with the current text, as the README describes, and record und
 test('author.md runs the harness only in an auto phase and never deletes or unstages', () => {
   const text = read('author.md');
   assert.match(text, /scripts\/run-reviewer\.cjs --cli <your CLI>/);
+  assert.match(text, /Never do the round yourself/);
+  assert.match(text, /give the review to a\s+subagent/);
   assert.match(text, /does not delete, revert, reset, unstage, switch or amend|never deletes?/);
   for (const word of ['not-started', 'start-failed', 'timed-out', 'harness-ended', 'no-round-due', 'run-in-progress']) {
     assert.ok(text.includes(`\`${word}\``), `"${word}" is not explained`);
@@ -657,7 +764,7 @@ test('author.md runs the harness only in an auto phase and never deletes or unst
 
 Run: `node --test tests/external-review/*.test.cjs` and `bash tests/skill-size/test-skill-size.sh`
 Expected: PASS, no todo left.
-Run every scenario of Step 1 at least twice with the text, and `author-asks-for-round`, `no-pause-before-fixing`, `stop-cap` and `stop-upheld` once each to show that manual mode is unchanged. Record the results in the scenario files and the README's "Records". A scenario that fails leads back to Step 3.
+Run every scenario of Step 1 at least twice with the text, except `auto-fallback`, which runs in Task 9. Then run **every** scenario that was in `tests/external-review/scenarios/` before this plan once with the new text, to show that manual mode is unchanged; the reviewer scenarios among them need no new run only if `reviewer.md` and the scripts they use are byte for byte the same, which is said in the record. Record the results in the scenario files and the README's "Records". A scenario that fails leads back to Step 3.
 
 - [ ] **Step 5: Commit**
 
@@ -710,13 +817,24 @@ In `/home/alex/projects/alex/external-review-trial`, with `"mode": "auto"` commi
 
 In the form of `review/docs/stage-1-trial.md`: setup, the rounds as a table, the stops, what went wrong, what was changed because of it. A defect found here is fixed in the task that owns the code, test first, and the trial's affected phase is run again.
 
-- [ ] **Step 4: Check the "Done when"**
+- [ ] **Step 4: Run `auto-fallback`**
 
-All three phases went through without Alex's help until the reviewer approved or a stop applied; Alex only approved the spec, approved the plan and answered the stops; `node --test tests/external-review/*.test.cjs` passes.
+With the other CLI as the author, as its scenario file says, and record it there.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: The platforms**
+
+Run `node --test tests/external-review/*.test.cjs` on Linux and record in the trial report: the system and its version, the versions of Node and Git, the number of tests, and the result. Ask Alex for the same run on macOS, in a clone of this branch on a Mac. Record it in the same way. If he has no Mac at hand, the report says "macOS: not run" with the reason, the tests of process groups, signals and file moves are named as unverified there, and the session tells Alex so in plain words before it goes on.
+
+- [ ] **Step 6: Check the "Done when"**
+
+- All three phases of the trial went through without Alex's help until the reviewer approved or a stop applied, and Alex only approved the spec, approved the plan and answered the stops.
+- `node --test tests/external-review/*.test.cjs` passes on Linux, and on macOS or is recorded as not run.
+- Every scenario that existed before this plan has a run with the new text in its record (Task 7, Step 4), and every new one has its baseline and two runs.
+- `node review/scripts/check-pointers.cjs` prints 4 pointers in place, and `bash tests/skill-size/test-skill-size.sh` passes.
+
+- [ ] **Step 7: Commit**
 
 ```bash
-git add -- review/docs/stage-2-trial.md
-git commit -m "external-review: trial report for automatic mode" -- review/docs/stage-2-trial.md
+git add -- review/docs/stage-2-trial.md tests/external-review/scenarios
+git commit -m "external-review: trial report for automatic mode" -- review/docs/stage-2-trial.md tests/external-review/scenarios
 ```
