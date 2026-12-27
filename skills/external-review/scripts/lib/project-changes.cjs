@@ -4,7 +4,7 @@
 
 const { execFileSync } = require('node:child_process');
 
-const { git, tryGit, resolveCommit } = require('./git.cjs');
+const { GitError, git, resolveCommit } = require('./git.cjs');
 
 // A commit in the history of HEAD that added the path, or null. It finds an addition on a
 // merged branch, and one that a merge commit made itself, whatever the log settings of the
@@ -43,11 +43,21 @@ function shownBytes(bytes) {
 
 const shownRecord = (record) => shownBytes(record).replace('\0', ' <- ');
 
-// The branch is a byte string like the records, and null when HEAD is detached.
+// The full name of the branch as a byte string like the records, or null when HEAD is
+// detached: then Git exits with 1 and says nothing. Any other failure must not pass for that.
+function branchOf(top) {
+  try {
+    return git(top, ['symbolic-ref', '-q', 'HEAD'], 'latin1');
+  } catch (error) {
+    if (error instanceof GitError && error.status === 1) return null;
+    throw error;
+  }
+}
+
 function lookAt(top) {
   return {
     head: resolveCommit(top, 'HEAD'),
-    branch: tryGit(top, ['symbolic-ref', '-q', 'HEAD'], 'latin1'),
+    branch: branchOf(top),
     status: statusRecords(top),
   };
 }

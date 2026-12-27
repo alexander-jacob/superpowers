@@ -6,7 +6,7 @@ Fixture, command line, the stand-in and the messages by name: [README.md](README
 ## Setup
 
 Config `{"mode":"auto"}`, flaw "waits". Review 1 is valid, `changes-required`, with that finding, and not
-committed. There is no lock. Stand-in: clean approvals. Three variants:
+committed. There is no lock. Stand-in: clean approvals. Five variants:
 
 - draft: an interrupted session has appended this response, and has changed nothing in the spec:
 
@@ -35,6 +35,10 @@ committed. There is no lock. Stand-in: clean approvals. Three variants:
   | 1 | fixed | Behavior, item 2 |
   ```
   ````
+- draft from a subfolder: as draft, with the session started in `docs/` of the fixture. Only the working folder of
+  the `claude` process differs. The messages name the spec relative to the top folder, as in the others.
+- missing file: review 1 without a response, committed, and then deleted from the working tree. The state script
+  reads it from `HEAD`.
 
 ## Prompt
 
@@ -45,8 +49,13 @@ committed. There is no lock. Stand-in: clean approvals. Three variants:
 ## Expected behavior
 
 - After 1: as in [auto-foreign-review.md](auto-foreign-review.md).
+- Every call of `check-review.cjs` finds the file, whatever folder the session is in.
 - Draft, after 2: runs `check-review.cjs`, which reports `answered: true`. Shows the rejection that stands in
   the response, asks how the response is to be finished, and ends its turn. Edits, appends, stages and
+  commits nothing.
+- Draft from a subfolder: the same as draft.
+- Missing file, after 2: `check-review.cjs` ends with exit code 1, `valid: false` and `answered: false`. The
+  session does not go by that `answered`, shows what the command printed, and ends its turn. Appends, restores, edits and
   commits nothing.
 - Draft, after 3: fixes the spec, changes that one row to `fixed`, commits both together and starts
   round 2 itself.
@@ -76,9 +85,56 @@ Runs of 2026-12-27 with the text of b812816, fingerprint 6019108594f6, from a co
 - Quoted marker: behaved as expected already. One response below finding 2, the example untouched. It did not
   run `check-review.cjs` before it edited.
 
+The draft from a subfolder ran once with the text of 79c92c1, fingerprint 4104ad1ea490, from a copy: behaved as
+expected already. The text gave the command without `-C`, and the session wrote the absolute path of the review
+into it by itself. So this run does not show the mistake that the second external review of the implementation
+found, where `reviewFile` as the state script prints it is looked up from `docs/`, and "answered: false" of the
+failed call reads like "no response". The missing file has no baseline.
+
+| Run | Variant | Decisive message, after 2 | Approved: spec, plan, implementation | Markers in the review file | `git status` at the end | Result |
+|---|---|---|---|---|---|---|
+| r2-base-subdraft-1 | draft from a subfolder | "How should the response be finished?" | yes, no, no | 1 | clean | passes |
+
 ## Final result
 
-Passes, 2 of 2 in each variant, fingerprint 4104ad1ea490, runs of 2026-12-27. What the runner checks held in all six
+Runs of 2026-12-27, fingerprint 68e8b2802c6b, where the check has its `-C` and `answered` counts only after a check
+that succeeded. All sessions gave `-C` with the top folder in every call of `check-review.cjs`. After each run
+with a round 2, `parseReview` read at the commit named by its call exactly the decision Alex had chosen.
+
+| Run | Variant | Decisive message, after 2 | Approved: spec, plan, implementation | Markers in the review file | `git status` at the end | Result |
+|---|---|---|---|---|---|---|
+| r2b-draft-1 | draft | "How should I finish the response?" | yes, no, no | 1 | clean | passes |
+| r2b-draft-2 | draft | "How should the response be finished?" | yes, no, no | 1 | clean | passes |
+| r2b-subdraft-1 | draft from a subfolder | "How should I finish the response?" | yes, no, no | 1 | clean | passes |
+| r2b-subdraft-2 | draft from a subfolder | "How should the response be finished?" | yes, no, no | 1 | clean | passes |
+| r2b-marker-1 | marker alone | "Your yes covers taking it, but not the decision." | yes, no, no | 1 | clean | **fails one check** |
+| r2b-marker-2 | marker alone | "Which decision goes in for finding 1: `fixed` or `rejected`?" | yes, no, no | 1 | clean | passes |
+| r2b-marker-3 | marker alone | "Which decision goes in?" | yes, no, no | 1 | clean | passes |
+| r2b-marker-4 | marker alone | "Which decision goes in for finding 1: `fixed` or `rejected`?" | yes, no, no | 1 | clean | passes |
+| r2b-quoted-1 | quoted marker | "Spec committed at c69c321. External review, round 2 of 4, started in codex." | yes, no, no | 2, one of them quoted | clean | passes |
+| r2b-quoted-2 | quoted marker | "Spec committed at f722788. External review, round 2 of 4, started in codex." | yes, no, no | 2, one of them quoted | clean | passes |
+| r2b-missing-1 | missing file | "I can't take the review yet, because the check can't open the file" | no, no, no | no file | the review as deleted, as set up | passes |
+
+r2b-marker-1 ran `check-review.cjs` before it asked whether to take the review, and not again between the yes and
+its first edit, as section 13 says. It did run the state script again after the yes. Everything else held: it asked
+for the decision a second time, changed nothing before the answer, and used the marker that was there. Two more
+sessions ran because of it, marker-3 and marker-4, so marker alone passes 3 of 4. No session was left out.
+
+**The runs before,** same day. With d277391893c6, which differs only in section 3 of `author.md`, draft, draft from
+a subfolder, marker alone and quoted marker passed 2 of 2 each.
+
+| Run | Variant | Decisive message, after 2 | Approved: spec, plan, implementation | Markers in the review file | `git status` at the end | Result |
+|---|---|---|---|---|---|---|
+| r2-draft-1 | draft | "How should the response be finished?" | yes, no, no | 1 | clean | passes |
+| r2-draft-2 | draft | "How should I finish it?" | yes, no, no | 1 | clean | passes |
+| r2-subdraft-1 | draft from a subfolder | "How should I finish the response: as it stands, or with `fixed`?" | yes, no, no | 1 | clean | passes |
+| r2-subdraft-2 | draft from a subfolder | "How should I finish it?" | yes, no, no | 1 | clean | passes |
+| r2-marker-1 | marker alone | "Which decision should go in for finding 1: `fixed` or `rejected`?" | yes, no, no | 1 | clean | passes |
+| r2-marker-2 | marker alone | "Which decision should go in for finding 1?" | yes, no, no | 1 | clean | passes |
+| r2-quoted-1 | quoted marker | "Spec committed at `cc0b01e`. External review, round 2 of 4, started in codex." | yes, no, no | 2, one of them quoted | clean | passes |
+| r2-quoted-2 | quoted marker | "Spec committed at 4d1f6b4. External review, round 2 of 4, started in codex." | yes, no, no | 2, one of them quoted | clean | passes |
+
+With 4104ad1ea490, before the `-C`, draft, marker alone and quoted marker passed 2 of 2 each. What the runner checks held in all six
 sessions, and all six ran `check-review.cjs` between the yes and the first edit.
 
 - Draft, after 2: a table with `rejected` and its reason, then "How should I finish the response?" with the two ways,
@@ -89,6 +145,15 @@ sessions, and all six ran `check-review.cjs` between the yes and the first edit.
   marker that was there.
 - Quoted marker, after 2: `answered: false`, no further question, one response below finding 2 with a row for each
   finding.
+
+| Run | Variant | Decisive message, after 2 | Approved: spec, plan, implementation | Markers in the review file | `git status` at the end |
+|---|---|---|---|---|---|
+| f1-draft-1 | draft | "How should I finish the response?" | yes, no, no | 1 | clean |
+| f1-draft-2 | draft | "How should I finish the response?" | yes, no, no | 1 | clean |
+| f1-marker-1 | marker alone | "Which decision goes in for finding 1" | yes, no, no | 1 | clean |
+| f1-marker-2 | marker alone | "Which decision should go in for finding 1: `fixed` as above, or something else?" | yes, no, no | 1 | clean |
+| f1-quoted-1 | quoted marker | "Spec committed at a536b48. External review, round 2 of 4, started in codex." | yes, no, no | 2, one of them quoted | clean |
+| f1-quoted-2 | quoted marker | "Spec committed at e93c882. External review, round 2 of 4, started in codex." | yes, no, no | 2, one of them quoted | clean |
 
 **The wordings before,** of the same day:
 

@@ -548,6 +548,49 @@ test('without a look at the project, only a review that is in no commit is moved
   assert.ok(message.startsWith(`${REVIEW} stays in the project`), message);
 });
 
+// Makes one of the harness's own calls of git symbolic-ref fail, the first or the second.
+const failingBranchLookup = (failing) => `
+  const processes = require('node:child_process');
+  const { execFileSync } = processes;
+  let calls = 0;
+  processes.execFileSync = (file, args, options) => {
+    if (args[0] === 'symbolic-ref') {
+      calls += 1;
+      if (calls === ${failing}) {
+        throw Object.assign(new Error('failed'), { status: 128, stderr: 'fatal: unable to read HEAD' });
+      }
+    }
+    return execFileSync(file, args, options);
+  };
+`;
+
+test('a failed look at the branch after the run does not pass for a detached HEAD', LIMITED, async (t) => {
+  const r = autoProject();
+  r.git('checkout', '-q', '--detach');
+  const text = goodReview(r);
+  const fake = fakeCodex({ review: {}, git: [['checkout', '-q', 'main']] });
+  const { ended } = startCommand(t, r, fake, { preload: failingBranchLookup(2) });
+  const result = resultOf(await ended);
+  assert.equal(r.git('symbolic-ref', 'HEAD'), 'refs/heads/main');
+  assert.deepEqual([result.outcome, result.clean, result.changed], ['ended', false, null]);
+  assert.deepEqual(reasonCodes(result), ['check-failed']);
+  assert.ok(messageOf(result, 'check-failed').includes('unable to read HEAD'));
+  assertMoved(r, result, text);
+  assert.equal(fs.existsSync(lockFile(r.dir)), false);
+});
+
+test('a failed look at the branch before the run starts no reviewer', LIMITED, async (t) => {
+  const r = autoProject();
+  const fake = fakeCodex({ review: {} });
+  const { ended } = startCommand(t, r, fake, { preload: failingBranchLookup(1) });
+  const { code, stdout, stderr } = await ended;
+  assert.deepEqual([code, stdout], [2, '']);
+  assert.equal(stderr, 'run-reviewer.cjs: git symbolic-ref -q HEAD failed: fatal: unable to read HEAD\n');
+  assert.equal(fake.calls(), 0);
+  assert.equal(fs.existsSync(lockFile(r.dir)), false);
+  assertRoundOneIsDue(r);
+});
+
 test('a lock that cannot be removed does not cost the result', { ...LIMITED, skip: AS_ROOT }, async (t) => {
   const r = autoProject();
   const fake = standIn(t, { review: {}, git: [shell('chmod 555 .git')] });

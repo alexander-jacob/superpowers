@@ -89,20 +89,21 @@ you named.
 
 ## 3. Small Changes: Ask Once
 
-On the short path of superpowers:brainstorming, do this before you commit the
-short design. Run the state script for the spec with the path the short design
-will have, and run it again before you act on an answer to the question below. If
-`problems` holds `run-in-progress`, either time, report the run and end your turn:
-don't ask about the small change, write no opt-out line, and leave the short design
-and the index as they are. An answer you already have still counts when the run is
-over.
+On the short path of superpowers:brainstorming, the state script comes first: before you
+write the short design or, when it is written already, before you change it, also for
+the `**Sources:**` line, and before you commit it. Run the script for the spec with the
+path the short design has or will have, and run it again before you act on an answer to
+the question below. If `problems` holds `run-in-progress`, either time, report the run
+and end your turn: write no short design and leave one that is there as it is, don't ask
+about the small change, write no opt-out line, and leave the index as it is. An answer
+you already have still counts when the run is over.
 
-The file is not there yet, so ignore `artifact-missing` and `inputs-missing` and
-otherwise look only at `config` and the modes in `phases`. With an invalid config,
-stop. Don't ask when the project is disabled or no phase would run manually, that is,
-when every phase in `phases` is `off` or is `auto` without a `fallback`. The change
-then follows the config in every phase, as after a yes, and you write no opt-out
-line. If at least one phase is `manual` or has a `fallback`, ask exactly once:
+The file may not be there yet, so ignore `artifact-missing` and `inputs-missing` and
+otherwise look only at `config` and the modes in `phases`. With an invalid config, stop.
+Don't ask when the project is disabled or no phase would run manually, that is, when
+every phase in `phases` is `off` or is `auto` without a `fallback`. The change then
+follows the config in every phase, as after a yes, and you write no opt-out line. If at
+least one phase is `manual` or has a `fallback`, ask exactly once:
 
 > External review is on for this project. Run it for this small change?
 
@@ -307,9 +308,12 @@ has no effect, and the script reports `unrecorded-change`.
 **Check the response** before you commit it:
 
 ```bash
-node <skill>/scripts/check-review.cjs <reviewFile> --phase <phase> --round <round> --commit <commit>
-node <skill>/scripts/check-review.cjs <reviewFile> --phase implementation --round <round> --commit <head> --base <base>
+node <skill>/scripts/check-review.cjs <reviewFile> -C <top folder> --phase <phase> --round <round> --commit <commit>
+node <skill>/scripts/check-review.cjs <reviewFile> -C <top folder> --phase implementation --round <round> --commit <head> --base <base>
 ```
+
+`<top folder>` is the output of `git rev-parse --show-toplevel`. `reviewFile` is
+relative to it, in whichever folder you are.
 
 Correct your response until `responseErrors` is empty and `answered` is `true`.
 `valid` and the exit code are about the review alone and don't show a fault in
@@ -699,19 +703,23 @@ whether you are to take it. After a yes it is yours: run the state script, take 
 and go on with the loop.
 
 **Such a review may already have a response,** which an interrupted session began. So
-after the yes and before your first edit run `check-review.cjs` on the file (section 6),
-and go by `answered`, not by a search of your own: a marker quoted in a code block is
-the reviewer's text.
+after the yes and before your first edit run `check-review.cjs` on the file, with its
+`-C` (section 6), and go by its output, not by a search of your own: a marker quoted in
+a code block is the reviewer's text.
 
-- **`true`,** also for a marker with nothing below it: change nothing yet, whatever you
-  think of the finding. Show the decisions that stand there, ask how the response is to
-  be finished, as it stands or with decisions they name, and end your turn. Where no
-  decision stands, there is nothing to keep: say so, and ask which decision goes in for
-  each finding. Their yes to taking the review does not answer this, also when you had
-  asked both in one message. After their answer complete that one response. Never append
-  a second marker or a second table.
-- **`false`:** there is no response. Append yours as in section 6, and leave a quoted
-  marker, if there is one, alone.
+- **The exit code is not 0, or `valid` is not `true`:** the check has not seen a valid
+  review, and its `answered` says nothing. This is so too when the file is missing in
+  the working tree and the state script has read it from `HEAD`. Change nothing, neither
+  the review nor what it is about, show what the command printed, and end your turn.
+- **`answered` is `true`,** also for a marker with nothing below it: change nothing yet,
+  whatever you think of the finding. Show the decisions that stand there, ask how the
+  response is to be finished, as it stands or with decisions they name, and end your
+  turn. Where no decision stands, there is nothing to keep: say so, and ask which
+  decision goes in for each finding. Their yes to taking the review does not answer
+  this, also when you had asked both in one message. After their answer complete that
+  one response. Never append a second marker or a second table.
+- **`answered` is `false`:** there is no response. Append yours as in section 6, and
+  leave a quoted marker, if there is one, alone.
 
 **When you have seen `run-in-progress` for a run you did not start,** another
 session carries the loop in this working tree. You then only report what the state

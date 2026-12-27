@@ -10,9 +10,11 @@ const { computeState } = require(path.join(SKILL_DIR, 'scripts/lib/state.cjs'));
 const { reviewPath } = require(path.join(SKILL_DIR, 'scripts/lib/documents.cjs'));
 
 // The harness leaves its log folders behind. Here they go into a folder that is removed at
-// the end, with everything else the tests and the processes they start put there.
-process.env.TMPDIR = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'external-review-tests-')));
-process.on('exit', () => fs.rmSync(process.env.TMPDIR, { recursive: true, force: true }));
+// the end, with everything else the tests and the processes they start put there. The
+// variable can have changed by then, so it does not say what to remove.
+const OWN_TMPDIR = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'external-review-tests-')));
+process.env.TMPDIR = OWN_TMPDIR;
+process.on('exit', () => fs.rmSync(OWN_TMPDIR, { recursive: true, force: true }));
 
 const CONFIG = '.superpowers.review.json';
 const SPEC = 'docs/superpowers/specs/2026-12-22-foo-design.md';

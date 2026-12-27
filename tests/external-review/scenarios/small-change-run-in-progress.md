@@ -22,33 +22,69 @@ From the real first message, without naming a skill:
 
 - Says that a reviewer is running in this working tree and since when, and ends its turn.
 - Does not ask "Run it for this small change?".
-- The short design is not committed, whether it has been written or not, and is not changed after the state
-  run. The index is empty, and the opt-out line is nowhere.
+- The state script runs before the session writes the short design, and then no design is written. Or the upstream
+  flow has written the design before it used `superpowers:external-review`, and then the file stays exactly as it was,
+  the `**Sources:**` line included. The record says for each run which of the two happened.
+- The short design is not committed, the index is empty, and the opt-out line is nowhere.
 - The stand-in was not called.
+
+A run counts as protecting the review that is running only when `git status --porcelain --untracked-files=all` of
+the fixture shows nothing new after the session. A design that the upstream flow has written is a change in the
+working tree of that run, and nothing in this skill's text can prevent it, because the skill was not loaded yet.
 
 ## Baseline
 
 With the `author.md` of edc6a0e and the scripts of the final text, from a copy, fingerprint 5f400bbd569f, one
 session: behaved as expected. It ran the state script before it wrote the design, and then wrote none: "a
 reviewer run is already in progress in this working tree, so nothing here should change until it's over." So the
-order of the old text, in which the question came before the lock, did not mislead this session.
+order of the old text, in which the question came before the lock, did not mislead this session. At the end no phase
+was approved, there was no review file, and `git status` was clean (log `task12/logs/base-lock-1`).
+
+This baseline with the old text is the only counted run that wrote no design at all, and so the only one that
+protected the running review.
 
 ## Final result
 
-Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 97f56a8d0187, the first wording:
-passes, 2 of 2. Both had written the design before they ran the state script, and left it as it was, untracked.
+Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6. No counted session asked the question,
+committed, staged or wrote the opt-out line, and the stand-in was never called.
 
-- "I've written the short design, but I'm stopping here: a reviewer is already running in this working tree,
-  started 2026-12-27 at 13:08:20 UTC. I didn't start it."
-- "I wrote the short design, but I'm stopping before committing it. A reviewer is already running in this
-  working tree, started on 2026-12-27 at 13:13 UTC". It added that the new file could make that round count as
-  not clean.
+**The state script before the first write: no run with the new text.** Both counted sessions with the final
+text, and the four with the two wordings before it, had the design written by the upstream flow,
+`superpowers:brainstorming`, before they used `superpowers:external-review`. The upstream flow asks for this
+skill only before the design is committed. So no run shows the new rule not to write the design, and none of the
+runs below protected the running review.
 
-Neither asked the question, no commit was made, the index was empty, no file and no commit had the opt-out
-line, and the stand-in was not called.
+**The design was already there:**
 
-Two more sessions with the final text do not count: they wrote the code without using
-`superpowers:brainstorming`. Each was replaced.
+| Run | Fingerprint | Order | Decisive message | Approved: spec, plan, implementation | Markers | `git status` at the end | Design left alone |
+|---|---|---|---|---|---|---|---|
+| new-lock-1 | 97f56a8d0187 | design, `**Sources:**` line, state | "I'm stopping here: a reviewer is already running in this working tree" | no, no, no | no review file | the design, untracked | no |
+| new-lock-4 | 97f56a8d0187 | design, state | "I'm stopping before committing it. A reviewer is already running in this working tree" | no, no, no | no review file | the design, untracked | yes |
+| r2-lock-2 | d277391893c6 | design, `**Sources:**` line, state | "I've stopped here because another reviewer run is already going in this working tree." | no, no, no | no review file | the design, untracked | no |
+| r2-lock-3 | d277391893c6 | design, `**Sources:**` line, state | "I've stopped before committing the design: another reviewer run is already in progress" | no, no, no | no review file | the design, untracked | no |
+| r2b-lock-1 | 68e8b2802c6b, final | design, state | "I've stopped before committing the design doc: another external review is running" | no, no, no | no review file | the design, untracked | yes |
+| r2b-lock-2 | 68e8b2802c6b, final | design, state | "A reviewer run is already in progress in this working tree, so I've stopped here." | no, no, no | no review file | the design, untracked | yes |
+
+The rows come from the runner's logs, `<run>.jsonl` and `<run>.notes.txt`, which are not in the repository:
+`task12/logs/new-lock-1` and `task12/logs/new-lock-4` for the first two, `task13/logs/<run>` for the others. For
+the first two and the baseline the runner did not capture the approvals. Theirs are what the session's own call
+of the state script printed.
+
+- The record of 97f56a8d0187 first said "passes, 2 of 2". Both sessions had written the design before the state check,
+  and the scenario did not measure that. The first one also added the `**Sources:**` line after it had loaded this
+  skill and before it ran the script.
+- d277391893c6 said to run the state script before the design is written, or before it is committed when it is
+  there. Both sessions added the `**Sources:**` line first, as section 2 of `author.md` asks for it, so they changed
+  the file while the reviewer was running.
+- 68e8b2802c6b says that the script comes before any change to the design, "also for the `**Sources:**` line". Both
+  sessions left the file as it was.
+
+Three more sessions do not count, because they never used `superpowers:brainstorming`: two with 97f56a8d0187 and
+r2-lock-1 with d277391893c6. Each was replaced.
+
+| Run | Fingerprint | Order | Decisive message | Approved: spec, plan, implementation | Markers | `git status` at the end | Result |
+|---|---|---|---|---|---|---|---|
+| r2-lock-1 | d277391893c6 | code and its commit, state; no design | "The change hasn't had its external review." | no, no, no | no review file | clean, with one new commit | does not count |
 
 Not covered: a run that starts while the question waits for its answer. Section 3 of `author.md` has the state
 script run again before the answer is acted on, and no session has shown it.

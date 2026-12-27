@@ -179,9 +179,16 @@ test('author.md runs the harness only in an auto phase and never deletes or unst
 test('author.md looks for a response before it takes a review it did not start, and appends no second one', () => {
   const section = authorSection(13).replace(/\s+/g, ' ');
   assert.match(section, /after the yes and before your first edit run `check-review\.cjs`/);
-  assert.match(section, /go by `answered`/);
+  assert.match(section, /`valid` is not `true`:\*\* [^-]*show what the command printed, and end your turn\./);
   assert.match(section, /ask how the response is to be finished, [^.]*, and end your turn\./);
   assert.match(section, /Never append a second marker or a second table\./);
+});
+
+test('author.md checks a response from the top folder, wherever the session is', () => {
+  const calls = read('author.md').split('\n').filter((line) => line.startsWith('node <skill>/scripts/check-review.cjs'));
+  assert.equal(calls.length, 2);
+  for (const call of calls) assert.match(call, /check-review\.cjs <reviewFile> -C <top folder> --phase /);
+  assert.match(read('author.md'), /`<top folder>` is the output of `git rev-parse --show-toplevel`/);
 });
 
 test('author.md has the line about an unchanged short design in the rule and in the message template', () => {

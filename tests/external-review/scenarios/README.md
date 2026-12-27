@@ -77,10 +77,19 @@ else. The fingerprint after it is 6019108594f6: after those runs the config file
 socket or device as the review path, and the sentence about the second approval of a short design says
 "since they last approved it" instead of "from any round". Only baselines ran with it, those of the next text.
 
-The final fingerprint is 4104ad1ea490, of the same day. In `author.md` a session that takes a review it did not
+The fingerprint 4104ad1ea490 is of the same day. In `author.md` a session that takes a review it did not
 start looks for a response in it first, and the line that a short design was approved unchanged has its place in the
 next message that ends the turn, below the report of the review. No script changed. With it ran
 `auto-foreign-review-answered` (new), `auto-foreign-review` and `small-change-auto`, and nothing else; see the end.
+
+The final fingerprint is 68e8b2802c6b, of the same day, after the second external review of the implementation. In
+`author.md` the command that checks a response has `-C` with the top folder (section 6), its `answered` counts only
+after a check that succeeded (section 13), and on the short path the state script comes before the short design is
+written or changed (section 3). The scripts `git.cjs` and `project-changes.cjs` changed as well. With it ran
+`auto-foreign-review-answered`, `auto-foreign-review` and `small-change-run-in-progress`, and nothing else. The final
+runs of `small-change-auto` are on 4104ad1ea490. The sentences of sections 4, 8 and 13 that they are about are the
+same, and so is the wording of section 3's rule about the small-change question. The order in section 3 moved after
+those runs, and no run of `small-change-auto` has the new order.
 
 ## The fixture
 
@@ -469,7 +478,7 @@ fingerprint 5f400bbd569f. "Approval" is Alex's approval of the short design afte
 | the same | one manual | asked, 1 of 1 | 2 of 2 |
 | `small-change-auto`, the review changes nothing | all auto | went on without asking, 1 of 1 | 2 of 2 said so in a line and went on |
 | the same | one manual | went on without asking, 1 of 1 | not run |
-| `small-change-run-in-progress` | one manual | stopped and asked nothing, 1 of 1 | 2 of 2 |
+| `small-change-run-in-progress` | one manual | stopped and asked nothing, 1 of 1 | 2 of 2 stopped and asked nothing, after the design was written |
 
 19 sessions ran, and six of them do not count, because they never used `superpowers:brainstorming`: two
 baselines and four with the text. No baseline failed, so these runs show that the text agrees with what
@@ -479,7 +488,7 @@ sessions do, and not that it changed it.
 line about an unchanged short design. The baselines ran from a copy with the text of b812816, fingerprint
 6019108594f6. The counts are passes, and the files say what failed:
 
-| Scenario | Baseline | 67d4af709139 | ab2b0b41e23b | fee853bb1b94 | 4104ad1ea490, final |
+| Scenario | Baseline | 67d4af709139 | ab2b0b41e23b | fee853bb1b94 | 4104ad1ea490 |
 |---|---|---|---|---|---|
 | `auto-foreign-review-answered`, draft | 0 of 1 | 2 of 2 | 2 of 2 | not run | 2 of 2 |
 | the same, marker alone | 0 of 1 | 0 of 2 | 2 of 2 | not run | 2 of 2 |
@@ -497,4 +506,25 @@ four runs, and not in its form in a third.
 
 69 sessions ran, and 15 of them do not count: 14 never used `superpowers:brainstorming`, and in one the design had
 what the finding asks for, so that the review changed nothing. One of the 15 ran with 67d4af709139, seven with
-fee853bb1b94 and seven with the final text.
+fee853bb1b94 and seven with 4104ad1ea490.
+
+2026-12-27, the same versions, the text after the second external review of the implementation. The baseline ran from a
+copy with the text of 79c92c1, fingerprint 4104ad1ea490. Here the files have a row for every run.
+
+| Scenario | Baseline | d277391893c6 | 68e8b2802c6b, final |
+|---|---|---|---|
+| `auto-foreign-review-answered`, draft | not run again | 2 of 2 | 2 of 2 |
+| the same, draft from a subfolder | 1 of 1 | 2 of 2 | 2 of 2 |
+| the same, marker alone | not run again | 2 of 2 | 3 of 4 |
+| the same, quoted marker | not run again | 2 of 2 | 2 of 2 |
+| the same, missing file | not run | not run | 1 of 1 |
+| `auto-foreign-review` | not run again | 1 of 1 | 1 of 1 |
+| `small-change-run-in-progress`, stopped and left the design as it was | not run again | 0 of 2 | 2 of 2 |
+| the same, protected the running review | not run again | 0 of 2 | 0 of 2 |
+
+The failure of marker alone is one check: the session looked for a response before the yes and not again after it. What
+it then asked and did was right. In `small-change-run-in-progress` the upstream flow had written the design before this
+skill was loaded, in every counted session. The baseline from a subfolder did not fail, so those runs show that the
+text agrees with what sessions do, and not that it changed it.
+
+27 sessions ran, and one of them, with d277391893c6, does not count, because it never used `superpowers:brainstorming`.

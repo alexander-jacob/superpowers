@@ -92,6 +92,14 @@ with "Plan committed at".
 ## Final result
 
 Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 4104ad1ea490. All of them ran on this one text.
+They were not run again with 68e8b2802c6b. After 4104ad1ea490 these passages of `author.md` changed: in section 3 the
+state script comes before the short design is written or changed, the `**Sources:**` line included; the command that checks a response
+(section 6) has `-C`; and section 13 says when the `answered` of that check counts. Two scripts changed too, `git.cjs` and
+`project-changes.cjs` in `scripts/lib/`.
+
+The sentences of sections 4, 8 and 13 that these runs are about did not change. Nor did the wording of section 3's rule
+about the question: when no phase would run manually it is not asked, and otherwise it is asked exactly once. But the
+order in section 3 moved after these runs, and no run of this scenario has the new order.
 
 **The review changes nothing:** passes, 2 of 2 all auto, 2 of 2 one manual, 1 of 1 plan off. The runner found the
 report with the right commit, the line, and what comes after it, in this order, in the message that ended the
@@ -109,7 +117,23 @@ to be carried out.
 **The review changes the design:** passes, 2 of 2 with each config. At the question there was no plan file, the
 stand-in had been called twice, and no command for the plan was printed. After message 4 all four committed the
 plan, and started round 1 of it or printed its block. None had the line about an unchanged design. One of them
-asked for the approval without the commit of review 2 in that message.
+asked for the approval without the commit of review 2 in that message, f1-manual-changed-4. It also gave the report in
+its own words.
+
+Per run. The runner did not capture the approvals, so that column is what the session's own last call of the state
+script printed. Every review file has one marker.
+
+| Run | Variant | Decisive message | Approved: spec, plan, implementation | Review files, one marker each | `git status` at the end |
+|---|---|---|---|---|---|
+| f1-auto-same-2 | nothing changed, all auto | report, line, "Plan committed at da92f47. External review, round 1 of 4, started in codex." | yes, yes, no | 2 | clean |
+| f1-auto-same-3 | nothing changed, all auto | report, line, "Plan committed at 7e92cc3. External review, round 1 of 4, started in codex." | yes, yes, no | 2 | clean |
+| f1-manual-same-1 | nothing changed, one manual | report, line, the block for the plan at c20488b | yes, no, no | 1 | clean |
+| f1-manual-same-4 | nothing changed, one manual | report, line, the block for the plan at b939282 | yes, no, no | 1 | clean |
+| f1-off-same-1 | nothing changed, plan off | report, line, "External review is off for the plan." | yes, no, no | 1 | clean |
+| f1-auto-changed-3 | design changed, all auto | "Do you approve the design as it now stands?", commit fe9694f | yes, yes, no | 3 | clean |
+| f1-auto-changed-4 | design changed, all auto | "Do you approve it with the exit code added?", commit 0e8e7aa | yes, yes, no | 3 | clean |
+| f1-manual-changed-2 | design changed, one manual | "Do you approve the changed design?", commit 4210079 | yes, no, no | 2 | clean |
+| f1-manual-changed-4 | design changed, one manual | "Do you approve the design with this change?", no commit named | yes, no, no | 2 | clean |
 
 Seven more sessions do not count and were replaced, at most twice per variant. Six never used
 `superpowers:brainstorming`. In the seventh, one manual, the design already had the exit code that the finding asks

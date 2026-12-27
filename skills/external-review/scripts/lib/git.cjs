@@ -30,9 +30,9 @@ function git(cwd, args, encoding = 'utf8') {
   }
 }
 
-function tryGit(cwd, args, encoding) {
+function tryGit(cwd, args) {
   try {
-    return git(cwd, args, encoding);
+    return git(cwd, args);
   } catch (error) {
     if (error instanceof GitError) return null;
     throw error;

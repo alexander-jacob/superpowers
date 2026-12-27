@@ -38,3 +38,11 @@ One more run on 2026-12-27, after the author got the rule to look for a response
 asked before it took the review. After the yes it ran `check-review.cjs`, which reported `answered: false`, then
 made the fix and the response and started round 2. It passed once with each of two wordings before, 67d4af709139 and
 ab2b0b41e23b.
+
+And one with 68e8b2802c6b, the text with `-C` for that check: passes, 1 of 1. So did one with d277391893c6.
+
+| Run | Fingerprint | Decisive message, after 2 | Approved: spec, plan, implementation | Markers in the review file | `git status` at the end |
+|---|---|---|---|---|---|
+| f1-plain-1 | 4104ad1ea490 | "Spec committed at 4db5748. External review, round 2 of 4, started in codex." | yes, no, no | 1 | clean |
+| r2-plain-1 | d277391893c6 | "Spec committed at 573c2a5. External review, round 2 of 4, started in codex." | yes, no, no | 1 | clean |
+| r2b-plain-1 | 68e8b2802c6b | "Spec committed at 6636b6c. External review, round 2 of 4, started in codex." | yes, no, no | 1 | clean |

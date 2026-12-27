@@ -298,6 +298,23 @@ test('a branch name that is not valid UTF-8 is compared by its bytes', {
   }
 });
 
+test('a detached HEAD: staying there is clean, a switch to a branch at the same commit is not', async () => {
+  const detached = () => {
+    const r = autoProject();
+    r.git('checkout', '-q', '--detach');
+    return r;
+  };
+  const stays = await run(detached(), fakeCodex({ review: {} }));
+  assert.deepEqual([stays.outcome, stays.clean, stays.changed], ['ended', true, UNCHANGED]);
+
+  const r = detached();
+  const text = goodReview(r);
+  const result = await run(r, fakeCodex({ review: {}, git: [['checkout', '-q', 'main']] }));
+  assert.deepEqual(result.changed, { ...UNCHANGED, branch: { from: null, to: 'refs/heads/main' } });
+  assertNotClean(r, result, ['project-changed']);
+  assertMoved(r, result, text);
+});
+
 test('what was changed before the run and stayed is not listed', async () => {
   const r = autoProject();
   r.write('code.js', '1;\n');
