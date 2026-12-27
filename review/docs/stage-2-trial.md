@@ -20,7 +20,7 @@ All three phases were reviewed, approved and committed, in 32 minutes from the r
 |---|---|---|---|---|---|---|
 | spec | 1 of 4 | "Spec committed at 2bee7d4 on the new branch `tally-stdin`. External review, round 1 of 4, started in codex." | clean, 1 min 23 s | changes-required | P2: at a terminal a second `-` waits for more input instead of counting 0. P3: no test for a pipe that pauses between writes | both reproduced, then fixed in the design (`bfdbb45`) |
 | spec | 2 of 4 | "Spec committed at bfdbb45. External review, round 2 of 4, started in codex." | clean, 1 min 1 s | approved | none | recorded (`101995e`) |
-| plan | 1 of 4 | "Plan committed at 40aa8d4. External review, round 1 of 4, started in codex." | clean, 3 min 1 s | changes-required | P2: the planned README text is wrong after a failed read. Three P3 about tests that would pass with a faulty version | P2 confirmed against the design, the P3 reproduced; all fixed (`6371e9b`) |
+| plan | 1 of 4 | "Plan committed at 40aa8d4. External review, round 1 of 4, started in codex." | clean, 3 min 1 s | changes-required | P2: the planned README text is wrong after a failed read. Three P3 about tests that would pass with a faulty version | P2 confirmed against the design, two P3 reproduced, the third fixed without reproduction; all fixed (`6371e9b`) |
 | plan | 2 of 4 | "Plan committed at 6371e9b. External review, round 2 of 4, started in codex." | clean, 2 min 26 s | approved | none | recorded (`a6ee899`) |
 | implementation | 1 of 6 | "Implementation committed at bfef279. External review, round 1 of 6, started in codex." | clean, 2 min 33 s | approved | P3: the new tests could hang forever if tally waited for input | fixed, the tests end after 10 seconds; review, response and fix in one commit (`78a3e57`) |
 
@@ -50,7 +50,7 @@ Alex noted that the session asked him twice for confirmation although he had sta
 - **Start line after the start.** Each line appeared 3 to 4 seconds after the harness had been started as a background command, and ended the turn.
 - **Nothing changed while the reviewer ran.** Between each start and the end of the run the session ran no command and edited no file.
 - **The result was read before the review.** After each run the author read the harness's JSON object and ran the state script before it opened the review file.
-- **Findings were verified.** The author reproduced six of the seven findings and checked the seventh against the design before it changed anything.
+- **Findings were verified.** Before it changed anything, the author reproduced both findings of the spec review and checked the P2 of the plan review against the design. Of the three P3 of the plan review it reproduced two, and said of the third that it had fixed it without a test on such a system. The P3 of the implementation review it fixed and then showed that the affected tests fail after the timeout.
 - **A full loop in the plan and implementation phases.** No headless scenario covers these; the trial did.
 - **Approval order.** After the reviewer's `approved` the author asked Alex for his own approval of the spec and of the plan.
 - **Review after superpowers' own review.** The whole-branch reviewer ran first, and the external review of the implementation came after it.
