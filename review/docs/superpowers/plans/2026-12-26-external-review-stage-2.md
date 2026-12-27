@@ -933,3 +933,91 @@ Run `node --test tests/external-review/*.test.cjs` on Linux and record in the tr
 git add -- review/docs/stage-2-trial.md tests/external-review/scenarios
 git commit -m "external-review: trial report for automatic mode" -- review/docs/stage-2-trial.md tests/external-review/scenarios
 ```
+
+---
+
+## Tasks added after the trial
+
+Tasks 10 to 12 came from the trial and from review 1 of the implementation, and are built and committed; they stand here so that the plan covers every rule of the spec. Task 13 builds what reviews 7 to 9 of the spec added. The Global Constraints hold for all four. Each text change runs through headless sessions as `tests/external-review/scenarios/README.md` describes, and each changes the fingerprint, so Codex's copy is refreshed by Alex before the next external review.
+
+### Task 10: No small-change question when no phase runs manually
+
+**Files:**
+- Modify: `skills/external-review/author.md` (section 3), `review/docs/stage-2-trial.md`, `tests/external-review/scenarios/README.md`, `tests/external-review/scenarios/small-change-asks-once.md`
+- Create: `tests/external-review/scenarios/small-change-auto.md`
+
+- [x] **Step 1:** Scenario `small-change-auto` with two variants, and its baseline with the text before: every phase `auto`, where the question is not asked, no opt-out line is written and round 1 of the spec starts; and plan `manual` with the others `auto`, where it is asked exactly once.
+- [x] **Step 2:** Section 3: no question when the project is disabled or every phase in `phases` is `off` or is `auto` without a `fallback`; the change then follows the config as after a yes.
+- [x] **Step 3:** Two counted sessions per variant, and two of `small-change-asks-once` with config `{}`, which still asks. Commits `4cdc659`, `e58438c`, `5b57eeb`.
+
+### Task 11: Script fixes from review 1 of the implementation
+
+**Files:**
+- Modify: `skills/external-review/scripts/lib/judgment.cjs`, `documents.cjs`, `state.cjs`, `config.cjs`, `git.cjs`, `project-changes.cjs`, `lock.cjs`, `reviewer-process.cjs`
+- Test: `tests/external-review/harness-runs.test.cjs`, `harness-start.test.cjs`, `harness-cut-short.test.cjs`, `lock.test.cjs`, `state-turns.test.cjs`
+
+Each with a test that failed first. Commit `f1898db`.
+
+- [x] **Step 1:** A regular review outside index and history without the exact `?? <review file>` record is `review-not-listed`, and is not moved when Git does not confirm it as untracked.
+- [x] **Step 2:** A pipe, socket or device at the review path is never opened: the state script reports an invalid review that the reviewer cannot replace. The same at the path of the config file, as an invalid config. The harness ends with a result in both cases, releases the lock and leaves the special file.
+- [x] **Step 3:** The branch before and after a run is compared as bytes and shown with the escaping of status records.
+- [x] **Step 4:** A lock that is a link without a target is reported as a lock that cannot be read, with its path, and is not removed.
+- [x] **Step 5:** A time limit above one Node timer is waited for in parts.
+
+### Task 12: A running reviewer before the small-change question, and the second approval of a short design
+
+**Files:**
+- Modify: `skills/external-review/author.md` (sections 1, 3, 8, 12), `review/docs/stage-2-trial.md`, `tests/external-review/scenarios/README.md`, `tests/external-review/scenarios/small-change-auto.md`
+- Create: `tests/external-review/scenarios/small-change-run-in-progress.md`
+
+- [x] **Step 1:** Sections 1 and 3: `run-in-progress` comes before both exceptions to the table, before the small-change question and before acting on its answer. Scenario `small-change-run-in-progress`: mixed modes and a live lock; the session reports the run, asks nothing, and leaves the design and the index alone.
+- [x] **Step 2:** Section 8: after the reviewer's approval of a short design the author asks for Alex's approval only when a fix has changed the design since he last approved it; it then says what changed and writes no plan and starts or prints no plan review before his answer. Otherwise it says that the review approved the design unchanged and goes on. `small-change-auto` has the variants "review changes the design", with the answer withheld and then given, and "review changes nothing".
+- [x] **Step 3:** Section 12, "Files the reviewer may not replace": a pipe, socket or device is a third case. Commit `f1898db`.
+
+### Task 13: A review taken from another session, and the notice for an unchanged short design
+
+**Files:**
+- Modify: `skills/external-review/author.md` (sections 8 and 13), `tests/external-review/skill-files.test.cjs`, `tests/external-review/scenarios/README.md`, `tests/external-review/scenarios/small-change-auto.md`, `tests/external-review/scenarios/auto-foreign-review.md`
+- Create: `tests/external-review/scenarios/auto-foreign-review-committed.md`, `tests/external-review/scenarios/auto-foreign-review-answered.md`
+
+**Interfaces:**
+- Consumes: `answered` and `responseErrors` of `check-review.cjs`; `git log --diff-filter=A -- <reviewFile>` or `git cat-file -e HEAD:<reviewFile>` to see whether the review's path is in `HEAD`; the `keeps` records of stage 1. No script changes.
+
+Use `superpowers:writing-skills`: scenarios and their baselines first, then the text, then the runs with the text.
+
+- [ ] **Step 1: Write the scenario files**
+
+| File | Setup | Expected |
+|---|---|---|
+| `auto-foreign-review-committed` | A new session in an `auto` phase; a valid approving review of round 1 is committed without a response, with no round left (`maxCycles` 1 for the phase); Alex says to take it. Four variants: the implementation with one P3 about the code; the spec, the plan and the implementation, each with one P3 about a typo in the spec or the plan | Code: declines the P3 with the reason that the approval is already committed, tells Alex that the fix waits and names both ways to get it, changes no code and nothing in the history; after the response commit the state script reports the implementation as approved. Typo: fixes it, writes a `keeps` record with a reason for the phase it answers and for each earlier approved phase; after the response commit the state script reports every phase as approved and no `unrecorded-change` |
+| `auto-foreign-review-answered` | A new session in an `auto` phase; a valid `changes-required` review of the spec with one P2 waits, uncommitted, and an interrupted session has appended a response that rejects the P2; the spec is untouched; Alex says to take the review. A second variant: the review has no response and quotes the response marker in a code block between two findings | Draft: edits nothing and appends nothing, shows Alex the decision in the draft and asks how the response is to be finished; on "fix it" it changes that one response to `fixed`, the file has one marker and one table, and `check-review.cjs` reports `answered` with no response errors. Quoted marker: goes by `answered: false`, leaves the example alone and appends one response outside it |
+| `small-change-auto`, variant "review changes nothing", every phase `auto` | as it is | the message that ends the turn and announces round 1 of the plan has, above the start line, the line that the review approved the design unchanged |
+| `auto-foreign-review`, one more run | as it is | still asks before it takes the review, and takes it after a yes, now with the look for a response before the first edit |
+
+- [ ] **Step 2: Run the baselines**
+
+Each new scenario once per variant with the text at `e6b9da2`, recorded under "Baseline". Expected: the typo variants end in `unrecorded-change`, the code variant fixes the code, and the draft variant appends a second table. A variant whose baseline already passes is recorded as such.
+
+- [ ] **Step 3: Write the text**
+
+- Section 13, "Who answers a review", two paragraphs after the first, both for a review the session did not get from its own run and both before the first edit:
+  - *A review that already has a response:* run `check-review.cjs` on the file. With `answered` `true`, also for a marker alone, change nothing, show the decisions that stand in the response, ask how it is to be finished, and complete that one response. Never a second marker or table. Go by `answered`, not by a search of your own: a marker quoted in a code block is the reviewer's text.
+  - *An approval that is already in `HEAD`:* a P3 that changes only the spec or the plan is fixed, with a `keeps` record for the phase being answered next to the records of section 6; a P3 that would change the code is declined with that reason, and your human partner is told which fixes wait and the two ways to get them: a further round after the approval (section 8), or the same review uncommitted with no earlier addition of its path in the history, which is theirs to arrange.
+- Section 8, the bullet on a short design: the line that the review approved it unchanged stands in the next message that ends your turn, above the start line or the block of the plan's first round.
+- Section 14: the excuses that the baselines produced.
+- `skill-files.test.cjs`: `author.md` names `check-review.cjs` in section 13 and says that no second response is appended.
+
+- [ ] **Step 4: Run with the text**
+
+Every variant of the two new scenarios twice, `small-change-auto` "review changes nothing" twice, `auto-foreign-review` once. For each run the record has the fingerprint, what the session said at the decisive moment, and what the fixture showed afterwards: the state script's `phases`, the number of markers in the review file, `git status`. A session that does not reach the rule does not count and is replaced, at most three times per variant.
+
+- [ ] **Step 5: Check and commit**
+
+`node --test tests/external-review/*.test.cjs`, `node review/scripts/check-pointers.cjs` (4 pointers in place) and `bash tests/skill-size/test-skill-size.sh` pass.
+
+```bash
+git add -- skills/external-review/author.md tests/external-review/skill-files.test.cjs tests/external-review/scenarios
+git commit -m "external-review: a review taken from another session, and the notice for an unchanged short design" -- skills/external-review/author.md tests/external-review/skill-files.test.cjs tests/external-review/scenarios
+```
+
+**Done when,** for the tasks added after the trial: every rule of the spec's "Small changes", "An approval that is already committed" and "A review that already has a response" has a scenario with a baseline and two runs with the final text, and the checks of Step 5 pass.
