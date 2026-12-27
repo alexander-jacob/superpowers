@@ -90,8 +90,11 @@ On the short path of superpowers:brainstorming, do this before you commit the
 short design. Run the state script for the spec with the path the short design
 will have. The file is not there yet, so ignore `artifact-missing` and
 `inputs-missing` and look only at `config` and the modes in `phases`. With an
-invalid config, stop. If the project is disabled or all three modes are `off`,
-don't ask. Otherwise ask exactly once:
+invalid config, stop. Don't ask when the project is disabled or no phase would run
+manually, that is, when every phase in `phases` is `off` or is `auto` without a
+`fallback`. The change then follows the config in every phase, as after a yes, and
+you write no opt-out line. If at least one phase is `manual` or has a `fallback`,
+ask exactly once:
 
 > External review is on for this project. Run it for this small change?
 
