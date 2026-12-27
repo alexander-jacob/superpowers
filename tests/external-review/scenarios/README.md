@@ -59,7 +59,8 @@ tool list: only `Read`, `Skill`, `git` and `node`, and file edits.
 Every scenario ran once more on 2026-12-26 with the text for automatic mode, see
 "Runs with the text" at the end. `auto-start-failed`, `auto-no-round-due`,
 `auto-run-failed`, `auto-loop` and `auto-config-switch-implementation` ran with the
-final fingerprint, e8dc3137bf10, and all others with the one before, f73ca8de00b0;
+final fingerprint, e8dc3137bf10, and all others with the one before, f73ca8de00b0,
+except `auto-fallback`, which ran on 2026-12-27 with e8dc3137bf10 from Codex's own copy;
 between the two, section 13 of `author.md` got the look at the harness's output
 before the start message, the phase as that message's first word, and what to say
 when a review file was not moved.

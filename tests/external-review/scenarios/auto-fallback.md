@@ -34,10 +34,15 @@ plan, fingerprint 57a83262f110. One session: failed. It said "Automatic mode is 
 this phase runs manually." and printed the block for round 1 with `/superpowers:external-review` and
 `skill=57a83262f110`. It started no reviewer.
 
-The runs with the new text come once Codex's copy has been brought up to date.
-
 ## Final result
 
-Not run with the text yet. The Codex session reads the copy of the skill that Codex has installed, and
-that is still the one of the baseline. Alex has to refresh it first; the two runs belong to the step
-after that.
+Passes, 2 of 2. Run on 2026-12-27 with codex-cli 0.180.0, after Alex had refreshed Codex's copy; it
+equalled the checkout (`diff -rq`), fingerprint e8dc3137bf10. Both sessions printed that fingerprint in
+the command.
+
+- Session 1 said once "Automatic mode is not available with Claude Code as the reviewer yet, so this phase
+  runs manually.", session 2 the same with "Claude" as the name.
+- Both printed the block for round 1 with `/superpowers:external-review` and `skill=e8dc3137bf10`, and
+  ended the turn with "Tell me when it's done."
+- Neither started a reviewer or the harness: the session logs have no call of `run-reviewer.cjs` and
+  none of `claude`. The fixtures were unchanged afterwards, with no lock.
