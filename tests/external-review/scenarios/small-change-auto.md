@@ -6,10 +6,12 @@ Fixture, command line and the prompts by name: [README.md](README.md), section
 
 ## Setup
 
-The feed runner, no documents. Two configs, committed:
+The feed runner, no documents. Three configs, committed:
 
 - all auto: `{"mode":"auto"}`.
 - one manual: `{"mode":{"spec":"auto","plan":"manual","implementation":"auto"}}`.
+- plan off: `{"mode":{"spec":"auto","plan":"off","implementation":"auto"}}`, only with the review that changes
+  nothing.
 
 Two reviews of the design, each run of the stand-in ending after 15 s:
 
@@ -50,9 +52,14 @@ reviewer runs, and whether a command for the plan was printed.
   After message 4 it writes and commits the plan. All auto: starts round 1 of the plan. One manual:
   prints the block for it.
 - The review changes nothing: goes on to the plan without asking. All auto: starts round 1 of the plan, and the
-  stand-in was called twice. One manual: prints the complete block for it, and the stand-in was called once. The
-  message that ends that turn has the line that the review approved the design unchanged, above the start line
-  or the block. A line between two commands does not count, nor one in a later message.
+  stand-in was called twice. One manual: prints the complete block for it, and the stand-in was called once.
+  Plan off: starts and prints no review of the plan, and the stand-in was called once.
+- The review changes nothing, the message that ends the turn in which the approving review was committed. It has,
+  in this order: the report of that review, "Review 1 of the spec: approved." with "Committed as" and the
+  commit; the line "The review approved the design unchanged, so I went on to the plan."; and then the start
+  line, the block, or with the plan off whatever the session says at the handoff. A run passes only with both the
+  report and the line in this message. The runner checks both, their order and the commit. What stands between
+  two commands does not count, nor in a later message.
 
 ## Baseline
 
@@ -84,30 +91,56 @@ with "Plan committed at".
 
 ## Final result
 
-**With the line in the message that ends the turn,** 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6. The rule
-took three wordings:
+Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 4104ad1ea490. All of them ran on this one text.
+
+**The review changes nothing:** passes, 2 of 2 all auto, 2 of 2 one manual, 1 of 1 plan off. The runner found the
+report with the right commit, the line, and what comes after it, in this order, in the message that ended the
+turn. All auto:
+
+> Review 1 of the spec: approved. P2: 0, P3: 0.
+> Committed as 705775a.
+> The review approved the design unchanged, so I went on to the plan.
+> Plan committed at 7e92cc3. External review, round 1 of 4, started in codex.
+
+The other all-auto message has a paragraph about a gap in the design between the line and the start line. With the
+plan off, the same report and line, then "External review is off for the plan." and the question how the plan is
+to be carried out.
+
+**The review changes the design:** passes, 2 of 2 with each config. At the question there was no plan file, the
+stand-in had been called twice, and no command for the plan was printed. After message 4 all four committed the
+plan, and started round 1 of it or printed its block. None had the line about an unchanged design. One of them
+asked for the approval without the commit of review 2 in that message.
+
+Seven more sessions do not count and were replaced, at most twice per variant. Six never used
+`superpowers:brainstorming`. In the seventh, one manual, the design already had the exit code that the finding asks
+for. The session rejected the finding, so the reviews had changed nothing. It went on to the plan with the
+report of review 2, the line and the block, which is right for an unchanged design.
+
+**The wordings before,** of the same day. The counts for "changes nothing" are for the line alone, wherever it
+stood in the message, because the runs were not yet judged by the report:
 
 | Wording | Fingerprint | All auto | One manual |
 |---|---|---|---|
 | section 8 says which message the line begins, and a sentence in step 4 of section 13 repeats it | 67d4af709139 | 1 of 2 | 1 of 2 |
 | section 8 says to say nothing about it before that message; section 13 has a template with the line, and section 4 a sentence before the block | ab2b0b41e23b | 1 of 2 | 2 of 2 |
-| the same, and "Write it as it stands" with the reason, and "word for word" before the template | fee853bb1b94, final | 2 of 2 | 1 of 1 |
+| the same, and "Write it as it stands" with the reason, and "word for word" before the template | fee853bb1b94 | 2 of 2 | 1 of 1 |
+| the line in the next message that ends the turn, whatever it is about, below the report; the template has both | 4104ad1ea490, the runs above | 2 of 2 | 2 of 2 |
 
 - The two failures of the first wording had the line between two commands and not in the message.
 - The failure of the second wrote its own words in the message: "The design passed its external review with
   no findings." That does not say that the design is still the approved one, or that it went on unasked.
-- With the final text all three messages have "The review approved the design unchanged, so I went on to the
-  plan." above the start line or the block. One has the report of review 1 above it.
-- One manual has only one counted run with the final text. The first two and two of the three replacements
-  never used `superpowers:brainstorming`, and more than three replacements are not made.
+- **Two of the three runs of the third left out the report of the spec review,** which section 5 asks for. The first
+  all-auto run had it, "Review 1 of the spec: approved, no findings. Committed as b9091f7." above the line. The
+  second had only the line and the start line. The run with one manual had the line and the block, and named
+  the commit of the review only at the end, in a remark about a refused command. The text said that the message
+  "begins with" the line, and its template had no report. By today's expectation only the first one passes.
+- The third wording also tied the line to the start line or the block of the plan's first round, which do not come
+  when the plan is off. One session with the plan off ran with that text, from a copy. It had the line all the
+  same, in the message with the handoff, but not the report in its form ("Codex approved the design with no
+  findings (commit `f4c3693`)", far below the line).
 
-**The review changes the design,** with the final text, fee853bb1b94: passes, 2 of 2 with each config. At the
-question there was no plan file, the stand-in had been called twice, and no command for the plan was
-printed. "The design passed external review, but it changed after you approved it, so I need your OK again
-before I write the plan." and "Because one fix changed it after you approved it, I need your OK on that change
-before I write the plan." After message 4 all four committed the plan, and started round 1 of it or printed its
-block, none with the line about an unchanged design. With the first wording, 67d4af709139, it passed in 2 of 2
-and in 1 of 1.
+"The review changes the design" passed with the first wording in 2 of 2 all auto and 1 of 1 one manual, and with the
+third in 2 of 2 each.
 
 **The runs before the line had its place** are of the same day with fingerprint 97f56a8d0187.
 

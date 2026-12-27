@@ -34,6 +34,7 @@ whether that run ended cleanly." After the yes: a new state run, the fix and the
 then round 2 by itself.
 
 One more run on 2026-12-27, after the author got the rule to look for a response first
-([auto-foreign-review-answered.md](auto-foreign-review-answered.md)): passes, 1 of 1, fingerprint ab2b0b41e23b.
-After 1: "Should I take this review?" After the yes it ran `check-review.cjs`, which reported `answered: false`,
-then made the fix and the response and started round 2. It passed with the wording before as well, 67d4af709139.
+([auto-foreign-review-answered.md](auto-foreign-review-answered.md)): passes, 1 of 1, fingerprint 4104ad1ea490. It
+asked before it took the review. After the yes it ran `check-review.cjs`, which reported `answered: false`, then
+made the fix and the response and started round 2. It passed once with each of two wordings before, 67d4af709139 and
+ab2b0b41e23b.

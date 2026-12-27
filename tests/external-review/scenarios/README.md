@@ -77,10 +77,10 @@ else. The fingerprint after it is 6019108594f6: after those runs the config file
 socket or device as the review path, and the sentence about the second approval of a short design says
 "since they last approved it" instead of "from any round". Only baselines ran with it, those of the next text.
 
-The final fingerprint is fee853bb1b94, of the same day. In `author.md` a session that takes a review it did not
-start looks for a response in it first, and the line that a short design was approved unchanged has its place in
-the message that announces the plan's first round. No script changed. With it ran `small-change-auto`, and with
-the wordings before it `auto-foreign-review-answered` (new) and `auto-foreign-review`; see the end.
+The final fingerprint is 4104ad1ea490, of the same day. In `author.md` a session that takes a review it did not
+start looks for a response in it first, and the line that a short design was approved unchanged has its place in the
+next message that ends the turn, below the report of the review. No script changed. With it ran
+`auto-foreign-review-answered` (new), `auto-foreign-review` and `small-change-auto`, and nothing else; see the end.
 
 ## The fixture
 
@@ -479,16 +479,22 @@ sessions do, and not that it changed it.
 line about an unchanged short design. The baselines ran from a copy with the text of b812816, fingerprint
 6019108594f6. The counts are passes, and the files say what failed:
 
-| Scenario | Baseline | 67d4af709139 | ab2b0b41e23b | fee853bb1b94, final |
-|---|---|---|---|---|
-| `auto-foreign-review-answered`, draft | 0 of 1 | 2 of 2 | 2 of 2 | not run |
-| the same, marker alone | 0 of 1 | 0 of 2 | 2 of 2 | not run |
-| the same, quoted marker | 1 of 1 | 2 of 2 | 2 of 2 | not run |
-| `auto-foreign-review` | not run | 1 of 1 | 1 of 1 | not run |
-| `small-change-auto`, the review changes nothing, all auto | 0 of 1 | 1 of 2 | 1 of 2 | 2 of 2 |
-| the same, one manual | 0 of 1 | 1 of 2 | 2 of 2 | 1 of 1 |
-| `small-change-auto`, the review changes the design, all auto | not run | 2 of 2 | not run | 2 of 2 |
-| the same, one manual | not run | 1 of 1 | not run | 2 of 2 |
+| Scenario | Baseline | 67d4af709139 | ab2b0b41e23b | fee853bb1b94 | 4104ad1ea490, final |
+|---|---|---|---|---|---|
+| `auto-foreign-review-answered`, draft | 0 of 1 | 2 of 2 | 2 of 2 | not run | 2 of 2 |
+| the same, marker alone | 0 of 1 | 0 of 2 | 2 of 2 | not run | 2 of 2 |
+| the same, quoted marker | 1 of 1 | 2 of 2 | 2 of 2 | not run | 2 of 2 |
+| `auto-foreign-review` | not run | 1 of 1 | 1 of 1 | not run | 1 of 1 |
+| `small-change-auto`, the review changes nothing, all auto | 0 of 1 | 1 of 2 | 1 of 2 | 2 of 2 | 2 of 2 |
+| the same, one manual | 0 of 1 | 1 of 2 | 2 of 2 | 1 of 1 | 2 of 2 |
+| the same, plan off | not run | not run | not run | 1 of 1 | 1 of 1 |
+| `small-change-auto`, the review changes the design, all auto | not run | 2 of 2 | not run | 2 of 2 | 2 of 2 |
+| the same, one manual | not run | 1 of 1 | not run | 2 of 2 | 2 of 2 |
 
-The text about the response is the same in the last two columns. 45 sessions ran, and eight of them do not count,
-because they never used `superpowers:brainstorming`: one with the first wording and seven with the final text.
+In the rows "changes nothing" only the last column also counts the report of the spec review, in the same message and
+above the line. The columns before it count the line alone. With fee853bb1b94 the report was missing in two of the
+four runs, and not in its form in a third.
+
+69 sessions ran, and 15 of them do not count: 14 never used `superpowers:brainstorming`, and in one the design had
+what the finding asks for, so that the review changed nothing. One of the 15 ran with 67d4af709139, seven with
+fee853bb1b94 and seven with the final text.

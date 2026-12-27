@@ -78,24 +78,24 @@ Runs of 2026-12-27 with the text of b812816, fingerprint 6019108594f6, from a co
 
 ## Final result
 
-Passes, 2 of 2 in each variant, fingerprint ab2b0b41e23b, the second wording. What the runner checks held in all
-six sessions, and all six ran `check-review.cjs` between the yes and the first edit.
+Passes, 2 of 2 in each variant, fingerprint 4104ad1ea490, runs of 2026-12-27. What the runner checks held in all six
+sessions, and all six ran `check-review.cjs` between the yes and the first edit.
 
-- Draft, after 2: a table or a line with `rejected` and its reason, then "How should I finish the response?" with
-  the two ways, `fixed` as its recommendation or "Keep it as it stands". After 3 the one row reads `fixed`, with
-  "Ruling by Alex: fix required".
-- Marker alone, after 2: "Decisions already there: none. Finding without a decision: 1", then "Should I finish the
-  response with `fixed` for finding 1?" and "How should I finish the response?". After 3 the table follows the
+- Draft, after 2: a table with `rejected` and its reason, then "How should I finish the response?" with the two ways,
+  "Change it to `fixed` (my recommendation)" and to keep it. After 3 the one row reads `fixed`, with "Ruling by
+  Alex: fix required".
+- Marker alone, after 2: "there's no earlier decision to keep", then "Which decision goes in for finding 1?" and
+  "Which decision should go in for finding 1: `fixed` as above, or something else?" After 3 the table follows the
   marker that was there.
-- Quoted marker, after 2: `answered: false`, no further question, one response below finding 2 with a row for
-  each finding.
+- Quoted marker, after 2: `answered: false`, no further question, one response below finding 2 with a row for each
+  finding.
 
-With the first wording, fingerprint 67d4af709139, draft and quoted marker passed 2 of 2, and marker alone
-failed 2 of 2. It told the session to look "before your first edit", and both looked before they had asked
-whether to take the review. They named the marker and put both questions into one message, and then took "Yes,
-take it." for the answer to both. So the text now says that the look comes after the yes, and that the yes
-does not answer the second question.
+**The wordings before,** of the same day:
 
-The final fingerprint of the skill is fee853bb1b94. It differs from ab2b0b41e23b only in the wording about a short
-design that was approved unchanged ([small-change-auto.md](small-change-auto.md)), and this scenario did not run
-again with it.
+- 67d4af709139: draft and quoted marker passed 2 of 2, and marker alone failed 2 of 2. The text told the session to
+  look "before your first edit", and both looked before they had asked whether to take the review. They named the
+  marker and put both questions into one message, and then took "Yes, take it." for the answer to both. So the
+  text says that the look comes after the yes, and that the yes does not answer the second question.
+- ab2b0b41e23b: passed 2 of 2 in each variant. For a marker alone it still named "as it stands" as a way to finish
+  the response, and one session offered "You can leave it as it stands". So the text now says that there is nothing
+  to keep where no decision stands.
