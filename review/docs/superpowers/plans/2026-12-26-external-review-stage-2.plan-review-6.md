@@ -47,3 +47,5 @@ Repeat the shorter-range variant with the review committed without a response. C
 keeps: plan (Alex decided on 2026-12-26 that the macOS test run is not part of this stage; the tasks build the same thing and record macOS as not tested)
 
 keeps: plan (Alex agreed on 2026-12-27 to the spec's changed order of the start line; Task 7 built it that way and its scenarios ran with it)
+
+keeps: plan (Alex decided on 2026-12-27 that the small-change question is not asked when no phase would run manually; built as an added task after the trial, with its own scenario)

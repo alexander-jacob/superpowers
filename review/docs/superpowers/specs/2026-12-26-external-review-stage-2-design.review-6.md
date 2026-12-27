@@ -42,3 +42,5 @@ I committed just the shorter review. State still showed round 1, the author's tu
 keeps: spec (Alex decided on 2026-12-26 that the macOS test run is not part of this stage; what is built is unchanged)
 
 keeps: spec (Alex agreed on 2026-12-27: the author announces a round right after it has started the harness and has read its output once, not before; what is built and every stop are unchanged)
+
+keeps: spec (Alex decided on 2026-12-27, after the trial, that the small-change question is not asked when no phase would run manually; one question less, nothing else is built differently)
