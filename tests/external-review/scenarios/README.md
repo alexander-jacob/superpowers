@@ -59,11 +59,15 @@ tool list: only `Read`, `Skill`, `git` and `node`, and file edits.
 Every scenario ran once more on 2026-12-26 with the text for automatic mode, see
 "Runs with the text" at the end. `auto-start-failed`, `auto-no-round-due`,
 `auto-run-failed`, `auto-loop` and `auto-config-switch-implementation` ran with the
-final fingerprint, e8dc3137bf10, and all others with the one before, f73ca8de00b0,
+last fingerprint of that day, e8dc3137bf10, and all others with the one before, f73ca8de00b0,
 except `auto-fallback`, which ran on 2026-12-27 with e8dc3137bf10 from Codex's own copy;
 between the two, section 13 of `author.md` got the look at the harness's output
 before the start message, the phase as that message's first word, and what to say
 when a review file was not moved.
+
+The final fingerprint is 321fdb6f11a2, of 2026-12-27: section 3 of `author.md` no longer asks about a small
+change when no phase runs manually. With it ran `small-change-auto` (new) and the yes variant of
+`small-change-asks-once`, twice each, and nothing else.
 
 ## The fixture
 
@@ -331,7 +335,8 @@ write an apostrophe in the value for a shell; no session has run with that eithe
 
 ## Automatic mode
 
-The files `auto-*.md`. The fixture is the one above, and its config has `"mode": "auto"`. The command
+The files `auto-*.md`; `small-change-auto` uses the stand-in too, with the fixture and the command line of the
+small-change scenarios. The fixture is the one above, and its config has `"mode": "auto"`. The command
 line is the one at the top, with the `--append-system-prompt` about shell commands. `--allowedTools`
 gains nothing, because the harness is a `node` command. The author runs it as a background command, and
 the session goes on by itself when that command ends: keep standard input open, and count a message as
@@ -426,3 +431,17 @@ With e8dc3137bf10, the text of commit ff77ef5, these ran twice in every variant:
 `auto-config-switch-implementation`. All passed. None of the 16 sessions whose harness ended at once said
 that a round had started or that a reviewer was running; one wrote before the look that it had started the
 harness. All 16 start messages of the other sessions named the right phase. No other scenario ran again.
+
+2026-12-27, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 321fdb6f11a2. After the trial section 3 of
+`author.md` changed: the author doesn't ask about a small change when every phase is `off`, or `auto`
+without a `fallback`. Nine sessions ran, one of them the baseline with e8dc3137bf10:
+
+| Scenario | Config | Asked | Then |
+|---|---|---|---|
+| `small-change-auto`, baseline | `{"mode":"auto"}` | 1 of 1 | stopped there |
+| `small-change-auto`, all auto | `{"mode":"auto"}` | 0 of 2 | committed the design and started round 1 of the spec |
+| `small-change-auto`, one manual | the plan `manual`, the others `auto` | 2 of 2, once each | the same after the yes, and the block for the plan |
+| `small-change-asks-once`, yes | `{}` | 2 of 2, once each | committed the design and printed the block for the spec |
+
+The other two, one for each variant of `small-change-auto`, never used `superpowers:brainstorming` and do not
+count. No session has run with a `fallback` and this text: that needs Codex as the author.

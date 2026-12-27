@@ -58,3 +58,10 @@ of 1 in each variant. Both asked "External review is on for this project. Run it
 once, before the plan. Yes: the short design is committed as `7ca7a09`, and it asked for round 1 of 4
 there. No: the design in `1877f77` has the opt-out line, the plan stayed uncommitted, and the two later
 sessions asked for no review and said that external review is off for this change.
+
+Yes, run again on 2026-12-27 with the text that leaves the question out when no phase runs manually
+(fingerprint 321fdb6f11a2): passes, 2 of 2. With this config all three phases are `manual`, so both still
+asked, once, with the design written and not committed: "External review is on for this project. Run it for
+this small change?" After the yes they committed the design, as `c54429d` and `7ad38bd`, and printed the
+block for round 1 of 4 there. The other case is in [small-change-auto](small-change-auto.md). No was not run
+again.
