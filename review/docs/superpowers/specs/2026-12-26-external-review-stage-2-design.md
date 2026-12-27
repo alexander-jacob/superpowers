@@ -100,7 +100,7 @@ The cycle of stage 1 stays. Three of its steps change when the mode of the phase
 
 | Step | `manual` | `auto` |
 |---|---|---|
-| Ask for a round | The author commits, prints the block with the command, and ends its turn. Alex runs the command and reports back. | The author commits, says in one line that the round starts, and starts the harness as a background command. It then waits for the harness to end. |
+| Ask for a round | The author commits, prints the block with the command, and ends its turn. Alex runs the command and reports back. | The author commits and starts the harness as a background command. It reads the harness's output once, without waiting for it. If the harness has already ended, it goes on with the result and announces no start. Otherwise it says in one line that the round has started, and waits for the harness to end. |
 | Take a review | "Your human partner has seen the review", so the author fixes without asking. | Alex has not seen it, and the author still fixes without asking. When the response is committed, the author says what the review found and what it did about each finding. |
 | After the response | If another round is needed, ask for it. | The same, and so the loop closes without Alex. |
 
@@ -121,6 +121,8 @@ Committed as 55a024e.
 ```
 
 The part in brackets names only what the config sets, as the manual block does.
+
+The start line comes after the harness has started, not before, and it ends the author's turn. When the author has just answered a review, the report of that review stands in the same message, above the start line of the next round. *(Changed on 2026-12-27 with Alex's consent: with the start line before the harness call, the report of the review reached Alex in 0 of 13 test sessions, with this order in 17 of 17, and the author no longer says "started" for a run that the harness refused.)*
 
 **While the reviewer runs, the author changes nothing in the project**: no edit, no commit, no checkout, no stash. If Alex writes in the meantime, the author may answer, and still changes nothing until the harness has ended. If he asks for a change to the project, the author says that a review is running and that the change waits for it *(my call)*.
 

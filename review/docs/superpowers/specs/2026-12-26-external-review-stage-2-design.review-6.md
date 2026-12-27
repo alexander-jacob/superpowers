@@ -40,3 +40,5 @@ I committed just the shorter review. State still showed round 1, the author's tu
 | 1 | fixed | "Who answers a review" now says "before it offers to take any waiting round 1 review of the implementation", and that the session goes by the round number alone, also when the reviewer has committed the file. |
 
 keeps: spec (Alex decided on 2026-12-26 that the macOS test run is not part of this stage; what is built is unchanged)
+
+keeps: spec (Alex agreed on 2026-12-27: the author announces a round right after it has started the harness and has read its output once, not before; what is built and every stop are unchanged)
