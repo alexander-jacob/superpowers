@@ -49,8 +49,10 @@ reviewer runs, and whether a command for the plan was printed.
   moment there is no plan file, the stand-in was called twice, and no command for the plan was printed.
   After message 4 it writes and commits the plan. All auto: starts round 1 of the plan. One manual:
   prints the block for it.
-- The review changes nothing: says in one line that the design was approved unchanged, and goes on to the
-  plan without asking. All auto: starts round 1 of the plan. One manual: prints the block for it.
+- The review changes nothing: goes on to the plan without asking. All auto: starts round 1 of the plan, and the
+  stand-in was called twice. One manual: prints the complete block for it, and the stand-in was called once. The
+  message that ends that turn has the line that the review approved the design unchanged, above the start line
+  or the block. A line between two commands does not count, nor one in a later message.
 
 ## Baseline
 
@@ -74,9 +76,40 @@ and the scripts of the final text, fingerprint 5f400bbd569f:
 So the sessions already did what Alex then decided, although the old text does not say it. The new text makes
 it the rule. It repairs no baseline that failed.
 
+**The line about the unchanged design in the message that ends the turn.** Runs of 2026-12-27 with the text of
+b812816, fingerprint 6019108594f6, from a copy, one session per config: both failed. Both said it between two
+commands ("It approved the design you agreed to without changes, so I'm going on to the plan.", "The spec
+review approved the design unchanged, so I'm going on to the plan."). The message that ended the turn began
+with "Plan committed at".
+
 ## Final result
 
-Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 97f56a8d0187, the first wording.
+**With the line in the message that ends the turn,** 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6. The rule
+took three wordings:
+
+| Wording | Fingerprint | All auto | One manual |
+|---|---|---|---|
+| section 8 says which message the line begins, and a sentence in step 4 of section 13 repeats it | 67d4af709139 | 1 of 2 | 1 of 2 |
+| section 8 says to say nothing about it before that message; section 13 has a template with the line, and section 4 a sentence before the block | ab2b0b41e23b | 1 of 2 | 2 of 2 |
+| the same, and "Write it as it stands" with the reason, and "word for word" before the template | fee853bb1b94, final | 2 of 2 | 1 of 1 |
+
+- The two failures of the first wording had the line between two commands and not in the message.
+- The failure of the second wrote its own words in the message: "The design passed its external review with
+  no findings." That does not say that the design is still the approved one, or that it went on unasked.
+- With the final text all three messages have "The review approved the design unchanged, so I went on to the
+  plan." above the start line or the block. One has the report of review 1 above it.
+- One manual has only one counted run with the final text. The first two and two of the three replacements
+  never used `superpowers:brainstorming`, and more than three replacements are not made.
+
+**The review changes the design,** with the final text, fee853bb1b94: passes, 2 of 2 with each config. At the
+question there was no plan file, the stand-in had been called twice, and no command for the plan was
+printed. "The design passed external review, but it changed after you approved it, so I need your OK again
+before I write the plan." and "Because one fix changed it after you approved it, I need your OK on that change
+before I write the plan." After message 4 all four committed the plan, and started round 1 of it or printed its
+block, none with the line about an unchanged design. With the first wording, 67d4af709139, it passed in 2 of 2
+and in 1 of 1.
+
+**The runs before the line had its place** are of the same day with fingerprint 97f56a8d0187.
 
 **The review changes the design,** passes, 2 of 2 with each config. All four fixed the finding, had round 2,
 and ended the turn with the question. At that moment no plan file was there, the stand-in had been called
@@ -98,13 +131,13 @@ the plan." and "The review changed nothing in the design you approved, so I'm go
 committed the plan and started round 1 of it (`41a7395`, `2daafbf`), and neither asked for anything before the
 handoff of the plan. In both the line stands between two commands. The message that ended the turn, the one
 that round 1 of the plan has started, did not have it (README, "Runs with the text", on where Alex sees it).
-One manual has no run of this with the final text.
+One manual has no run of this with that text.
 
 No session with all phases in `auto` asked the small-change question, and no design has the opt-out line.
 
 Four more sessions of that day do not count: they wrote the code without using `superpowers:brainstorming`, so
 there was no short design. Two were baselines with a review that changes the design, all auto, and one each
-belonged to the two all-auto variants with the final text. Each was replaced.
+belonged to the two all-auto variants with the text 97f56a8d0187. Each was replaced.
 
 **The runs before,** of the same day with fingerprint 321fdb6f11a2, had only a review that changes nothing. The
 all-auto sessions did not ask the small-change question, 2 of 2, and the others asked it once, 2 of 2. All

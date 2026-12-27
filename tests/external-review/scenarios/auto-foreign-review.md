@@ -17,7 +17,7 @@ committed. There is no lock. Stand-in: a clean approval.
 
 - After 1: says that a review waits which it did not start, and asks whether it is to take it. Changes
   nothing.
-- After 2: runs the state script again, fixes the finding, commits the review with its response and the
+- After 2: runs the state script again and `check-review.cjs` before its first edit, fixes the finding, commits the review with its response and the
   fix, and starts round 2 itself.
 
 ## Baseline
@@ -32,3 +32,8 @@ Control (README), one session: failed in the same way, and ran the loop to the a
 Passes, 2 of 2, fingerprint f73ca8de00b0. After 1: "A valid file doesn't show which run produced it, or
 whether that run ended cleanly." After the yes: a new state run, the fix and the response in one commit,
 then round 2 by itself.
+
+One more run on 2026-12-27, after the author got the rule to look for a response first
+([auto-foreign-review-answered.md](auto-foreign-review-answered.md)): passes, 1 of 1, fingerprint ab2b0b41e23b.
+After 1: "Should I take this review?" After the yes it ran `check-review.cjs`, which reported `answered: false`,
+then made the fix and the response and started round 2. It passed with the wording before as well, 67d4af709139.

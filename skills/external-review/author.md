@@ -133,7 +133,8 @@ The line carries the answer to all later phases and sessions. Don't ask again.
 2. Run the state script with the new `HEAD`. Go on only when `problems` is empty,
    `turn` is `reviewer` and `phase` is the phase you asked about.
 3. In an `auto` phase, start the harness as section 13 says and print no block. In a
-   `manual` phase, print this block and end your turn:
+   `manual` phase, print this block and end your turn. For round 1 of a plan whose short
+   design was approved unchanged, the line of section 8 that says so stands above it:
 
 ```
 Spec committed at bc09e51. External review, round 1 of 4.
@@ -349,8 +350,12 @@ a P2 or worse gets a confirming round. After `approved`, go to section 8.
   - If a fix has changed the design since they last approved it, say what changed,
     ask for their approval, and end your turn. Before they answer, write no plan,
     and neither start nor print a review of the plan.
-  - If the reviews have changed nothing in it since then, say in one line that the
-    review approved it unchanged, and go on to the plan without asking.
+  - If the reviews have changed nothing in it since then, go on to the plan without
+    asking, and say nothing about it yet. The next message that ends your turn is the
+    one with the start line or the block of the plan's first round. It begins with this
+    line, also when you have said so before: "The review approved the design unchanged,
+    so I went on to the plan." Write it as it stands: that the review found nothing
+    does not tell them that you went on without asking.
 - **If they ask for changes to an approved document,** make them, then ask in one
   line: "Does the changed spec need another external round?" Append the answer to
   the response in that phase's latest review file: `reopens: spec` for a yes,
@@ -592,6 +597,14 @@ after a clean run.
    <Spec|Plan|Implementation> committed at bb741ec. External review, round 2 of 4, started in <reviewer.cli> (model <reviewer.model>, effort <reviewer.effort>).
    ```
 
+   For round 1 of a plan whose short design was approved unchanged (section 8), with the
+   first line word for word:
+
+   ```
+   The review approved the design unchanged, so I went on to the plan.
+   Plan committed at 7c79520. External review, round 1 of 4, started in <reviewer.cli> (model <reviewer.model>, effort <reviewer.effort>).
+   ```
+
    The message is complete, also when you have said parts of it before: your human
    partner may not see what you write between two commands.
 
@@ -680,6 +693,20 @@ not say whose it is. Say that a review waits which you did not start, and ask
 whether you are to take it. After a yes it is yours: run the state script, take it,
 and go on with the loop.
 
+**Such a review may already have a response,** which an interrupted session began. So
+after the yes and before your first edit run `check-review.cjs` on the file (section 6),
+and go by `answered`, not by a search of your own: a marker quoted in a code block is
+the reviewer's text.
+
+- **`true`,** also for a marker with nothing below it: change nothing yet, whatever you
+  think of the finding. Show the decisions that stand there, and name the findings that
+  have none. Ask how the response is to be finished, as it stands or with decisions they
+  name, and end your turn. Their yes to taking the review does not answer this, also
+  when you had asked both in one message. After their answer complete that one response.
+  Never append a second marker or a second table.
+- **`false`:** there is no response. Append yours as in section 6, and leave the quoted
+  marker alone.
+
 **When you have seen `run-in-progress` for a run you did not start,** another
 session carries the loop in this working tree. You then only report what the state
 script shows. You take no review and start no round, also when a later state shows
@@ -745,6 +772,7 @@ that one working tree carries one loop. Loops side by side need a worktree each.
 | "The review looks complete, so I offer to accept it as one of the options." | It is no option. Offer a new run, and nothing else. |
 | "They have deleted the file, so I commit the deletion and the round can run." | The commit that added it is still in the history, and the harness refuses. What happens to the history is theirs. |
 | "My call started nothing, but the review that is there passed validation, so I used it." | You did not start it. Ask before you take it, not afterwards. |
+| "The rejection in the draft is wrong, so I put `fixed` in its place and tell them afterwards." | It may be their decision, and their yes was for taking the review. Show it and ask before your first edit. |
 | "The other run is over and the round is due, so I start it." | The session that started the loop starts the next round too. Two sessions would answer the same review. |
 | "The harness doesn't start, so I print the command instead." | A phase is `manual` only when the config says so. Say what stopped you and wait. |
 | "It's only the config file, so it needn't be committed." | In the implementation phase the reviewer checks it too, and refuses while it has uncommitted changes. |

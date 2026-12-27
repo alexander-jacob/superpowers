@@ -313,6 +313,27 @@ test('a change after a recorded one needs its own record', () => {
   assert.deepEqual(codes(askSpec(r)), ['unrecorded-change']);
 });
 
+test('a committed approval answered later: unrecorded-change, and a keeps record restores the approval', () => {
+  const r = project({ config: { maxCycles: { spec: 1 } } });
+  r.write(SPEC, `${specText()}A tpyo.\n`);
+  r.commit('spec with a typo');
+  const file = review(r, 'spec', SPEC, 1, { findings: [{ severity: 'P3', title: 'typo' }] });
+  r.commit('carry the review', file);
+
+  r.write(SPEC, `${specText()}A typo.\n`);
+  append(r, file, '<!-- author-response -->\n## Author response\n\n'
+    + '| Finding | Decision | Where or why |\n|---|---|---|\n| 1 | fixed | Last line. |');
+  r.commit('answer', file, SPEC);
+  let s = askSpec(r);
+  assert.deepEqual(codes(s).sort(), ['cap-reached', 'unrecorded-change']);
+  assert.equal(s.phases.spec.approved, false);
+
+  record(r, file, 'keeps: spec (wording only)');
+  s = askSpec(r);
+  assert.equal(s.phases.spec.approved, true);
+  assert.deepEqual(codes(s), ['wrong-phase']);
+});
+
 test('keeps: implementation covers the documents and never the code', () => {
   const approved = () => {
     const f = feature();

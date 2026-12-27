@@ -176,6 +176,13 @@ test('author.md runs the harness only in an auto phase and never deletes or unst
   }
 });
 
+test('author.md looks for a response before it takes a review it did not start, and appends no second one', () => {
+  const section = authorSection(13).replace(/\s+/g, ' ');
+  assert.match(section, /after the yes and before your first edit run `check-review\.cjs`/);
+  assert.match(section, /go by `answered`/);
+  assert.match(section, /Never append a second marker or a second table\./);
+});
+
 test('only the last section of author.md names plugin commands, as the human partner\'s', () => {
   const command = /plugin (?:remove|add|install)/;
   assert.doesNotMatch(read('reviewer.md'), command);

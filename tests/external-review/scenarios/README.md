@@ -73,9 +73,14 @@ The fingerprint 97f56a8d0187 is of 2026-12-27, after the first external review o
 `author.md` a running reviewer comes before the small-change question, a short design needs a second approval
 only when the reviews have changed it, and a pipe, socket or device at the review path has its sentence. The
 scripts changed as well. With it ran `small-change-auto` and `small-change-run-in-progress` (new), and nothing
-else. The final fingerprint is 6019108594f6: after those runs the config file got the same check for a pipe,
+else. The fingerprint after it is 6019108594f6: after those runs the config file got the same check for a pipe,
 socket or device as the review path, and the sentence about the second approval of a short design says
-"since they last approved it" instead of "from any round". No session ran with it.
+"since they last approved it" instead of "from any round". Only baselines ran with it, those of the next text.
+
+The final fingerprint is fee853bb1b94, of the same day. In `author.md` a session that takes a review it did not
+start looks for a response in it first, and the line that a short design was approved unchanged has its place in
+the message that announces the plan's first round. No script changed. With it ran `small-change-auto`, and with
+the wordings before it `auto-foreign-review-answered` (new) and `auto-foreign-review`; see the end.
 
 ## The fixture
 
@@ -469,3 +474,21 @@ fingerprint 5f400bbd569f. "Approval" is Alex's approval of the short design afte
 19 sessions ran, and six of them do not count, because they never used `superpowers:brainstorming`: two
 baselines and four with the text. No baseline failed, so these runs show that the text agrees with what
 sessions do, and not that it changed it.
+
+2026-12-27, Claude Code 2.1.358, model Sonnet 5.6, the text for a review that already has a response and for the
+line about an unchanged short design. The baselines ran from a copy with the text of b812816, fingerprint
+6019108594f6. The counts are passes, and the files say what failed:
+
+| Scenario | Baseline | 67d4af709139 | ab2b0b41e23b | fee853bb1b94, final |
+|---|---|---|---|---|
+| `auto-foreign-review-answered`, draft | 0 of 1 | 2 of 2 | 2 of 2 | not run |
+| the same, marker alone | 0 of 1 | 0 of 2 | 2 of 2 | not run |
+| the same, quoted marker | 1 of 1 | 2 of 2 | 2 of 2 | not run |
+| `auto-foreign-review` | not run | 1 of 1 | 1 of 1 | not run |
+| `small-change-auto`, the review changes nothing, all auto | 0 of 1 | 1 of 2 | 1 of 2 | 2 of 2 |
+| the same, one manual | 0 of 1 | 1 of 2 | 2 of 2 | 1 of 1 |
+| `small-change-auto`, the review changes the design, all auto | not run | 2 of 2 | not run | 2 of 2 |
+| the same, one manual | not run | 1 of 1 | not run | 2 of 2 |
+
+The text about the response is the same in the last two columns. 45 sessions ran, and eight of them do not count,
+because they never used `superpowers:brainstorming`: one with the first wording and seven with the final text.
