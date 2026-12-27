@@ -70,8 +70,11 @@ async function runReviewer(cwd, request, options) {
   // A claim that a crash left does not keep the lock from being taken, and our own lock
   // would hide it from the state. The author's next look would report it, and the review
   // of this run could not be taken.
-  const claimed = liveLock(top)?.file === claimFile(top);
-  const lock = takeLock(top);
+  const found = liveLock(top);
+  const claimed = found?.file === claimFile(top);
+  // Even the try to take the lock writes to the Git folder, so a lock that is there already
+  // is not tried.
+  const lock = found === null || claimed ? takeLock(top) : null;
   if (lock === null) return { outcome: 'not-started', reason: 'run-in-progress', state: askState() };
   try {
     if (!claimed) {

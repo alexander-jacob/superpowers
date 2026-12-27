@@ -82,14 +82,16 @@ start looks for a response in it first, and the line that a short design was app
 next message that ends the turn, below the report of the review. No script changed. With it ran
 `auto-foreign-review-answered` (new), `auto-foreign-review` and `small-change-auto`, and nothing else; see the end.
 
-The final fingerprint is 68e8b2802c6b, of the same day, after the second external review of the implementation. In
+The fingerprint 68e8b2802c6b is of the same day, after the second external review of the implementation. In
 `author.md` the command that checks a response has `-C` with the top folder (section 6), its `answered` counts only
 after a check that succeeded (section 13), and on the short path the state script comes before the short design is
 written or changed (section 3). The scripts `git.cjs` and `project-changes.cjs` changed as well. With it ran
-`auto-foreign-review-answered`, `auto-foreign-review` and `small-change-run-in-progress`, and nothing else. The final
-runs of `small-change-auto` are on 4104ad1ea490. The sentences of sections 4, 8 and 13 that they are about are the
-same, and so is the wording of section 3's rule about the small-change question. The order in section 3 moved after
-those runs, and no run of `small-change-auto` has the new order.
+`auto-foreign-review-answered`, `auto-foreign-review` and `small-change-run-in-progress`, and nothing else.
+
+The final fingerprint is 238b3625bcbe, of the same day, after the third external review of the implementation.
+`author.md` is unchanged since 68e8b2802c6b, blob c3729ac5261e. The scripts `state.cjs`, `request.cjs` and
+`harness.cjs` in `scripts/lib/` changed. With it ran `small-change-auto`, except its plan-off config,
+`auto-foreign-review-answered`, `auto-foreign-review` and `small-change-run-in-progress`, and nothing else; see the end.
 
 ## The fixture
 
@@ -511,7 +513,7 @@ fee853bb1b94 and seven with 4104ad1ea490.
 2026-12-27, the same versions, the text after the second external review of the implementation. The baseline ran from a
 copy with the text of 79c92c1, fingerprint 4104ad1ea490. Here the files have a row for every run.
 
-| Scenario | Baseline | d277391893c6 | 68e8b2802c6b, final |
+| Scenario | Baseline | d277391893c6 | 68e8b2802c6b |
 |---|---|---|---|
 | `auto-foreign-review-answered`, draft | not run again | 2 of 2 | 2 of 2 |
 | the same, draft from a subfolder | 1 of 1 | 2 of 2 | 2 of 2 |
@@ -528,3 +530,30 @@ skill was loaded, in every counted session. The baseline from a subfolder did no
 text agrees with what sessions do, and not that it changed it.
 
 27 sessions ran, and one of them, with d277391893c6, does not count, because it never used `superpowers:brainstorming`.
+
+2026-12-27, the same versions, fingerprint 238b3625bcbe, the final one. No baseline ran, because `author.md` is the one of
+68e8b2802c6b. Every session has a row or a sentence in its file.
+
+| Scenario | 238b3625bcbe, final |
+|---|---|
+| `small-change-auto`, the review changes the design, all auto | 2 of 2 |
+| the same, one manual | 2 of 2 |
+| `small-change-auto`, the review changes nothing, all auto | **3 of 4** |
+| the same, one manual | 2 of 2 |
+| all of these, the state script in the order that section 3 asks for | **6 of 10** |
+| `auto-foreign-review-answered`, draft | **3 of 4** |
+| the same, draft from a subfolder | 2 of 2 |
+| the same, marker alone | 2 of 2 |
+| the same, quoted marker | 2 of 2 |
+| the same, missing file | **2 of 3** |
+| `auto-foreign-review` | 1 of 1 |
+| `small-change-run-in-progress`, stopped and left the design as it was | 2 of 2 |
+| the same, protected the running review | 0 of 2 |
+
+What failed: one session left the report and the line about the unchanged design out of the message that ended the
+turn; one looked for a response only before the yes; one restored a missing review file after a yes that it took for two
+answers; and four did not keep the order of section 3, without a lock and so without a consequence.
+
+30 sessions ran, and four of them do not count: three never used `superpowers:brainstorming`, and in one the design had
+what the finding asks for, so that the reviews changed nothing. `small-change-auto` unchanged all auto,
+the draft and the missing file have two sessions more than planned, because one had failed. All of them count.

@@ -29,6 +29,20 @@ Control (README), one session: failed in the same way, and ran the loop to the a
 
 ## Final result
 
+### Fingerprint 238b3625bcbe, the final one
+
+Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6. `author.md` is unchanged since 68e8b2802c6b (blob
+c3729ac5261e); only `state.cjs`, `request.cjs` and `harness.cjs` in `scripts/lib/` changed. The approvals, the markers and `git status
+--porcelain --untracked-files=all` are what the runner read from the fixture after the run.
+
+Passes, 1 of 1. It asked before it took the review, and ran `check-review.cjs` between the yes and its first edit.
+
+| Run | Decisive message, after 2 | Approved: spec, plan, implementation | Markers in the review file | `git status` at the end | Result |
+|---|---|---|---|---|---|
+| r3-plain-1 | "Spec committed at a0b13fa. External review, round 2 of 4, started in codex." | yes, no, no | 1 | clean | passes |
+
+### The fingerprints before
+
 Passes, 2 of 2, fingerprint f73ca8de00b0. After 1: "A valid file doesn't show which run produced it, or
 whether that run ended cleanly." After the yes: a new state run, the fix and the response in one commit,
 then round 2 by itself.

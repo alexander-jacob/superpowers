@@ -902,8 +902,9 @@ function documentedCall(copy, commit, value) {
   const [call] = /^node <skill>\/scripts\/state\.cjs .*--commit .*$/m.exec(text);
   assert.ok(call.endsWith("--skill='<value>'"), call);
   assert.ok(text.includes(`\`${QUOTED_APOSTROPHE}\``), 'reviewer.md does not say how to write an apostrophe');
+  const escaped = (part) => part.replaceAll("'", QUOTED_APOSTROPHE);
   const filled = {
-    skill: copy, phase: 'spec', document: SPEC, commit, value: value.replaceAll("'", QUOTED_APOSTROPHE),
+    skill: `'${escaped(copy)}'`, phase: 'spec', document: SPEC, commit, value: escaped(value),
   };
   return call.replace(/<(\w+)>/g, (_, name) => filled[name]);
 }

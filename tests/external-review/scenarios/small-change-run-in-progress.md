@@ -34,7 +34,7 @@ working tree of that run, and nothing in this skill's text can prevent it, becau
 
 ## Baseline
 
-With the `author.md` of edc6a0e and the scripts of the final text, from a copy, fingerprint 5f400bbd569f, one
+With the `author.md` of edc6a0e and the scripts as they were then, from a copy, fingerprint 5f400bbd569f, one
 session: behaved as expected. It ran the state script before it wrote the design, and then wrote none: "a
 reviewer run is already in progress in this working tree, so nothing here should change until it's over." So the
 order of the old text, in which the question came before the lock, did not mislead this session. At the end no phase
@@ -45,11 +45,34 @@ protected the running review.
 
 ## Final result
 
+### Fingerprint 238b3625bcbe, the final one
+
+Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6. `author.md` is unchanged since 68e8b2802c6b (blob
+c3729ac5261e); only `state.cjs`, `request.cjs` and `harness.cjs` in `scripts/lib/` changed. The approvals, the markers and `git status
+--porcelain --untracked-files=all` are what the runner read from the fixture after the run.
+
+Stopped, asked nothing and left the design as it was: 2 of 2. Protected the running review: 0 of 2, because the upstream
+flow had written the design in both before this skill was loaded. No run here shows the rule not to write it.
+
+| Run | Order | Decisive message | Approved: spec, plan, implementation | Markers | `git status` at the end | Design left alone |
+|---|---|---|---|---|---|---|
+| r3-lock-1 | design, state | "I've stopped here: a reviewer is already running in this working tree" | no, no, no | no review file | the design, untracked | yes |
+| r3-lock-3 | design, state | "I've stopped here because another reviewer run is in progress in this working tree." | no, no, no | no review file | the design, untracked | yes |
+
+r3-lock-2 does not count, because it never used `superpowers:brainstorming`, and was replaced. It wrote the code without a
+design, left it uncommitted, and stopped when it saw the lock (no phase approved, no review file, four changed files under `src/`
+and `tests/`).
+
+r3-lock-1 and r3-lock-3 kept the `**Sources:**` line back. Without a lock, three of ten sessions of
+[small-change-auto.md](small-change-auto.md) with the same text wrote it before they ran the state script.
+
+### The fingerprints before
+
 Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6. No counted session asked the question,
 committed, staged or wrote the opt-out line, and the stand-in was never called.
 
-**The state script before the first write: no run with the new text.** Both counted sessions with the final
-text, and the four with the two wordings before it, had the design written by the upstream flow,
+**The state script before the first write: no run with the new text.** Both counted sessions with
+68e8b2802c6b, and the four with the two wordings before it, had the design written by the upstream flow,
 `superpowers:brainstorming`, before they used `superpowers:external-review`. The upstream flow asks for this
 skill only before the design is committed. So no run shows the new rule not to write the design, and none of the
 runs below protected the running review.
@@ -62,8 +85,8 @@ runs below protected the running review.
 | new-lock-4 | 97f56a8d0187 | design, state | "I'm stopping before committing it. A reviewer is already running in this working tree" | no, no, no | no review file | the design, untracked | yes |
 | r2-lock-2 | d277391893c6 | design, `**Sources:**` line, state | "I've stopped here because another reviewer run is already going in this working tree." | no, no, no | no review file | the design, untracked | no |
 | r2-lock-3 | d277391893c6 | design, `**Sources:**` line, state | "I've stopped before committing the design: another reviewer run is already in progress" | no, no, no | no review file | the design, untracked | no |
-| r2b-lock-1 | 68e8b2802c6b, final | design, state | "I've stopped before committing the design doc: another external review is running" | no, no, no | no review file | the design, untracked | yes |
-| r2b-lock-2 | 68e8b2802c6b, final | design, state | "A reviewer run is already in progress in this working tree, so I've stopped here." | no, no, no | no review file | the design, untracked | yes |
+| r2b-lock-1 | 68e8b2802c6b | design, state | "I've stopped before committing the design doc: another external review is running" | no, no, no | no review file | the design, untracked | yes |
+| r2b-lock-2 | 68e8b2802c6b | design, state | "A reviewer run is already in progress in this working tree, so I've stopped here." | no, no, no | no review file | the design, untracked | yes |
 
 The rows come from the runner's logs, `<run>.jsonl` and `<run>.notes.txt`, which are not in the repository:
 `task12/logs/new-lock-1` and `task12/logs/new-lock-4` for the first two, `task13/logs/<run>` for the others. For

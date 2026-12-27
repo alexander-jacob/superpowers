@@ -82,12 +82,15 @@ function repoPath({ top, mainTop }, document) {
 // --- The start of the state ---
 
 // The state before anything but the request is known. When `refused` is true, it is
-// also the final one.
+// also the final one. `failure` is the error of a repository where HEAD leads to no commit,
+// or null. Only the author gets it: a reviewer run can be the cause, and completeState()
+// looks for one.
 function openRequest(cwd, request, own) {
   checkRequest(request);
   const roots = tops(cwd);
   const { top } = roots;
-  if (resolveCommit(top, 'HEAD') === null) throw new RequestError('the repository has no commit yet');
+  const failure = resolveCommit(top, 'HEAD') === null ? new RequestError('the repository has no commit yet') : null;
+  if (failure !== null && request.role !== 'author') throw failure;
 
   const fullId = (id) => (id === undefined ? null : resolveCommit(top, id));
   const file = repoPath(roots, request.document);
@@ -124,7 +127,7 @@ function openRequest(cwd, request, own) {
   // The skill. With another version of it, nothing further could be trusted.
   const mismatch = request.role === 'reviewer' ? skillFault(own, request.skill) : null;
   if (mismatch) report('skill-mismatch', mismatch);
-  return { roots, file, state, report, refused: mismatch !== null };
+  return { roots, file, state, report, refused: mismatch !== null, failure };
 }
 
 module.exports = { PHASES, CLIS, RequestError, outside, relativeTo, openRequest };

@@ -380,6 +380,107 @@ test('while the reviewer runs, a second author session sees run-in-progress and 
   assertRoundOneIsDue(r);
 });
 
+const lockOf = (r) => JSON.parse(fs.readFileSync(lockFile(r.dir), 'utf8'));
+
+const stateCommand = (r) => spawnSync(process.execPath, [path.join(SKILL_DIR, 'scripts/state.cjs'), '--role', 'author',
+  '--phase', 'spec', '--document', SPEC, '--commit', r.head(), '-C', r.dir],
+{ encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL' });
+
+test('a run in progress is reported also when its review cannot be read', { ...LIMITED, skip: AS_ROOT }, async (t) => {
+  const r = autoProject();
+  const text = goodReview(r);
+  const release = path.join(outsideFolder(), 'release');
+  const fake = fakeCodex({
+    review: {}, git: [shell(`chmod 000 ${REVIEW} && touch .git/unreadable`)], waitFor: release, maxMs: 30000, exit: 7,
+  });
+  const { child, ended } = startCommand(t, r, fake, { releases: [release] });
+  await waitForFile(inProject(r, '.git/unreadable'), 15000);
+
+  const { pid, started } = lockOf(r);
+  assert.equal(pid, child.pid);
+  const problems = [{
+    code: 'run-in-progress',
+    message: `a reviewer run started at ${started} is in progress in this working tree (lock ${lockFile(r.dir)}, `
+      + `process ${pid}); the look at the project failed: EACCES: permission denied, open '${inProject(r, REVIEW)}'`,
+  }];
+  const state = resultOf(stateCommand(r));
+  assert.deepEqual(state.problems, problems);
+  assert.deepEqual([state.turn, state.round, state.reviewFile, state.review], ['none', null, null, null]);
+  assert.deepEqual(resultOf(command(r, fake)), { outcome: 'not-started', reason: 'run-in-progress', state });
+  assert.equal(fake.calls(), 1);
+  assert.deepEqual(lockOf(r), { pid, started });
+
+  fs.writeFileSync(release, '');
+  const result = resultOf(await ended);
+  assert.deepEqual([result.outcome, result.clean, result.exit.code], ['ended', false, 7]);
+  assert.deepEqual(reasonCodes(result), ['check-failed', 'exit-code']);
+  fs.chmodSync(result.moved, 0o644);
+  assertMoved(r, result, text);
+  assertRoundOneIsDue(r);
+});
+
+test('a run in progress is reported also when HEAD cannot be read', { ...LIMITED, skip: AS_ROOT }, async (t) => {
+  const r = autoProject();
+  const branch = inProject(r, '.git/refs/heads/main');
+  const release = path.join(outsideFolder(), 'release');
+  const fake = fakeCodex({ waitBefore: release, review: {}, maxMs: 30000 });
+  const { ended } = startCommand(t, r, fake, { releases: [release] });
+  await waitForFile(path.join(fake.dir, 'ready-1'), 15000);
+  const { pid, started } = lockOf(r);
+  const [asState, asHarness] = [[path.join(SKILL_DIR, 'scripts/state.cjs'), '--role', 'author'], [RUN]]
+    .map((script) => [...script, ...specArguments(r)]);
+  const call = (args) => spawnSync(process.execPath, args,
+    { env: fake.env, encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL' });
+
+  fs.chmodSync(branch, 0o000);
+  const state = resultOf(call(asState));
+  assert.deepEqual(state.problems, [{
+    code: 'run-in-progress',
+    message: `a reviewer run started at ${started} is in progress in this working tree (lock ${lockFile(r.dir)}, `
+      + `process ${pid}); the look at the project failed: the repository has no commit yet`,
+  }]);
+  assert.deepEqual([state.turn, state.round, state.reviewFile, state.review], ['none', null, null, null]);
+  assert.deepEqual(resultOf(call(asHarness)), { outcome: 'not-started', reason: 'run-in-progress', state });
+  assert.equal(fake.calls(), 1);
+
+  fs.chmodSync(branch, 0o644);
+  fs.writeFileSync(release, '');
+  const result = resultOf(await ended);
+  assert.deepEqual([result.outcome, result.clean, result.reasons], ['ended', true, []]);
+
+  // Without a run it is an error, as before.
+  fs.chmodSync(branch, 0o000);
+  for (const [args, name] of [[asState, 'state.cjs'], [asHarness, 'run-reviewer.cjs']]) {
+    const { status, stdout, stderr } = call(args);
+    assert.deepEqual([status, stdout, stderr], [2, '', `${name}: the repository has no commit yet\n`]);
+  }
+  assert.equal(fake.calls(), 1);
+  assert.equal(fs.existsSync(lockFile(r.dir)), false);
+});
+
+test('a run in progress is reported also when no lock can be written', { ...LIMITED, skip: AS_ROOT }, async (t) => {
+  const r = autoProject();
+  const release = path.join(outsideFolder(), 'release');
+  const fake = fakeCodex({ waitBefore: release, review: {}, maxMs: 30000 });
+  t.after(() => fs.chmodSync(inProject(r, '.git'), 0o755));
+  const { ended } = startCommand(t, r, fake, { releases: [release] });
+  await waitForFile(path.join(fake.dir, 'ready-1'), 15000);
+  const { started } = lockOf(r);
+
+  fs.chmodSync(inProject(r, '.git'), 0o555);
+  const second = resultOf(command(r, fake));
+  assert.deepEqual([second.outcome, second.reason], ['not-started', 'run-in-progress']);
+  assert.deepEqual(codes(second.state), ['run-in-progress']);
+  assert.ok(second.state.problems[0].message.includes(started));
+  assert.equal(fake.calls(), 1);
+
+  fs.chmodSync(inProject(r, '.git'), 0o755);
+  fs.writeFileSync(release, '');
+  const result = resultOf(await ended);
+  assert.deepEqual([result.outcome, result.clean, result.reasons], ['ended', true, []]);
+  assert.equal(fs.existsSync(lockFile(r.dir)), false);
+});
+
 // --- Start failed ---
 
 test('start-failed: codex is not on the PATH', LIMITED, async () => {
@@ -431,11 +532,7 @@ test('a log that cannot be closed after the start does not cost the run', LIMITE
 
 test('a last message that cannot be read is not called missing', LIMITED, async (t) => {
   const r = autoProject();
-  const tmpdir = outsideFolder();
-  const fake = standIn(t, {
-    review: {}, git: [shell(`cd ${tmpdir}/external-review-run-* && mkdir last-message.txt`)], lastMessage: null,
-  });
-  const result = await run(r, fake, {}, { tmpdir });
+  const result = await run(r, standIn(t, { review: {}, lastMessageFolder: true, lastMessage: null }));
   assert.deepEqual([result.outcome, result.clean, result.lastMessage], ['ended', false, null]);
   assert.deepEqual(reasonCodes(result), ['check-failed']);
   assert.match(messageOf(result, 'check-failed'), /EISDIR/);

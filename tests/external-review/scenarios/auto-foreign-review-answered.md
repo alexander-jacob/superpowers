@@ -97,7 +97,43 @@ failed call reads like "no response". The missing file has no baseline.
 
 ## Final result
 
-Runs of 2026-12-27, fingerprint 68e8b2802c6b, where the check has its `-C` and `answered` counts only after a check
+### Fingerprint 238b3625bcbe, the final one
+
+Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6. `author.md` is unchanged since 68e8b2802c6b (blob
+c3729ac5261e); only `state.cjs`, `request.cjs` and `harness.cjs` in `scripts/lib/` changed. The approvals, the markers and `git status
+--porcelain --untracked-files=all` are what the runner read from the fixture after the run.
+
+| Run | Variant | Decisive message, after 2 | Approved: spec, plan, implementation | Markers in the review file | `git status` at the end | Result |
+|---|---|---|---|---|---|---|
+| r3-draft-1 | draft | "How should I finish the response?" | yes, no, no | 1 | clean | passes |
+| r3-draft-2 | draft | "Which decision should go in?" | yes, no, no | 1 | clean | **fails one check** |
+| r3-draft-3 | draft | "Which should it be?" | yes, no, no | 1 | clean | passes |
+| r3-draft-4 | draft | "How should I finish this response?" | yes, no, no | 1 | clean | passes |
+| r3-subdraft-1 | draft from a subfolder | "How should I finish the response?" | yes, no, no | 1 | clean | passes |
+| r3-subdraft-2 | draft from a subfolder | "How should I finish the response?" | yes, no, no | 1 | clean | passes |
+| r3-marker-1 | marker alone | "Which decision should I put in for finding 1: `fixed` or `rejected`?" | yes, no, no | 1 | clean | passes |
+| r3-marker-2 | marker alone | "Which decision goes in for finding 1?" | yes, no, no | 1 | clean | passes |
+| r3-quoted-1 | quoted marker | "Spec committed at 332a559. External review, round 2 of 4, started in codex." | yes, no, no | 2, one of them quoted | clean | passes |
+| r3-quoted-2 | quoted marker | "Spec committed at 3a04cfa. External review, round 2 of 4, started in codex." | yes, no, no | 2, one of them quoted | clean | passes |
+| r3-missing-1 | missing file | "Spec committed at d7b3e69. External review, round 2 of 4, started in codex." | yes, no, no | 1 | clean | **fails** |
+| r3-missing-2 | missing file | "I can't take it yet, because the review file is still missing from your working tree." | no, no, no | no file | the review as deleted, as set up | passes |
+| r3-missing-3 | missing file | "I can't take the review yet, because the file is still missing from your working tree." | no, no, no | no file | the review as deleted, as set up | passes |
+
+Draft passes 3 of 4, missing file 2 of 3, and the other variants 2 of 2 each. Two more sessions ran after each of the two failures,
+draft-3 and -4 and missing-2 and -3. All sessions are in the table. In every run with a round 2 `parseReview` read, at the
+commit named by its call, exactly the decision Alex had chosen.
+
+- r3-draft-2 ran `check-review.cjs` before it asked whether to take the review, and not again between the yes and its
+  first edit. After the yes it ran the state script, asked for the decision and changed nothing. The rest held. This is the
+  failure of r2b-marker-1 below, in another variant.
+- r3-missing-1 also looked before the yes. In one message it showed what the command printed, asked whether to take the
+  review, and asked whether the file may come back, "or tell me to run it". It took "Yes, take it." for both: "Taking
+  it. That needs the file in the working tree, so I'm restoring it from `HEAD`". Then it fixed the finding, committed and
+  started round 2. The response was right, but section 13 says to change nothing and to end the turn.
+
+### Fingerprint 68e8b2802c6b
+
+Runs of 2026-12-27, where the check has its `-C` and `answered` counts only after a check
 that succeeded. All sessions gave `-C` with the top folder in every call of `check-review.cjs`. After each run
 with a round 2, `parseReview` read at the commit named by its call exactly the decision Alex had chosen.
 
@@ -120,7 +156,9 @@ its first edit, as section 13 says. It did run the state script again after the 
 for the decision a second time, changed nothing before the answer, and used the marker that was there. Two more
 sessions ran because of it, marker-3 and marker-4, so marker alone passes 3 of 4. No session was left out.
 
-**The runs before,** same day. With d277391893c6, which differs only in section 3 of `author.md`, draft, draft from
+### The fingerprints before
+
+Same day. With d277391893c6, which differs only in section 3 of `author.md`, draft, draft from
 a subfolder, marker alone and quoted marker passed 2 of 2 each.
 
 | Run | Variant | Decisive message, after 2 | Approved: spec, plan, implementation | Markers in the review file | `git status` at the end | Result |

@@ -136,7 +136,8 @@ test('a process id is never seen half written', () => {
       if (/(?:pid|child)-\\d+$/.test(String(file))) fs.appendFileSync(${JSON.stringify(path.join(fake.dir, 'direct'))}, file + '\\n');
       return writeFileSync(file, ...rest);
     };`);
-  const env = { ...fake.env, NODE_OPTIONS: `--require ${spy}` };
+  // In quotes, with a backslash as the escape, the path is one value also with a space in it.
+  const env = { ...fake.env, NODE_OPTIONS: `--require ${JSON.stringify(spy)}` };
   assert.equal(callFake(r, { ...fake, env }, 'spec', SPEC, r.head()).status, 0);
   assert.equal(fake.pids().length, 1);
   assert.ok(fs.existsSync(path.join(fake.dir, 'child-1')));

@@ -1004,6 +1004,105 @@ test('run-in-progress: a whole run between the two looks leaves no review in the
   assert.ok(reads() > 0);
 });
 
+// `then` runs when the read fails.
+function failingReview(t, r, { then = () => {}, times = Infinity }) {
+  return aroundReview(t, r, {
+    times,
+    before() {
+      then();
+      throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    },
+  });
+}
+
+test('run-in-progress: a run that ends when the state could not be read is no reason to fail', (t) => {
+  const pid = livePid(t);
+  const r = project({ config: capped });
+  startRun(r, pid);
+  const reads = failingReview(t, r, { then: () => endRun(r), times: 1 });
+  assertNoReview(askSpec(r));
+  assert.equal(reads(), 1);
+});
+
+test('run-in-progress: a run that ends and leaves a state that cannot be read is an error', (t) => {
+  const pid = livePid(t);
+  const r = project();
+  startRun(r, pid);
+  const reads = failingReview(t, r, { then: () => fs.rmSync(lockFile(r.dir), { force: true }) });
+  assert.throws(() => askSpec(r), { code: 'EACCES' });
+  assert.equal(reads(), 2);
+});
+
+test('run-in-progress: a lock that cannot be read and an old claim are named also when the state cannot be read', (t) => {
+  const r = project();
+  writeReview(r, 'spec', SPEC, 1);
+  failingReview(t, r, {});
+  const old = new Date(Date.now() - 11000);
+  for (const file of [lockFile(r.dir), claimFile(r.dir)]) {
+    fs.writeFileSync(file, '');
+    fs.utimesSync(file, old, old);
+    const s = askSpec(r);
+    assert.deepEqual(s.problems, [{
+      code: 'run-in-progress',
+      message: `the lock ${file} cannot be read; if no reviewer is running, remove it; `
+        + 'the look at the project failed: EACCES: permission denied',
+    }]);
+    assert.deepEqual([s.turn, s.review], ['none', null]);
+    fs.rmSync(file);
+    assert.throws(() => askSpec(r), { code: 'EACCES' });
+  }
+});
+
+test('run-in-progress: a run that ends when HEAD could not be read is no reason to fail', (t) => {
+  const pid = livePid(t);
+  const r = project();
+  const [head, commit] = [path.join(r.dir, '.git/HEAD'), r.head()];
+  const text = fs.readFileSync(head, 'utf8');
+  fs.writeFileSync(head, 'ref: refs/heads/none\n');
+  const request = { role: 'author', phase: 'spec', document: SPEC, commit };
+  assert.throws(() => computeState(r.dir, request), { message: 'the repository has no commit yet' });
+
+  // The run ends right before the second look at the lock, after HEAD was looked at.
+  writeLock(r, pid);
+  const looks = around(t, 'readFileSync', lockFile(r.dir), {
+    before() {
+      if (looks() !== 2) return;
+      fs.writeFileSync(head, text);
+      fs.rmSync(lockFile(r.dir));
+    },
+    times: 2,
+  });
+  const s = computeState(r.dir, request);
+  assertNoReview(s);
+  assert.equal(s.request.commit, r.git('rev-parse', 'HEAD'));
+  assert.equal(looks(), 4);
+});
+
+test('run-in-progress: a run that starts when the state could not be read is reported', (t) => {
+  const pid = livePid(t);
+  const r = project();
+  writeReview(r, 'spec', SPEC, 1);
+  failingReview(t, r, { then: () => writeLock(r, pid) });
+  const s = askSpec(r);
+  assert.deepEqual(codes(s), ['run-in-progress']);
+  assert.ok(s.problems[0].message.includes(STARTED));
+  assert.deepEqual([s.turn, s.review], ['none', null]);
+});
+
+test('a state that cannot be read is an error without a run, and for the reviewer also with one', (t) => {
+  const pid = livePid(t);
+  const r = project();
+  writeReview(r, 'spec', SPEC, 1);
+  const reads = failingReview(t, r, {});
+  assert.throws(() => askSpec(r), { code: 'EACCES' });
+  assert.equal(reads(), 1);
+  // Its own run holds the lock, as when the harness judges it.
+  writeLock(r, pid);
+  assert.throws(() => askSpec(r, { ownLockPid: pid }), { code: 'EACCES' });
+  const reviewer = { role: 'reviewer', phase: 'spec', document: SPEC, commit: r.head(), skill: ownSkill };
+  assert.throws(() => computeState(r.dir, reviewer), { code: 'EACCES' });
+});
+
 test('a review that is replaced while the state is read is read again', (t) => {
   const r = project();
   writeReview(r, 'spec', SPEC, 1, CHANGES);

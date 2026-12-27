@@ -328,7 +328,11 @@ function isUnchanged(top, { file, text }) {
 // reviewer run in this working tree, and never gets a review that such a run has moved
 // away meanwhile. A run moves its review before it removes its lock, so the state holds
 // if there was no lock before it was read, there is none after, and then the reviews are
-// still as they were read. Otherwise it is read again.
+// still as they were read. Otherwise it is read again. A run can also keep the state from
+// being read. The author then learns of the run and of the error, and of nothing else. That
+// goes for every lock that liveLock() returns, also for one that cannot be read and for an
+// old claim: they are reported whatever else the state is, until somebody removes the file,
+// and the message holds the error too.
 function completeState(opened, request) {
   if (request.role !== 'author') return readState(opened, request).state;
 
@@ -337,20 +341,44 @@ function completeState(opened, request) {
     const lock = liveLock(top);
     return lock !== null && lock.pid !== request.ownLockPid ? lock : null;
   };
+  let current = opened;
   for (let attempt = 1; ; attempt += 1) {
     const before = foreignLock();
-    const { state, report, pending } = readState(opened, request);
+    let read;
+    let failure = null;
+    try {
+      // Between the two looks at the lock, like the rest.
+      if (current.failure !== null) current = openRequest(top, request, opened.state.skill.fingerprint);
+      if (current.failure !== null) throw current.failure;
+      read = readState(current, request);
+    } catch (error) {
+      failure = error;
+    }
     const after = foreignLock();
+    if (failure !== null) {
+      if (after !== null) return unreadState(current, after, failure);
+      if (before === null || attempt === ATTEMPTS) throw failure;
+      continue; // the run has just ended
+    }
+    const { state, report, pending } = read;
     if (after !== null) {
       report('run-in-progress', describeLock(after));
       return state;
     }
-    if (before === null && pending.every((read) => isUnchanged(top, read))) return state;
+    if (before === null && pending.every((review) => isUnchanged(top, review))) return state;
     if (attempt === ATTEMPTS) {
       report('run-in-progress', 'reviewer runs are starting and ending; ask again');
       return state;
     }
   }
+}
+
+// The opened state, which knows only the request, with the run as its one problem.
+function unreadState({ state: start }, lock, error) {
+  const state = structuredClone(start);
+  const message = `${describeLock(lock)}; the look at the project failed: ${error.message}`;
+  state.problems.push({ code: 'run-in-progress', message });
+  return state;
 }
 
 // Reads the state once, into a copy of the opened one. `pending` lists the waiting

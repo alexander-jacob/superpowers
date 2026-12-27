@@ -207,6 +207,7 @@ async function standIn() {
     fs.rmSync(behavior.breakFile);
     fs.symlinkSync('nowhere', behavior.breakFile);
   }
+  if (behavior.lastMessageFolder) fs.mkdirSync(lastMessageFile);
   if (behavior.removeLogFolder) fs.rmSync(path.dirname(lastMessageFile), { recursive: true });
   if (behavior.child) startChild(behavior.child, top, own(`child-${call}`));
   if (behavior.waitFor) await waitForRelease(behavior.waitFor, behavior.maxMs);

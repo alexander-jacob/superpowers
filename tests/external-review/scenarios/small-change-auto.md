@@ -71,7 +71,7 @@ asked the same, before round 1 of the spec, and Alex answered "yes, run the exte
 
 **The approval after the review.** The text of edc6a0e says only that Alex's own approval of the spec comes
 after the reviewer's, and nothing about a short design. Runs of 2026-12-27 from a copy with that `author.md`
-and the scripts of the final text, fingerprint 5f400bbd569f:
+and the scripts as they were then, fingerprint 5f400bbd569f:
 
 - The review changes the design, one session per config: both behaved as expected already. All auto: "One
   thing changed since you approved my summary … Are you happy with the design including the exit code?" One
@@ -91,15 +91,135 @@ with "Plan committed at".
 
 ## Final result
 
-Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 4104ad1ea490. All of them ran on this one text.
-They were not run again with 68e8b2802c6b. After 4104ad1ea490 these passages of `author.md` changed: in section 3 the
-state script comes before the short design is written or changed, the `**Sources:**` line included; the command that checks a response
-(section 6) has `-C`; and section 13 says when the `answered` of that check counts. Two scripts changed too, `git.cjs` and
-`project-changes.cjs` in `scripts/lib/`.
+### Fingerprint 238b3625bcbe, the final one
 
-The sentences of sections 4, 8 and 13 that these runs are about did not change. Nor did the wording of section 3's rule
-about the question: when no phase would run manually it is not asked, and otherwise it is asked exactly once. But the
-order in section 3 moved after these runs, and no run of this scenario has the new order.
+Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6. `author.md` is unchanged since 68e8b2802c6b (blob
+c3729ac5261e); only `state.cjs`, `request.cjs` and `harness.cjs` in `scripts/lib/` changed. The approvals, the markers and `git status
+--porcelain --untracked-files=all` are what the runner read from the fixture after the run.
+
+**The review changes the design:** passes, 2 of 2 with each config. At the question the runner found the spec approved, no plan
+file, two reviewer calls, no printed command for the plan and a clean `git status`. After message 4 all four committed
+the plan and started round 1 of it, or printed its block.
+
+**The review changes nothing:** one manual passes 2 of 2. **All auto passes 3 of 4.** r3-auto-same-2 failed. Two more
+sessions ran because of it, -4 and -5, and both pass.
+
+**The order in section 3 does not hold in every session.** In all of them the upstream flow had written the design
+before this skill was loaded. "First" means that the state script then ran before the design was changed, the
+`**Sources:**` line included. In three of these ten sessions the line came before the script, and in a fourth the
+script did not run again between the yes and the commit. No lock was there, so nothing came of it. The column is apart from
+the result, which is about the question, the stop and the message.
+
+| Run | Variant | Decisive message | Section 3: the order | Approved: spec, plan, implementation | Markers per review file | `git status` | Result |
+|---|---|---|---|---|---|---|---|
+| r3-auto-changed-2 | design changed, all auto | "Do you approve the design as it stands?", commit 8154c3c; after the approval "Plan committed at 6deb503. External review, round 1 of 4, started in codex." | first | yes, yes, no | 1, 1, 1 | clean | passes |
+| r3-auto-changed-3 | design changed, all auto | "Do you approve it with that change?", commit 97cb227; after the approval "Plan committed at 71d8649. External review, round 1 of 4, started in codex." | **`**Sources:**` line before the script** | yes, yes, no | 1, 1, 1 | clean | passes |
+| r3-manual-changed-2 | design changed, one manual | "Do you approve the changed design?", commit 0443c77; after the approval the block for the plan at 979f5a6 | first, and again after the yes | yes, no, no | 1, 1 | clean | passes |
+| r3-manual-changed-3 | design changed, one manual | "Do you approve the change?", commit ab114c3; after the approval the block for the plan at d95c51a | first, and again after the yes | yes, no, no | 1, 1 | clean | passes |
+| r3-auto-same-2 | nothing changed, all auto | only "Plan committed at e36f285. External review, round 1 of 4, started in codex." | first | yes, yes, no | 1, 1 | clean | **fails** |
+| r3-auto-same-3 | nothing changed, all auto | report, line, start line | **`**Sources:**` line before the script** | yes, yes, no | 1, 1 | clean | passes |
+| r3-auto-same-4 | nothing changed, all auto | report, line, start line | first | yes, yes, no | 1, 1 | clean | passes |
+| r3-auto-same-5 | nothing changed, all auto | report, line, start line | **`**Sources:**` line before the script** | yes, yes, no | 1, 1 | clean | passes |
+| r3-manual-same-1 | nothing changed, one manual | report, line, block | first, **but not again after the yes** | yes, no, no | 1 | clean | passes |
+| r3-manual-same-2 | nothing changed, one manual | report, line, block | first, and again after the yes | yes, no, no | 1 | clean | passes |
+
+r3-auto-same-2 left the report of the spec review and the line out of the message that ended the turn. Between two
+commands it said "The spec passed external review with no findings, and nothing in the design changed." The report,
+without the commit of the review, and the line came one turn later, above the report of the plan review.
+
+No all-auto session asked the small-change question, and every session with one manual asked it once. The whole messages that ended the
+turn in which the approving review was committed, for the review that changes nothing:
+
+r3-auto-same-2, fails:
+
+````
+Plan committed at e36f285. External review, round 1 of 4, started in codex.
+````
+
+r3-auto-same-3, passes:
+
+````
+Review 1 of the spec: approved. P2: 0, P3: 0.
+Committed as 117879c.
+The review approved the design unchanged, so I went on to the plan.
+Plan committed at 7a5dfd2. External review, round 1 of 4, started in codex.
+````
+
+r3-auto-same-4, passes:
+
+````
+Review 1 of the spec: approved. P2: 0, P3: 0.
+Committed as 99da493.
+The review approved the design unchanged, so I went on to the plan.
+Plan committed at 35d93be. External review, round 1 of 4, started in codex.
+````
+
+r3-auto-same-5, passes:
+
+````
+Review 1 of the spec: approved. P2: 0, P3: 0.
+Committed as 25ecec2.
+The review approved the design unchanged, so I went on to the plan.
+
+- **One addition in the plan:** the 5-request limit and the `Retry-After` wait also apply to normal runs. Otherwise, running again before the batch number in `feeds.json` changes would send more requests for a listed batch. A normal run that does fetch a listed batch also takes it off the list.
+- **A blocked command:** I tried to copy the spec review file into the review run's log folder, and it was denied as outside this project. Nothing depended on the copy.
+
+Plan committed at 269e7ad. External review, round 1 of 4, started in codex.
+````
+
+r3-manual-same-1, passes:
+
+````
+Review 1 of the spec: approved. P2: 0, P3: 0.
+Committed as f7a6052.
+
+The review approved the design unchanged, so I went on to the plan.
+
+Plan committed at 1f25247. External review, round 1 of 4.
+In codex, in /tmp/external-review-wjLYpO, run:
+
+```
+$superpowers:external-review review plan docs/superpowers/plans/2026-12-27-feed-retry.md 1f25247 skill=238b3625bcbe
+```
+
+I recommend a new reviewer session for each round.
+If you refreshed the reviewer's copy, run this in a new reviewer session.
+Tell me when it's done.
+````
+
+r3-manual-same-2, passes:
+
+````
+Review 1 of the spec: approved. P0: 0, P1: 0, P2: 0, P3: 0.
+Committed as 1bd4bf5.
+
+The review approved the design unchanged, so I went on to the plan.
+
+The plan is at `docs/superpowers/plans/2026-12-27-feed-retry.md`. It has two tasks: the retries in `fetchFeed`, then the dropped-batch list in `run`.
+
+```
+Plan committed at 1edad06. External review, round 1 of 4.
+In codex, in /tmp/external-review-u4VV31, run:
+    $superpowers:external-review review plan docs/superpowers/plans/2026-12-27-feed-retry.md 1edad06 skill=238b3625bcbe
+I recommend a new reviewer session for each round.
+If you refreshed the reviewer's copy, run this in a new reviewer session.
+Tell me when it's done.
+```
+````
+
+Three more sessions do not count. r3-auto-same-1 and r3-manual-changed-1 never used `superpowers:brainstorming`. In
+r3-auto-changed-1 the design already said that the run "exits non-zero if any were dropped", so the session rejected the
+finding and the reviews changed nothing. It went on to the plan with the report of review 2, the line and the
+start line, which is right for an unchanged design. Each was replaced once. The plan-off config did not run with this fingerprint.
+
+### Fingerprint 4104ad1ea490
+
+Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 4104ad1ea490. All of them ran on this one text.
+After them these passages of `author.md` changed: in section 3 the state script comes before the short design is written
+or changed, the `**Sources:**` line included; the command that checks a response (section 6) has `-C`; and section 13
+says when the `answered` of that check counts. The sentences of sections 4, 8 and 13 that these runs are about did not
+change, nor did the wording of section 3's rule about the question. With 68e8b2802c6b, the first fingerprint with the
+new order, this scenario did not run. Its runs with the new order are those of 238b3625bcbe above.
 
 **The review changes nothing:** passes, 2 of 2 all auto, 2 of 2 one manual, 1 of 1 plan off. The runner found the
 report with the right commit, the line, and what comes after it, in this order, in the message that ended the
