@@ -1040,7 +1040,7 @@ test('a committed approval answered later: unrecorded-change, and a keeps record
 ```
 
   `append` and `authorState` stand for the helpers that `state-checks.test.cjs` already has for appending to a file and for a state run of the author at `HEAD`; use the file's own names and argument order.
-- `review/docs/install.md`, the list of limits: one entry for an approval that was committed before it was answered, in the words of the spec's limit: the state script then reports `unrecorded-change` after the answer, a `keeps` record settles a fix to the spec or the plan, and a fix to the code needs a further round.
+- `review/docs/install.md`, the list of limits: one entry for an approval that was committed before it was answered, in the words of the spec's limit: after the answer the state script reports a problem and the phase is not approved; for `unrecorded-change` a `keeps` record settles a fix to the spec or the plan and a fix to the code needs a further round; another fault of the approval, such as `approval-invalid` after a squash merge that brought the review and its documents together, needs a new round.
 
 - [ ] **Step 4: Run with the text**
 
