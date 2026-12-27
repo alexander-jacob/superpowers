@@ -19,13 +19,14 @@ const claimFile = (top) => claimOf(lockFile(top));
 const isProcessId = (value) => Number.isInteger(value) && value > 0 && value <= 0x7fffffff;
 
 // The lock in the file, or null when there is none. In one that cannot be read as a lock,
-// `pid` and `started` are null.
+// `pid` and `started` are null. A link that leads nowhere is such a lock: it reads as absent,
+// but it is in the way of a new one.
 function readLock(file) {
   try {
     const { pid, started } = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (isProcessId(pid) && typeof started === 'string') return { file, pid, started };
   } catch (error) {
-    if (error.code === 'ENOENT') return null;
+    if (error.code === 'ENOENT' && !fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) return null;
   }
   return { file, pid: null, started: null };
 }

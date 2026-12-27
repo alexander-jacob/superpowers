@@ -71,6 +71,17 @@ test('an empty or broken lock file counts as live and is named', () => {
   }
 });
 
+test('a lock that is a link leading nowhere counts as live, is named and stays', () => {
+  const r = makeRepo();
+  const file = lockFile(r.dir);
+  fs.symlinkSync('nowhere', file);
+  assert.deepEqual(liveLock(r.dir), { file, pid: null, started: null });
+  assert.equal(takeLock(r.dir), null);
+  releaseLock({ file });
+  assert.equal(fs.readlinkSync(file), 'nowhere');
+  assert.deepEqual(lockFiles(r), ['external-review.lock']);
+});
+
 test('a linked worktree has a lock of its own', () => {
   const r = makeRepo();
   const other = r.addWorktree('side');

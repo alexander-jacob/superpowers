@@ -121,10 +121,14 @@ function judge(top, due, { exit, lastMessage, text, state, after, changed }, { r
   if (fault !== null) report('no-valid-review', fault);
   if (text !== null && isAnswered(text)) report('review-answered', `${reviewFile} already holds a response of the author`);
   if (changed === null) return;
-  // The author could not commit its response to such a review: git add refuses the file.
+  // The author could not commit its response to such a review: git add or git commit refuses
+  // the file. Where Git does not confirm that it is untracked, moveReview() leaves it alone.
   const isListed = changed.review !== null || after.status.includes(untrackedRecord(reviewFile));
-  if (!isListed && attempt(() => isUntrackedFile(top, reviewFile))) {
-    report('review-not-listed', `git status has no entry for the new file ${reviewFile}; an ignore rule is the likely cause`);
+  if (!isListed && attempt(() => statOf(top, reviewFile)?.isFile())) {
+    const isUntracked = attempt(() => isUntrackedFile(top, reviewFile));
+    report('review-not-listed', `git status has no entry for the new file ${reviewFile}; ${isUntracked
+      ? 'an ignore rule is the likely cause'
+      : 'Git does not confirm that it is untracked, so it stays in the project'}`);
   }
   if (!isUnchanged(changed)) report('project-changed', `the project changed during the run: ${describeChanges(changed)}`);
 }

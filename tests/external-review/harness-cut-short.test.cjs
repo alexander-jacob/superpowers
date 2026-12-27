@@ -11,7 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { reviewText, SKILL_DIR } = require('./helpers/repo.cjs');
 const {
-  SPEC, PLAN, autoProject, askSpec, askPlan, codes, specReviewPath, run,
+  SPEC, PLAN, CONFIG, autoProject, askSpec, askPlan, codes, specReviewPath, run,
 } = require('./helpers/auto-project.cjs');
 const { fakeCodex, waitForFile } = require('./helpers/fake-codex.cjs');
 const { lockFile, liveLock } = require(path.join(SKILL_DIR, 'scripts/lib/lock.cjs'));
@@ -26,6 +26,7 @@ const LIMITED = { timeout: 45000 };
 const TOGETHER = { ...LIMITED, concurrency: true };
 const AS_ROOT = process.getuid?.() === 0 && 'root reads and writes whatever the mode is';
 
+const NO_PIPES = process.platform === 'win32' && 'Windows has no named pipes in folders';
 const inProject = (r, file) => path.join(r.dir, file);
 const isThere = (file) => fs.lstatSync(file, { throwIfNoEntry: false }) !== undefined;
 const goodReview = (r) => reviewText({ phase: 'spec', round: 1, commit: r.head(), verdict: 'approved' });
@@ -222,6 +223,47 @@ test('a timeout that is longer than a timer can be is not up at once', LIMITED, 
   const r = autoProject({ config: { timeoutMinutes: 100000 } });
   const result = await run(r, standIn(t, { review: {} }));
   assert.deepEqual([result.outcome, result.clean], ['ended', true]);
+});
+
+// Runs the harness with a timeout of 100,000 minutes, where every wait of more than a day is
+// up at once, except the one with the number `lasting`: at its start the file `release` is written.
+// Returns the result and those waits in ms.
+async function runWithShortDays(t, behavior, { release, lasting }) {
+  const r = autoProject({ config: { timeoutMinutes: 100000 } });
+  const waits = path.join(outsideFolder(), 'waits');
+  const { ended } = startCommand(t, r, fakeCodex(behavior), { releases: [release], preload: `
+    const fs = require('node:fs');
+    const timers = require('node:timers/promises');
+    const { setTimeout: sleep } = timers;
+    let count = 0;
+    timers.setTimeout = (ms, ...rest) => {
+      if (ms <= 24 * 60 * 60000) return sleep(ms, ...rest);
+      fs.appendFileSync(${JSON.stringify(waits)}, ms + ' ');
+      count += 1;
+      if (count !== ${lasting}) return sleep(0, ...rest);
+      fs.writeFileSync(${JSON.stringify(release)}, '');
+      return sleep(ms, ...rest);
+    };
+  ` });
+  const result = resultOf(await ended);
+  return { result, waits: fs.readFileSync(waits, 'utf8').trim().split(' ').map(Number) };
+}
+
+const LONGEST_TIMER_MS = 2147483647;
+
+test('a timeout that is longer than a timer can be: the reviewer goes on after the first timer', LIMITED, async (t) => {
+  const release = path.join(outsideFolder(), 'release');
+  const { result, waits } = await runWithShortDays(t, { review: {}, waitFor: release, maxMs: 30000 },
+    { release, lasting: 2 });
+  assert.deepEqual([result.outcome, result.clean, result.reasons], ['ended', true, []]);
+  assert.deepEqual(waits, [LONGEST_TIMER_MS, LONGEST_TIMER_MS]);
+});
+
+test('a timeout that is longer than a timer can be ends the reviewer when all of it is up', LIMITED, async (t) => {
+  const release = path.join(outsideFolder(), 'release');
+  const { result, waits } = await runWithShortDays(t, { waitFor: release, maxMs: 30000 }, { release, lasting: 0 });
+  assert.deepEqual([result.outcome, result.clean, result.timeoutMinutes], ['timed-out', false, 100000]);
+  assert.deepEqual(waits, [LONGEST_TIMER_MS, LONGEST_TIMER_MS, 100000 * 60000 - 2 * LONGEST_TIMER_MS]);
 });
 
 // The timers of the harness run 15 times as fast here, and its signals to the group do not
@@ -437,6 +479,39 @@ test('a review file that cannot be read', { ...LIMITED, skip: AS_ROOT }, async (
   assertMoved(r, result, text);
   assert.equal(liveLock(r.dir), null);
   assertRoundOneIsDue(r);
+});
+
+// Nothing ever writes to the pipe, so a harness that opens it is killed by command().
+test('a named pipe at the review path does not hold up the result', { ...LIMITED, skip: NO_PIPES }, (t) => {
+  const r = autoProject();
+  const fake = standIn(t, { git: [shell(`mkfifo ${REVIEW}`)], lastMessage: 'Done.', exit: 7 });
+  const result = resultOf(command(r, fake));
+  assert.deepEqual([result.outcome, result.clean, result.exit.code], ['ended', false, 7]);
+  assert.deepEqual(reasonCodes(result), ['exit-code', 'no-closing-line', 'no-valid-review']);
+  assert.ok(messageOf(result, 'no-valid-review').includes('not a regular file'));
+  assert.deepEqual(result.changed, UNCHANGED);
+  assertNotMoved(r, result);
+  assert.ok(fs.lstatSync(inProject(r, REVIEW)).isFIFO());
+  assert.equal(fs.existsSync(lockFile(r.dir)), false);
+
+  const next = resultOf(command(r, fake));
+  assert.deepEqual([next.outcome, next.reason], ['not-started', 'no-round-due']);
+  assert.deepEqual(next.reviewPath, { path: REVIEW, found: ['working tree'] });
+  assert.equal(fake.calls(), 1);
+});
+
+test('a named pipe in place of the config does not hold up the result', { ...LIMITED, skip: NO_PIPES }, (t) => {
+  const r = autoProject();
+  const text = goodReview(r);
+  const fake = standIn(t, { review: {}, git: [shell(`rm ${CONFIG} && mkfifo ${CONFIG}`)], exit: 7 });
+  const result = resultOf(command(r, fake));
+  assert.deepEqual([result.outcome, result.clean, result.exit.code], ['ended', false, 7]);
+  assert.deepEqual(reasonCodes(result), ['exit-code', 'no-valid-review', 'project-changed']);
+  assert.ok(messageOf(result, 'no-valid-review').includes(`${CONFIG}: it is not a regular file`));
+  assert.deepEqual(result.changed.status.map(({ line, change }) => [line.slice(3), change]), [[CONFIG, 'added']]);
+  assertMoved(r, result, text);
+  assert.ok(fs.lstatSync(inProject(r, CONFIG)).isFIFO());
+  assert.equal(fs.existsSync(lockFile(r.dir)), false);
 });
 
 // This setting makes git status fail, and neither git log nor git ls-files.

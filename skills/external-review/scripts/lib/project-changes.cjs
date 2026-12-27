@@ -32,21 +32,22 @@ function statusRecords(top) {
   return records;
 }
 
-// A record as text, for people.
-function shownRecord(record) {
-  let text;
+// A byte string as text, for people.
+function shownBytes(bytes) {
   try {
-    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.from(record, 'latin1'));
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.from(bytes, 'latin1'));
   } catch {
-    text = record.replace(/[\x80-\xff]/g, (byte) => `\\x${byte.charCodeAt(0).toString(16)}`);
+    return bytes.replace(/[\x80-\xff]/g, (byte) => `\\x${byte.charCodeAt(0).toString(16)}`);
   }
-  return text.replace('\0', ' <- ');
 }
 
+const shownRecord = (record) => shownBytes(record).replace('\0', ' <- ');
+
+// The branch is a byte string like the records, and null when HEAD is detached.
 function lookAt(top) {
   return {
     head: resolveCommit(top, 'HEAD'),
-    branch: tryGit(top, ['symbolic-ref', '-q', 'HEAD']),
+    branch: tryGit(top, ['symbolic-ref', '-q', 'HEAD'], 'latin1'),
     status: statusRecords(top),
   };
 }
@@ -61,7 +62,8 @@ function changesSince(top, before, after, reviewFile) {
     return records.filter((record) => !known.has(record)).map((record) => ({ line: shownRecord(record), change }));
   };
   const review = untrackedRecord(reviewFile);
-  const moved = (key) => (before[key] === after[key] ? null : { from: before[key], to: after[key] });
+  const shown = (value) => (value === null ? null : shownBytes(value));
+  const moved = (key) => (before[key] === after[key] ? null : { from: shown(before[key]), to: shown(after[key]) });
   const [index, commit] = [isInIndex(top, reviewFile), addedBy(top, reviewFile)];
   return {
     status: [

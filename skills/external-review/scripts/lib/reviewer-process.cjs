@@ -14,7 +14,7 @@ const { reviewerCommand, prefixOf } = require('./reviewers.cjs');
 // How long a process group has to end after SIGTERM, and then after SIGKILL.
 const TERM_LASTS_MS = 5000;
 const KILL_LASTS_MS = 10000;
-// A timer with a longer time fires at once.
+// A timer with a longer time fires at once, so a longer wait takes several.
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
 const END_SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 
@@ -117,11 +117,14 @@ async function waitForEnd({ child, exited }, { told, timeoutMs, timeoutMinutes, 
     return null;
   })();
   gone.catch(() => {}); // its pause is aborted when the wait is given up
+  const timeUp = async () => {
+    for (let left = timeoutMs; left > 0; left -= LONGEST_TIMER_MS) await pause(Math.min(left, LONGEST_TIMER_MS));
+    return { outcome: 'timed-out', message: `the reviewer had not ended after ${timeoutMinutes} min` };
+  };
   const isGoneWithin = (ms) => Promise.race([gone.then(() => true), pause(ms, false)]);
 
   try {
-    const timeUp = { outcome: 'timed-out', message: `the reviewer had not ended after ${timeoutMinutes} min` };
-    const cut = await Promise.race([gone, told, pause(Math.min(timeoutMs, LONGEST_TIMER_MS), timeUp)]);
+    const cut = await Promise.race([gone, told, timeUp()]);
     // Between two looks at the group it can have ended by itself.
     if (cut === null || !signalGroup(pid, 'SIGTERM')) {
       await gone;

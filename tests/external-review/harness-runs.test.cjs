@@ -276,6 +276,28 @@ test('a file name that is not valid UTF-8 is compared by its bytes', {
   assertMoved(r, result, text);
 });
 
+test('a branch name that is not valid UTF-8 is compared by its bytes', {
+  skip: process.platform !== 'linux' && 'only Linux is sure to take file names that are not valid UTF-8',
+}, async () => {
+  const renameTo = (name) => shell(`git branch -m "$(printf '${name}')"`);
+  const cases = [
+    [String.raw`topic-\351`, String.raw`topic-\340`, String.raw`topic-\xe9`, String.raw`topic-\xe0`],
+    ['grüße', String.raw`topic-\340`, 'grüße', String.raw`topic-\xe0`],
+  ];
+  for (const [before, after, from, to] of cases) {
+    const r = autoProject();
+    r.git(...renameTo(before));
+    const text = goodReview(r);
+    const result = await run(r, fakeCodex({ review: {}, git: [renameTo(after)] }));
+    assert.deepEqual(result.changed,
+      { ...UNCHANGED, branch: { from: `refs/heads/${from}`, to: `refs/heads/${to}` } });
+    assertNotClean(r, result, ['project-changed']);
+    const message = messageOf(result, 'project-changed');
+    assert.ok(message.endsWith(`: the branch from ${from} to ${to}`), message);
+    assertMoved(r, result, text);
+  }
+});
+
 test('what was changed before the run and stayed is not listed', async () => {
   const r = autoProject();
   r.write('code.js', '1;\n');
@@ -332,6 +354,32 @@ test('a review path that an ignore rule covers', async () => {
     for (const part of [REVIEW, 'git status', 'ignore rule']) assert.ok(message.includes(part), message);
     assertMoved(r, result, text, name);
     assertRoundOneIsDue(r, name);
+  }
+});
+
+// With this setting Git takes the new file for the committed one: neither git status nor
+// git ls-files lists it, and git commit refuses it.
+test('a review that Git takes for a committed file with other case is not clean and stays', {
+  skip: process.platform !== 'linux' && 'only Linux is sure to tell file names apart by their case',
+}, async () => {
+  const cases = [[{}, ['review-not-listed']], [{ exit: 7 }, ['exit-code', 'review-not-listed']]];
+  for (const [behavior, reasons] of cases) {
+    const r = autoProject();
+    const other = REVIEW.replace('.review-', '.Review-');
+    r.write(other, 'other\n');
+    r.commit('a file with other case');
+    r.git('config', 'core.ignoreCase', 'true');
+    const text = goodReview(r);
+    const result = await run(r, fakeCodex({ review: {}, ...behavior }));
+    const name = JSON.stringify(behavior);
+    assertNotClean(r, result, reasons, name);
+    assert.deepEqual(result.changed, UNCHANGED, name);
+    const message = messageOf(result, 'review-not-listed');
+    for (const part of [REVIEW, 'git status', 'stays in the project']) assert.ok(message.includes(part), message);
+    assert.equal(message.includes('ignore rule'), false, message);
+    assertNotMoved(r, result, name);
+    assert.equal(fs.readFileSync(inProject(r, REVIEW), 'utf8'), text, name);
+    assert.equal(fs.readFileSync(inProject(r, other), 'utf8'), 'other\n', name);
   }
 });
 

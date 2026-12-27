@@ -109,6 +109,11 @@ function readConfigFile(file, source) {
   }
   let text;
   try {
+    // To open a pipe, a socket or a device can wait for ever, also at the end of a link.
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    if (stat && !stat.isFile() && !stat.isDirectory()) {
+      return { status: 'invalid', path: file, errors: ['it is not a regular file'] };
+    }
     text = fs.readFileSync(file, 'utf8');
   } catch (error) {
     return { status: 'invalid', path: file, errors: [error.message] };

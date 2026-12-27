@@ -419,6 +419,21 @@ test('not started: a run is in progress, also when a valid review is already the
   assert.equal(fs.readFileSync(lock, 'utf8'), held);
 });
 
+test('not started: a lock that is a link leading nowhere is named, and stays', async () => {
+  const r = autoProject();
+  const lock = lockFile(r.dir);
+  fs.symlinkSync('nowhere', lock);
+  const problems = [{
+    code: 'run-in-progress', message: `the lock ${lock} cannot be read; if no reviewer is running, remove it`,
+  }];
+  assert.deepEqual(askSpec(r).problems, problems);
+  const fake = fakeCodex({ review: {} });
+  const result = await run(r, fake);
+  assertNotStarted(r, fake, result, 'run-in-progress');
+  assert.deepEqual(result.state.problems, problems);
+  assert.equal(fs.readlinkSync(lock), 'nowhere');
+});
+
 test('a call that gets the lock just after a clean review was left starts nothing and moves nothing', async () => {
   const r = autoProject();
   assertClean(await run(r, fakeCodex({ review: {} })));

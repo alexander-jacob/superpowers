@@ -109,6 +109,52 @@ test('invalid config that is also disabled', () => {
   assert.deepEqual(codes(s), ['config-invalid']);
 });
 
+// Nothing ever writes to the pipe, so a script that opens it is killed at the timeout.
+test('a named pipe in place of the config is an invalid config and is not opened', {
+  skip: process.platform === 'win32' && 'Windows has no named pipes in folders',
+}, () => {
+  const inWorktree = project();
+  const link = project();
+  const inMain = project();
+  const other = inMain.addWorktree('side');
+  fs.rmSync(path.join(other.dir, CONFIG));
+  const pipe = path.join(link.dir, '.git/pipe');
+  // The project that is asked, and where its pipe is.
+  const cases = {
+    'in the worktree': [inWorktree, path.join(inWorktree.dir, CONFIG)],
+    'at the end of a link': [link, pipe],
+    'in the main worktree only': [other, path.join(inMain.dir, CONFIG)],
+  };
+  for (const [name, [r, file]] of Object.entries(cases)) {
+    fs.rmSync(file, { force: true });
+    assert.equal(spawnSync('mkfifo', [file]).status, 0);
+    if (file === pipe) {
+      fs.rmSync(path.join(r.dir, CONFIG));
+      fs.symlinkSync(pipe, path.join(r.dir, CONFIG));
+    }
+    const { status, stdout, stderr } = spawnSync(process.execPath, [path.join(scripts, 'state.cjs'),
+      '--role', 'author', '--phase', 'spec', '--document', SPEC, '-C', r.dir],
+    { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
+    assert.deepEqual([status, stderr], [0, ''], name);
+    const s = JSON.parse(stdout);
+    assert.equal(s.config.status, 'invalid', name);
+    assert.deepEqual(s.config.errors, ['it is not a regular file'], name);
+    assert.deepEqual(codes(s), ['config-invalid'], name);
+    assert.ok(fs.statSync(file).isFIFO(), name);
+  }
+});
+
+test('a link to a regular config is read like the config itself', () => {
+  const r = project({ config: { mode: 'auto' } });
+  const file = path.join(r.dir, CONFIG);
+  const { edits, ...before } = askSpec(r).config;
+  fs.renameSync(file, path.join(r.dir, '.git/config.json'));
+  fs.symlinkSync('.git/config.json', file);
+  const { edits: editsNow, ...now } = askSpec(r).config;
+  assert.equal(now.status, 'ok');
+  assert.deepEqual(now, before);
+});
+
 test('spec, nothing yet', () => {
   const s = askSpec(project());
   assert.equal(s.phase, 'spec');
@@ -983,6 +1029,52 @@ test('a review file that is there and has no text is invalid at the first attemp
     assert.deepEqual(codes(askSpec(r)), ['review-invalid']);
     assert.equal(listings(), 1);
   }
+});
+
+// Nothing ever writes to the pipe, so a script that opens it is killed at the timeout.
+test('a named pipe at the review path is not opened and may not be replaced', {
+  skip: process.platform === 'win32' && 'Windows has no named pipes in folders',
+}, () => {
+  const mkfifo = (file) => assert.equal(spawnSync('mkfifo', [file]).status, 0);
+  const cases = {
+    'a pipe': (r, file) => mkfifo(file),
+    'a link to a pipe': (r, file) => {
+      mkfifo(path.join(r.dir, '.git/pipe'));
+      fs.symlinkSync(path.join(r.dir, '.git/pipe'), file);
+    },
+    'a pipe in place of a committed review': (r, file) => {
+      writeReview(r, 'spec', SPEC, 1);
+      r.commit('review only');
+      fs.rmSync(file);
+      mkfifo(file);
+    },
+  };
+  const roles = { author: ['review-invalid', []], reviewer: ['author-turn', ['--skill', ownSkill]] };
+  for (const [name, place] of Object.entries(cases)) {
+    const r = project();
+    const file = path.join(r.dir, REVIEW);
+    place(r, file);
+    for (const [role, [code, extra]] of Object.entries(roles)) {
+      const { status, stdout, stderr } = spawnSync(process.execPath, [path.join(scripts, 'state.cjs'), '--role', role,
+        '--phase', 'spec', '--document', SPEC, '--commit', r.head(), ...extra, '-C', r.dir],
+      { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
+      assert.deepEqual([status, stderr], [0, ''], `${name}, ${role}`);
+      const s = JSON.parse(stdout);
+      assert.deepEqual(codes(s), [code], `${name}, ${role}`);
+      assert.deepEqual([s.review.valid, s.review.replaceable, s.phases.spec.used], [false, false, 0], name);
+      assert.match(s.review.errors.join(), /not a regular file/, name);
+    }
+    assert.ok(fs.statSync(file).isFIFO(), name);
+  }
+});
+
+test('a path that leads through a file is one without a file', () => {
+  const r = project();
+  fs.symlinkSync(path.join(r.dir, SPEC, 'review.md'), path.join(r.dir, REVIEW));
+  const s = askSpec(r);
+  assert.deepEqual(codes(s), ['review-invalid']);
+  assert.equal(s.review.replaceable, true);
+  assert.ok(codes(ask(r, 'spec', `${SPEC}/other.md`)).includes('artifact-missing'));
 });
 
 test('a review that is only in HEAD is not read twice for this', (t) => {

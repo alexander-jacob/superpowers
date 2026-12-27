@@ -34,8 +34,21 @@ function readCommitted(top, commit, file) {
   return Buffer.byteLength(text) < size ? `${text}\n` : text;
 }
 
+// Whether the path is, or leads to, a pipe, a socket or a device. To open one can wait for
+// ever, so its type is looked at first.
+function isSpecialFile(top, file) {
+  try {
+    const stat = fs.statSync(path.join(top, file));
+    return !stat.isFile() && !stat.isDirectory();
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes(error.code)) return false;
+    throw error;
+  }
+}
+
 function readAt(top, commit, file) {
   if (commit !== null) return readCommitted(top, commit, file);
+  if (isSpecialFile(top, file)) return null;
   try {
     return fs.readFileSync(path.join(top, file), 'utf8');
   } catch (error) {
@@ -210,5 +223,5 @@ function plansOfSpec(top, spec) {
 }
 
 module.exports = {
-  reviewPath, listReviews, readAt, specOfPlan, sourcesOfSpec, OPT_OUT_LINE, hasOptOut, plansOfSpec,
+  reviewPath, listReviews, isSpecialFile, readAt, specOfPlan, sourcesOfSpec, OPT_OUT_LINE, hasOptOut, plansOfSpec,
 };

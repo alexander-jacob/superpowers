@@ -12,11 +12,13 @@ class GitError extends Error {
   }
 }
 
-function git(cwd, args) {
+// With the encoding "latin1" the output has one character per byte, for a comparison of names
+// that need not be valid UTF-8.
+function git(cwd, args, encoding = 'utf8') {
   try {
     const stdout = execFileSync('git', args, {
       cwd,
-      encoding: 'utf8',
+      encoding,
       stdio: ['ignore', 'pipe', 'pipe'],
       maxBuffer: 64 * 1024 * 1024,
     });
@@ -28,9 +30,9 @@ function git(cwd, args) {
   }
 }
 
-function tryGit(cwd, args) {
+function tryGit(cwd, args, encoding) {
   try {
-    return git(cwd, args);
+    return git(cwd, args, encoding);
   } catch (error) {
     if (error instanceof GitError) return null;
     throw error;

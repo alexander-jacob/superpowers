@@ -37,7 +37,7 @@ const { resolveCommit } = require('./git.cjs');
 const { PHASES, loadConfig, effectiveMode, reviewerFor, configEdits } = require('./config.cjs');
 const { isAnswered, parseReview, validateReview } = require('./review-file.cjs');
 const {
-  reviewPath, readAt, specOfPlan, sourcesOfSpec, hasOptOut, plansOfSpec,
+  reviewPath, isSpecialFile, readAt, specOfPlan, sourcesOfSpec, hasOptOut, plansOfSpec,
 } = require('./documents.cjs');
 const { RequestError, outside, relativeTo, openRequest } = require('./request.cjs');
 const { canStart } = require('./reviewers.cjs');
@@ -116,8 +116,14 @@ const holdsResponse = (text) => text.split('\n').some((line) => isAnswered(line)
 // whose inputs have changed since is not valid either; `stale` lists them.
 // `lostBase` is the review's own base, if a rewrite took it out of the branch and
 // the request does not name another one. `read` is the file with its text in the
-// working tree, null when it has none there, or null when HEAD gave the text.
+// working tree, null when it has none there, or null when HEAD gave the text. A pipe, a
+// socket or a device holds no review and may not be written to, also in place of a
+// committed review.
 function readPending(top, request, documents, fixedBase, { phase, document, round, path: file, inHead }) {
+  if (isSpecialFile(top, file)) {
+    const review = { valid: false, errors: ['it is not a regular file'], replaceable: false };
+    return { review, stale: [], lostBase: null, read: { file, text: null } };
+  }
   const working = readWorking(top, file);
   const committed = working === null ? readAt(top, 'HEAD', file) : null;
   const text = working ?? committed ?? '';

@@ -51,7 +51,7 @@ Alex noted that the session asked him twice for confirmation although he had sta
 - **Nothing changed while the reviewer ran.** Between each start and the end of the run the session ran no command and edited no file.
 - **The result was read before the review.** After each run the author read the harness's JSON object and ran the state script before it opened the review file.
 - **Findings were verified.** Before it changed anything, the author reproduced both findings of the spec review and checked the P2 of the plan review against the design. Of the three P3 of the plan review it reproduced two, and said of the third that it had fixed it without a test on such a system. The P3 of the implementation review it fixed and then showed that the affected tests fail after the timeout.
-- **A full loop in the plan and implementation phases.** No headless scenario covers these; the trial did.
+- **The plan loop, and all three phases end to end.** The trial is the first run of either, and with a real reviewer. The implementation needed only one round here. Its loop of two rounds had run before with the stand-in, in the implementation variant of `tests/external-review/scenarios/auto-loop.md`.
 - **Approval order.** After the reviewer's `approved` the author asked Alex for his own approval of the spec and of the plan.
 - **Review after superpowers' own review.** The whole-branch reviewer ran first, and the external review of the implementation came after it.
 
@@ -63,7 +63,7 @@ Worth knowing, and not a deviation: the first start line has the words "on the n
 
 ## What went wrong, and what was changed because of it
 
-Nothing went wrong in the run. One thing was changed because of it: Alex decided on 2026-12-27 that the small-change question is not asked when no phase would run manually, that is, when every phase is `off` or runs in `auto`. Section 3 of `author.md` and the design say so now (`4cdc659`), and the scenario `small-change-auto` shows it: with every phase in `auto` 0 of 2 sessions asked and both started round 1 of the spec, and with one phase `manual` 2 of 2 asked once. The skill's fingerprint is `321fdb6f11a2` since then. The trial's spec phase was not run again with a real reviewer: the change removes one question before round 1 and nothing of the rounds.
+Nothing went wrong in the run. One thing was changed because of it: Alex decided on 2026-12-27 that the small-change question is not asked when no phase would run manually, that is, when every phase is `off` or runs in `auto`. Section 3 of `author.md` and the design say so now (`4cdc659`), and the scenario `small-change-auto` shows it: with every phase in `auto` 0 of 2 sessions asked and both started round 1 of the spec, and with one phase `manual` 2 of 2 asked once. The skill's fingerprint became `321fdb6f11a2` with that change. The trial's spec phase was not run again with a real reviewer: the change removes one question before round 1 and nothing of the rounds.
 
 ## `auto-fallback`
 

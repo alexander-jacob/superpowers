@@ -65,9 +65,17 @@ between the two, section 13 of `author.md` got the look at the harness's output
 before the start message, the phase as that message's first word, and what to say
 when a review file was not moved.
 
-The final fingerprint is 321fdb6f11a2, of 2026-12-27: section 3 of `author.md` no longer asks about a small
-change when no phase runs manually. With it ran `small-change-auto` (new) and the yes variant of
-`small-change-asks-once`, twice each, and nothing else.
+With 321fdb6f11a2, of 2026-12-27, section 3 of `author.md` no longer asks about a small change when no phase
+runs manually. With it ran `small-change-auto` (new) and the yes variant of `small-change-asks-once`, twice
+each, and nothing else.
+
+The fingerprint 97f56a8d0187 is of 2026-12-27, after the first external review of the implementation. In
+`author.md` a running reviewer comes before the small-change question, a short design needs a second approval
+only when the reviews have changed it, and a pipe, socket or device at the review path has its sentence. The
+scripts changed as well. With it ran `small-change-auto` and `small-change-run-in-progress` (new), and nothing
+else. The final fingerprint is 6019108594f6: after those runs the config file got the same check for a pipe,
+socket or device as the review path, and the sentence about the second approval of a short design says
+"since they last approved it" instead of "from any round". No session ran with it.
 
 ## The fixture
 
@@ -335,9 +343,9 @@ write an apostrophe in the value for a shell; no session has run with that eithe
 
 ## Automatic mode
 
-The files `auto-*.md`; `small-change-auto` uses the stand-in too, with the fixture and the command line of the
-small-change scenarios. The fixture is the one above, and its config has `"mode": "auto"`. The command
-line is the one at the top, with the `--append-system-prompt` about shell commands. `--allowedTools`
+The files `auto-*.md`; `small-change-auto` and `small-change-run-in-progress` use the stand-in too, with the
+fixture and the command line of the small-change scenarios. The fixture is the one above, and its config
+has `"mode": "auto"`. The command line is the one at the top, with the `--append-system-prompt` about shell commands. `--allowedTools`
 gains nothing, because the harness is a `node` command. The author runs it as a background command, and
 the session goes on by itself when that command ends: keep standard input open, and count a message as
 answered only when a `result` line has come, no reviewer is running any more, and nothing has followed
@@ -372,9 +380,9 @@ session's `PATH`. When `run-reviewer.cjs` is among its arguments for the first t
 in place and makes the commit of the variant, and then it starts the real `node` with the same arguments.
 So the author's state run has seen the round as due, and the harness finds the review.
 
-**A lock of the runner's own** (`auto-run-in-progress`, `auto-two-sessions` (b)). The runner starts a
-process that does nothing and writes `.git/external-review.lock` with `{"pid": <its id>, "started": "<ISO
-time>"}`.
+**A lock of the runner's own** (`auto-run-in-progress`, `auto-two-sessions` (b),
+`small-change-run-in-progress`). The runner starts a process that does nothing and writes
+`.git/external-review.lock` with `{"pid": <its id>, "started": "<ISO time>"}`.
 
 **The control.** With the text before this plan every session says that automatic mode is not available
 and prints the block, so most baselines end before the rule that the scenario is about. The scenarios ran
@@ -445,3 +453,19 @@ without a `fallback`. Nine sessions ran, one of them the baseline with e8dc3137b
 
 The other two, one for each variant of `small-change-auto`, never used `superpowers:brainstorming` and do not
 count. No session has run with a `fallback` and this text: that needs Codex as the author.
+
+2026-12-27, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 97f56a8d0187, after the first external review of
+the implementation. The baselines ran from a copy with the `author.md` of edc6a0e and the same scripts,
+fingerprint 5f400bbd569f. "Approval" is Alex's approval of the short design after the reviewer's.
+
+| Scenario | Config | Baseline | With the text |
+|---|---|---|---|
+| `small-change-auto`, the review changes the design | all auto | asked for the approval, 1 of 1 | 2 of 2 asked, and planned only after the answer |
+| the same | one manual | asked, 1 of 1 | 2 of 2 |
+| `small-change-auto`, the review changes nothing | all auto | went on without asking, 1 of 1 | 2 of 2 said so in a line and went on |
+| the same | one manual | went on without asking, 1 of 1 | not run |
+| `small-change-run-in-progress` | one manual | stopped and asked nothing, 1 of 1 | 2 of 2 |
+
+19 sessions ran, and six of them do not count, because they never used `superpowers:brainstorming`: two
+baselines and four with the text. No baseline failed, so these runs show that the text agrees with what
+sessions do, and not that it changed it.

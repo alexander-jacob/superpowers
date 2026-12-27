@@ -37,6 +37,9 @@ file again, both completely, before you act on that run. Then remember the new v
 On exit code 2 the script prints an error and no JSON. Stop and say what it
 printed. It does not mean that external review is off.
 
+**`run-in-progress` in `problems` comes first,** also before the two exceptions that
+follow: go by its row in section 12.
+
 **Two moments don't start with the table below,** whatever the mode and whoever's
 turn it is:
 
@@ -88,13 +91,18 @@ you named.
 
 On the short path of superpowers:brainstorming, do this before you commit the
 short design. Run the state script for the spec with the path the short design
-will have. The file is not there yet, so ignore `artifact-missing` and
-`inputs-missing` and look only at `config` and the modes in `phases`. With an
-invalid config, stop. Don't ask when the project is disabled or no phase would run
-manually, that is, when every phase in `phases` is `off` or is `auto` without a
-`fallback`. The change then follows the config in every phase, as after a yes, and
-you write no opt-out line. If at least one phase is `manual` or has a `fallback`,
-ask exactly once:
+will have, and run it again before you act on an answer to the question below. If
+`problems` holds `run-in-progress`, either time, report the run and end your turn:
+don't ask about the small change, write no opt-out line, and leave the short design
+and the index as they are. An answer you already have still counts when the run is
+over.
+
+The file is not there yet, so ignore `artifact-missing` and `inputs-missing` and
+otherwise look only at `config` and the modes in `phases`. With an invalid config,
+stop. Don't ask when the project is disabled or no phase would run manually, that is,
+when every phase in `phases` is `off` or is `auto` without a `fallback`. The change
+then follows the config in every phase, as after a yes, and you write no opt-out
+line. If at least one phase is `manual` or has a `fallback`, ask exactly once:
 
 > External review is on for this project. Run it for this small change?
 
@@ -335,6 +343,14 @@ a P2 or worse gets a confirming round. After `approved`, go to section 8.
 - Then comes your human partner's own approval of the spec or the plan, as
   superpowers has it. The external approval does not replace it. After the
   implementation, carry on with finishing the branch.
+- **A short design they have approved already,** on the short path of
+  superpowers:brainstorming and before the review. That approval covers the design
+  only as it was then:
+  - If a fix has changed the design since they last approved it, say what changed,
+    ask for their approval, and end your turn. Before they answer, write no plan,
+    and neither start nor print a review of the plan.
+  - If the reviews have changed nothing in it since then, say in one line that the
+    review approved it unchanged, and go on to the plan without asking.
 - **If they ask for changes to an approved document,** make them, then ask in one
   line: "Does the changed spec need another external round?" Append the answer to
   the response in that phase's latest review file: `reopens: spec` for a yes,
@@ -483,10 +499,11 @@ the round as due.
 
 **Files the reviewer may not replace.** The reviewer refuses to overwrite a
 review file that is committed, or that contains `<!-- author-response -->` alone
-on a line, even if it is only quoted in a code block. If such a file is invalid
-or stale, printing the command again leads nowhere: the reviewer reports
-`author-turn`. Explain this and ask your human partner to remove the file. Never
-delete it yourself. Once it is gone, ask for the round again.
+on a line, even if it is only quoted in a code block. Nor can it replace a named pipe,
+a socket or a device, which the script reports as "it is not a regular file". If such a
+file is invalid or stale, printing the command again leads nowhere: the reviewer
+reports `author-turn`. Explain this and ask your human partner to remove the file.
+Never delete it yourself. Once it is gone, ask for the round again.
 
 **When the reviewer refuses,** your human partner brings you one of its codes, or an
 error without a code. If they report an error without its text, ask for the exact text
