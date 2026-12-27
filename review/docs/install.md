@@ -177,6 +177,7 @@ These are accepted:
 - A process that left the reviewer's process group is not ended or waited for, and can write after the harness has looked.
 - Of the reviewer's last message the harness judges the closing line and whether it is a `skill-mismatch` refusal, and nothing else.
 - The lock goes by the process id, so an id that the system has given to another process makes a dead harness look alive until that process ends or you remove the lock file.
+- The lock also assumes that every session in the working tree sees the same processes. From inside a container or a sandbox with process ids of its own, a running harness looks dead: the state script reports no `run-in-progress` there, and a harness started there would replace the lock and start a second reviewer.
 
 ## Repository scripts that are not for this
 
