@@ -180,7 +180,14 @@ test('author.md looks for a response before it takes a review it did not start, 
   const section = authorSection(13).replace(/\s+/g, ' ');
   assert.match(section, /after the yes and before your first edit run `check-review\.cjs`/);
   assert.match(section, /go by `answered`/);
+  assert.match(section, /ask how the response is to be finished, [^.]*, and end your turn\./);
   assert.match(section, /Never append a second marker or a second table\./);
+});
+
+test('author.md has the line about an unchanged short design in the rule and in the message template', () => {
+  const line = 'The review approved the design unchanged, so I went on to the plan.';
+  assert.ok(authorSection(8).replace(/\s+/g, ' ').includes(`"${line}"`), 'section 8 does not give the line');
+  assert.match(authorSection(13), /Committed as \w+\.\n +The review approved the design unchanged, so I went on to the plan\.\n +Plan committed at/);
 });
 
 test('only the last section of author.md names plugin commands, as the human partner\'s', () => {

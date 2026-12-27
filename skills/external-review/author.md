@@ -134,7 +134,8 @@ The line carries the answer to all later phases and sessions. Don't ask again.
    `turn` is `reviewer` and `phase` is the phase you asked about.
 3. In an `auto` phase, start the harness as section 13 says and print no block. In a
    `manual` phase, print this block and end your turn. For round 1 of a plan whose short
-   design was approved unchanged, the line of section 8 that says so stands above it:
+   design was approved unchanged, the report of that review (section 5) and the line of
+   section 8 stand above it, the report first:
 
 ```
 Spec committed at bc09e51. External review, round 1 of 4.
@@ -351,11 +352,12 @@ a P2 or worse gets a confirming round. After `approved`, go to section 8.
     ask for their approval, and end your turn. Before they answer, write no plan,
     and neither start nor print a review of the plan.
   - If the reviews have changed nothing in it since then, go on to the plan without
-    asking, and say nothing about it yet. The next message that ends your turn is the
-    one with the start line or the block of the plan's first round. It begins with this
-    line, also when you have said so before: "The review approved the design unchanged,
-    so I went on to the plan." Write it as it stands: that the review found nothing
-    does not tell them that you went on without asking.
+    asking. The next message that ends your turn has this line, whatever else that
+    message is about, and also when you have said so before: "The review approved the
+    design unchanged, so I went on to the plan." It stands below the report of that
+    review and above everything else, such as the start line or the block of the plan's
+    first round. Write it as it stands: that the review found nothing does not tell
+    them that you went on without asking.
 - **If they ask for changes to an approved document,** make them, then ask in one
   line: "Does the changed spec need another external round?" Append the answer to
   the response in that phase's latest review file: `reopens: spec` for a yes,
@@ -583,7 +585,8 @@ after a clean run.
 3. Say nothing about the start yet. Read the output of that command once, without
    waiting for it. If the harness has already ended, its JSON object is there. Then
    leave out the message of step 4 and go on with "When the harness has ended". The
-   report of a review you have just answered goes into the message that ends your turn.
+   report of a review you have just answered goes into the message that ends your turn,
+   and so does the line of section 8 about an unchanged short design.
 4. End your turn with this message, and wait until your CLI tells you that the harness
    has ended. The lines above the last one are the report of the review you have just
    answered (section 5), and are left out when there was none. The last line begins
@@ -597,10 +600,12 @@ after a clean run.
    <Spec|Plan|Implementation> committed at bb741ec. External review, round 2 of 4, started in <reviewer.cli> (model <reviewer.model>, effort <reviewer.effort>).
    ```
 
-   For round 1 of a plan whose short design was approved unchanged (section 8), with the
-   first line word for word:
+   For round 1 of a plan whose short design was approved unchanged (section 8), it has
+   the report, the line and the start line, in this order:
 
    ```
+   Review 1 of the spec: approved. P2: 0, P3: 0.
+   Committed as f7350a8.
    The review approved the design unchanged, so I went on to the plan.
    Plan committed at 7c79520. External review, round 1 of 4, started in <reviewer.cli> (model <reviewer.model>, effort <reviewer.effort>).
    ```
@@ -699,13 +704,14 @@ and go by `answered`, not by a search of your own: a marker quoted in a code blo
 the reviewer's text.
 
 - **`true`,** also for a marker with nothing below it: change nothing yet, whatever you
-  think of the finding. Show the decisions that stand there, and name the findings that
-  have none. Ask how the response is to be finished, as it stands or with decisions they
-  name, and end your turn. Their yes to taking the review does not answer this, also
-  when you had asked both in one message. After their answer complete that one response.
-  Never append a second marker or a second table.
-- **`false`:** there is no response. Append yours as in section 6, and leave the quoted
-  marker alone.
+  think of the finding. Show the decisions that stand there, ask how the response is to
+  be finished, as it stands or with decisions they name, and end your turn. Where no
+  decision stands, there is nothing to keep: say so, and ask which decision goes in for
+  each finding. Their yes to taking the review does not answer this, also when you had
+  asked both in one message. After their answer complete that one response. Never append
+  a second marker or a second table.
+- **`false`:** there is no response. Append yours as in section 6, and leave a quoted
+  marker, if there is one, alone.
 
 **When you have seen `run-in-progress` for a run you did not start,** another
 session carries the loop in this working tree. You then only report what the state
