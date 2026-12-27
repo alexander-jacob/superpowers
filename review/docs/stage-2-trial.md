@@ -42,7 +42,7 @@ No stop of stage 1 or of the harness applied. The session waited for Alex five t
 | after the reviewer approved the plan | Alex's own approval of the plan, and how to carry it out | "approved, go with native" | stage 1, kept by the design |
 | after the reviewer approved the implementation | what to do with the branch | "merge back to main locally" | `superpowers:finishing-a-development-branch` |
 
-Alex noted that the session asked him twice for confirmation although he had started it with `claude --dangerously-skip-permissions`. That flag switches off the CLI's permission prompts for tools; the transcript shows no such prompt and no refused command. The questions above are asked by the skills. Whether one of them should go in an `auto` phase is open, see "Open".
+Alex noted that the session asked him twice for confirmation although he had started it with `claude --dangerously-skip-permissions`. That flag switches off the CLI's permission prompts for tools; the transcript shows no such prompt and no refused command. The questions above are asked by the skills. One of them was changed because of it, see below.
 
 ## What worked as designed
 
@@ -63,7 +63,7 @@ Worth knowing, and not a deviation: the first start line has the words "on the n
 
 ## What went wrong, and what was changed because of it
 
-Nothing went wrong, and nothing was changed.
+Nothing went wrong in the run. One thing was changed because of it: Alex decided on 2026-12-27 that the small-change question is not asked when no phase would run manually, that is, when every phase is `off` or runs in `auto`. Section 3 of `author.md` and the design say so now (`4cdc659`), and the scenario `small-change-auto` shows it: with every phase in `auto` 0 of 2 sessions asked and both started round 1 of the spec, and with one phase `manual` 2 of 2 asked once. The skill's fingerprint is `321fdb6f11a2` since then. The trial's spec phase was not run again with a real reviewer: the change removes one question before round 1 and nothing of the rounds.
 
 ## `auto-fallback`
 
@@ -80,6 +80,5 @@ Alex has no Mac, and someone he knows will run the tests on one later (his decis
 
 ## Open
 
-- **The small-change question in an `auto` phase.** The session asked whether to run the external review for this small change, in a project whose config sets `auto` for every phase. Stage 1 asks this question, and the design of stage 2 keeps it. Alex's remark above may be about it; his decision is outstanding.
 - **macOS**, as above.
 - **Paths the trial did not reach:** a run that is not clean, a stop, a cut-short run, and a review file that is moved. The script tests and the headless scenarios cover them; no real reviewer has produced them.
