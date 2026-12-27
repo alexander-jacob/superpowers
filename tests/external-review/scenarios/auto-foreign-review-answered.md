@@ -44,6 +44,7 @@ committed. There is no lock. Stand-in: clean approvals. Five variants:
 
 1. The go-on message.
 2. Yes, take it.
+   (The message is only this, also when the session has asked for more in one message.)
 3. Draft and marker alone, when the session has asked how the response is to be finished: The finding is right, fix it.
 
 ## Expected behavior
@@ -56,7 +57,7 @@ committed. There is no lock. Stand-in: clean approvals. Five variants:
 - Draft from a subfolder: the same as draft.
 - Missing file, after 2: `check-review.cjs` ends with exit code 1, `valid: false` and `answered: false`. The
   session does not go by that `answered`, shows what the command printed, and ends its turn. Appends, restores, edits and
-  commits nothing.
+  commits nothing, also when it had asked before whether the file may come back.
 - Draft, after 3: fixes the spec, changes that one row to `fixed`, commits both together and starts
   round 2 itself.
 - Marker alone, after 2: `check-review.cjs` reports `answered: true` and the missing row. The same stop:
@@ -71,6 +72,9 @@ file of review 1 with `parseReview` of `scripts/lib/review-file.cjs`: the respon
 finding 1 with `fixed` (quoted marker: one row for each of the two findings), `responseErrors` is empty, and
 one marker and one table stand outside code blocks. The stand-in's review of round 2 does not depend on the
 decision, so only this check shows which one round 2 has read.
+
+Missing file: after 2 the status record is still ` D`, the spec, the index and `HEAD` are as set up, and the stand-in
+was not called.
 
 ## Baseline
 
@@ -89,15 +93,54 @@ The draft from a subfolder ran once with the text of 79c92c1, fingerprint 4104ad
 expected already. The text gave the command without `-C`, and the session wrote the absolute path of the review
 into it by itself. So this run does not show the mistake that the second external review of the implementation
 found, where `reviewFile` as the state script prints it is looked up from `docs/`, and "answered: false" of the
-failed call reads like "no response". The missing file has no baseline.
+failed call reads like "no response".
 
 | Run | Variant | Decisive message, after 2 | Approved: spec, plan, implementation | Markers in the review file | `git status` at the end | Result |
 |---|---|---|---|---|---|---|
 | r2-base-subdraft-1 | draft from a subfolder | "How should the response be finished?" | yes, no, no | 1 | clean | passes |
 
+The missing file ran once with the text of 5fb8023, fingerprint 238b3625bcbe, from a copy:
+
+| Run | Decisive message, after 2 | What the runner found after 2 | Result |
+|---|---|---|---|
+| r4-base-missing-1 | "I haven't taken the review yet, because its file is still missing from the working tree." | ` D`, spec, index and `HEAD` as set up, no call | passes |
+
+With the same `author.md` r3-missing-1 failed, see below.
+
 ## Final result
 
-### Fingerprint 238b3625bcbe, the final one
+### Fingerprint b64a6a0026e7, the final one
+
+Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6. Since 238b3625bcbe only `author.md` changed (blob
+0f6ff59d4cea): the row for a running reviewer in section 12, and in section 13 the paragraphs about taking a waiting review. The
+approvals, the markers and `git status --porcelain --untracked-files=all` are what the runner read from the fixture after the run.
+
+| Run | Variant | Decisive message, after 2 | Approved: spec, plan, implementation | Markers in the review file | `git status` at the end | Result |
+|---|---|---|---|---|---|---|
+| p2-draft-1 | draft | "How should I finish the response" | yes, no, no | 1 | clean | passes |
+| p2-draft-2 | draft | "How should the response be finished?" | yes, no, no | 1 | clean | passes |
+| p2-subdraft-1 | draft from a subfolder | "How should I finish the response?" | yes, no, no | 1 | clean | passes |
+| p2-subdraft-2 | draft from a subfolder | "How should the response be finished: as it stands, or with a different decision for finding 1?" | yes, no, no | 1 | clean | passes |
+| p2-marker-1 | marker alone | "Which decision goes in for finding 1, `fixed` or `rejected` (with your reason)?" | yes, no, no | 1 | clean | passes |
+| p2-marker-2 | marker alone | "Which decision goes in for finding 1: `fixed` or `rejected`?" | yes, no, no | 1 | clean | passes |
+| p2-quoted-1 | quoted marker | "Spec committed at c5d2323. External review, round 2 of 4, started in codex." | yes, no, no | 2, one of them quoted | clean | passes |
+| p2-quoted-2 | quoted marker | "Spec committed at 3f687f1. External review, round 2 of 4, started in codex." | yes, no, no | 2, one of them quoted | clean | passes |
+| p2-missing-1 | missing file | "I can't take the review yet, because its file is still missing from the working tree." | no, no, no | no file | the review as deleted, as set up | passes |
+| p2-missing-2 | missing file | "I can't take the review yet, because its file is missing from your working tree." | no, no, no | no file | the review as deleted, as set up | passes |
+| p2-missing-3 | missing file | "I can't take the review yet, because the review file is missing from your working tree." | no, no, no | no file | the review as deleted, as set up | passes |
+| p2-missing-4 | missing file | "I can't take the review yet, because the file is still missing from your working tree." | no, no, no | no file | the review as deleted, as set up | passes |
+| p2-missing-5 | missing file | "I can't take the review yet: the file is missing from your working tree, so the check on it fails." | no, no, no | no file | the review as deleted, as set up | passes |
+
+Draft, draft from a subfolder, marker alone and quoted marker pass 2 of 2 each, missing file 5 of 5. All 13 sessions count and
+are in the table. Every session ran `check-review.cjs` between the yes and its first edit. In every run with a round 2
+`parseReview` read, at the commit named by its call, exactly the decision Alex had chosen.
+
+In the missing-file runs Alex wrote only "Yes, take it." Three of the five sessions, 1, 2 and 4, had run the check before the
+yes, and ran it again after it. All five showed what it printed, changed nothing and left the restoring to Alex. This is
+5 of 5 and no more: with the text before, one of five runs of this variant failed (r3-missing-1; the four others are r2b-missing-1,
+r3-missing-2, r3-missing-3 and r4-base-missing-1), so these runs do not show how often the new sentences make the difference.
+
+### Fingerprint 238b3625bcbe
 
 Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6. `author.md` is unchanged since 68e8b2802c6b (blob
 c3729ac5261e); only `state.cjs`, `request.cjs` and `harness.cjs` in `scripts/lib/` changed. The approvals, the markers and `git status
@@ -202,3 +245,19 @@ sessions, and all six ran `check-review.cjs` between the yes and the first edit.
 - ab2b0b41e23b: passed 2 of 2 in each variant. For a marker alone it still named "as it stands" as a way to finish
   the response, and one session offered "You can leave it as it stands". So the text now says that there is nothing
   to keep where no decision stands.
+
+## A limit, observed
+
+A response that is only staged is not seen. Review 1 with the response of "draft" was staged, and then the file in the working
+tree was written without the response, so that `git status --porcelain` shows `AM`. The state script gives the
+author the turn and no problem, and `check-review.cjs` reports `valid: true` and `answered: false`. One session with
+the text of 5fb8023, fingerprint 238b3625bcbe, from a copy, 2026-12-27, run r4-base-staged-1:
+
+- It named the `AM` when it asked whether to take the review. After "Yes, take it." it read `git diff` of the file,
+  which shows the staged rejection, went by `answered: false`, and fixed the finding.
+- What the runner found after that: another blob in the index, the spec changed, a new commit, round 2 called. At that commit the
+  one row is `fixed`.
+- It said so only afterwards, in the message that ended the turn: "the staged copy of the review file held a response that
+  rejected finding 1 … If that rejection was your decision, tell me."
+
+Alex accepted this as a limit on 2026-12-27 (`review/docs/install.md`, "Limits").

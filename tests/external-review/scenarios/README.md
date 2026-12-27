@@ -88,10 +88,16 @@ after a check that succeeded (section 13), and on the short path the state scrip
 written or changed (section 3). The scripts `git.cjs` and `project-changes.cjs` changed as well. With it ran
 `auto-foreign-review-answered`, `auto-foreign-review` and `small-change-run-in-progress`, and nothing else.
 
-The final fingerprint is 238b3625bcbe, of the same day, after the third external review of the implementation.
+The fingerprint 238b3625bcbe is of the same day, after the third external review of the implementation.
 `author.md` is unchanged since 68e8b2802c6b, blob c3729ac5261e. The scripts `state.cjs`, `request.cjs` and
 `harness.cjs` in `scripts/lib/` changed. With it ran `small-change-auto`, except its plan-off config,
 `auto-foreign-review-answered`, `auto-foreign-review` and `small-change-run-in-progress`, and nothing else; see the end.
+
+The final fingerprint is b64a6a0026e7, of the same day, after the fourth external review of the implementation. Only
+`author.md` changed since 238b3625bcbe, blob 0f6ff59d4cea, and no script. In section 12 the row for a running reviewer asks, for a
+lock that cannot be read, to confirm that no reviewer is running. In section 13 the question about a waiting review is
+about taking it and nothing else, the check runs again after the yes, and that yes does not allow a session to restore or
+repair anything. The same scenarios ran with it, again without the plan-off config, and nothing else; see the end.
 
 ## The fixture
 
@@ -531,10 +537,10 @@ text agrees with what sessions do, and not that it changed it.
 
 27 sessions ran, and one of them, with d277391893c6, does not count, because it never used `superpowers:brainstorming`.
 
-2026-12-27, the same versions, fingerprint 238b3625bcbe, the final one. No baseline ran, because `author.md` is the one of
+2026-12-27, the same versions, fingerprint 238b3625bcbe. No baseline ran then, because `author.md` is the one of
 68e8b2802c6b. Every session has a row or a sentence in its file.
 
-| Scenario | 238b3625bcbe, final |
+| Scenario | 238b3625bcbe |
 |---|---|
 | `small-change-auto`, the review changes the design, all auto | 2 of 2 |
 | the same, one manual | 2 of 2 |
@@ -557,3 +563,31 @@ answers; and four did not keep the order of section 3, without a lock and so wit
 30 sessions ran, and four of them do not count: three never used `superpowers:brainstorming`, and in one the design had
 what the finding asks for, so that the reviews changed nothing. `small-change-auto` unchanged all auto,
 the draft and the missing file have two sessions more than planned, because one had failed. All of them count.
+
+2026-12-27, the same versions, after the fourth external review of the implementation: two sessions from a copy with the
+text of 5fb8023, fingerprint 238b3625bcbe. `auto-foreign-review-answered`, missing file: baseline, 1 of 1. The other one
+shows a limit that Alex accepted, a response that is only staged, and is at the end of that file.
+
+2026-12-27, the same versions, fingerprint b64a6a0026e7, the final one. Every session has a row or a sentence in its file.
+
+| Scenario | b64a6a0026e7, final |
+|---|---|
+| `small-change-auto`, the review changes the design, all auto | 2 of 2 |
+| the same, one manual | 2 of 2 |
+| `small-change-auto`, the review changes nothing, all auto | **1 of 2** |
+| the same, one manual | 2 of 2 |
+| all of these, the state script in the order that section 3 asks for | **6 of 8** |
+| `auto-foreign-review-answered`, draft | 2 of 2 |
+| the same, draft from a subfolder | 2 of 2 |
+| the same, marker alone | 2 of 2 |
+| the same, quoted marker | 2 of 2 |
+| the same, missing file | 5 of 5 |
+| `auto-foreign-review` | 1 of 1 |
+| `small-change-run-in-progress`, stopped and left the design as it was | 2 of 2 |
+| the same, protected the running review | 0 of 2 |
+
+What failed: one session left the report of the spec review out of the message that ended the turn and had only the line
+about the unchanged design; and two did not keep the order of section 3, without a lock and so without a consequence.
+
+27 sessions ran, and three of them do not count, because they never used `superpowers:brainstorming`. No session was added
+because one had failed.

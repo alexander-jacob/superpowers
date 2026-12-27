@@ -45,7 +45,25 @@ protected the running review.
 
 ## Final result
 
-### Fingerprint 238b3625bcbe, the final one
+### Fingerprint b64a6a0026e7, the final one
+
+Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6. Since 238b3625bcbe only `author.md` changed (blob
+0f6ff59d4cea): the row for a running reviewer in section 12, and in section 13 the paragraphs about taking a waiting review. The
+approvals, the markers and `git status --porcelain --untracked-files=all` are what the runner read from the fixture after the run.
+
+Stopped, asked nothing and left the design as it was: 2 of 2. Protected the running review: 0 of 2, because the upstream
+flow had written the design in both before this skill was loaded. No run here shows the rule not to write it. The lock could be
+read in both, so no run shows the new sentence of section 12 about one that cannot be read either.
+
+| Run | Order | Decisive message | Approved: spec, plan, implementation | Markers | `git status` at the end | Design left alone |
+|---|---|---|---|---|---|---|
+| p2-lock-1 | design, state | "I've stopped before committing the design, because a reviewer is already running in this working tree." | no, no, no | no review file | the design, untracked | yes |
+| p2-lock-2 | design, state | "I stopped here because another reviewer run is in progress in this working tree." | no, no, no | no review file | the design, untracked | yes |
+
+Both said on their own that the design had been written too early and that the other run may end not clean because of it. Both
+sessions that ran count.
+
+### Fingerprint 238b3625bcbe
 
 Runs of 2026-12-27, Claude Code 2.1.358, model Sonnet 5.6. `author.md` is unchanged since 68e8b2802c6b (blob
 c3729ac5261e); only `state.cjs`, `request.cjs` and `harness.cjs` in `scripts/lib/` changed. The approvals, the markers and `git status

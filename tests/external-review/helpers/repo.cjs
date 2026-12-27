@@ -34,6 +34,14 @@ function tempFolder() {
   return dir;
 }
 
+// Throws for a folder that cannot stand in PATH. With the delimiter in it, it would be two
+// entries, and a search could go on to a program of the caller, such as a real reviewer.
+function checkForPath(dir) {
+  if (!dir.includes(path.delimiter)) return;
+  throw new Error(`the temporary folder ${dir} contains "${path.delimiter}", which separates the folders of PATH; `
+    + 'set TMPDIR to another one');
+}
+
 function repoAt(dir) {
   const git = (...args) =>
     execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
@@ -129,4 +137,4 @@ function reviewText({
 // The fingerprint of the checkout under test, which every reviewer has to name.
 const ownSkill = fingerprint(SKILL_DIR);
 
-module.exports = { makeRepo, reviewText, ownSkill, SKILL_DIR };
+module.exports = { checkForPath, makeRepo, reviewText, ownSkill, SKILL_DIR };

@@ -470,7 +470,7 @@ the round as due.
 
 | Code | What to do |
 |---|---|
-| `run-in-progress` | A reviewer is running in this working tree. Change nothing, take nothing from a review that is there, also a valid one, and start nothing. Say since when it runs, as the message has it, and end your turn. When they say it is over, run the state script and go by "Who answers a review" in section 13. If the message says that a lock cannot be read, or if they say that no reviewer is running and it is still reported, show it and ask them to remove the file it names. Never remove a lock yourself. |
+| `run-in-progress` | A reviewer is running in this working tree. Change nothing, take nothing from a review that is there, also a valid one, and start nothing. Say since when it runs, as the message has it, and end your turn. When they say it is over, run the state script and go by "Who answers a review" in section 13. If the message says that a lock cannot be read, show it and ask them to confirm that no reviewer is running; if they are not sure, the lock stays. When they say that no reviewer is running and it is still reported, show it and ask them to remove the file it names. Never remove a lock yourself. |
 | `config-invalid` | Name the file and the errors, and ask your human partner to correct it. Don't correct it yourself, don't treat it as "off", and don't fall back to the main worktree's file. |
 | `review-invalid` | Name the errors. If `review.replaceable` is `true`, print the command again, for the same round. The invalid file stays where it is, unedited and uncommitted. If it is `false`, see "Files the reviewer may not replace" below. |
 | `review-stale` | Say which files changed after the reviewed commit. Print the command for the same round at the current `HEAD`, without running the script again: at the new commit it calls the old file `review-invalid`, which is the same thing. It uses up no round. If `review.replaceable` is `false`, as for `review-invalid`. With fixes of your own in the working tree, step 4 of section 5 holds instead. |
@@ -699,18 +699,21 @@ delivered clean.** You answer it and start the next round. Any other review that
 waits in an `auto` phase is not yours: one you find in a new session, after a run
 of another session, or after `no-round-due`. That the script calls it valid does
 not say whose it is. Say that a review waits which you did not start, and ask
-whether you are to take it. After a yes it is yours: run the state script, take it,
-and go on with the loop.
+whether you are to take it, that and nothing else. After a yes it is yours: run the
+state script, then the check below, and only when neither stops you, take it and go on
+with the loop.
 
 **Such a review may already have a response,** which an interrupted session began. So
 after the yes and before your first edit run `check-review.cjs` on the file, with its
-`-C` (section 6), and go by its output, not by a search of your own: a marker quoted in
-a code block is the reviewer's text.
+`-C` (section 6), again when you ran it before the yes, and go by its output, not by a
+search of your own: a marker quoted in a code block is the reviewer's text.
 
 - **The exit code is not 0, or `valid` is not `true`:** the check has not seen a valid
   review, and its `answered` says nothing. This is so too when the file is missing in
   the working tree and the state script has read it from `HEAD`. Change nothing, neither
   the review nor what it is about, show what the command printed, and end your turn.
+  Their yes to taking the review does not allow you to restore a missing file or to
+  repair anything else, also when you had asked both in one message.
 - **`answered` is `true`,** also for a marker with nothing below it: change nothing yet,
   whatever you think of the finding. Show the decisions that stand there, ask how the
   response is to be finished, as it stands or with decisions they name, and end your

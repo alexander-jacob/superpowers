@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { makeRepo, SKILL_DIR } = require('./repo.cjs');
+const { checkForPath, makeRepo, SKILL_DIR } = require('./repo.cjs');
 const { computeState } = require(path.join(SKILL_DIR, 'scripts/lib/state.cjs'));
 const { reviewPath } = require(path.join(SKILL_DIR, 'scripts/lib/documents.cjs'));
 
@@ -15,6 +15,7 @@ const { reviewPath } = require(path.join(SKILL_DIR, 'scripts/lib/documents.cjs')
 const OWN_TMPDIR = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'external-review-tests-')));
 process.env.TMPDIR = OWN_TMPDIR;
 process.on('exit', () => fs.rmSync(OWN_TMPDIR, { recursive: true, force: true }));
+checkForPath(OWN_TMPDIR); // here, so that a test file ends with this one error
 
 const CONFIG = '.superpowers.review.json';
 const SPEC = 'docs/superpowers/specs/2026-12-22-foo-design.md';

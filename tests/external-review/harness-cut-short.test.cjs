@@ -600,7 +600,7 @@ test('a named pipe at the review path does not hold up the result', { ...LIMITED
 test('a named pipe in place of the config does not hold up the result', { ...LIMITED, skip: NO_PIPES }, (t) => {
   const r = autoProject();
   const text = goodReview(r);
-  const fake = standIn(t, { review: {}, git: [shell(`rm ${CONFIG} && mkfifo ${CONFIG}`)], exit: 7 });
+  const fake = standIn(t, { review: {}, remove: CONFIG, git: [shell(`mkfifo ${CONFIG}`)], exit: 7 });
   const result = resultOf(command(r, fake));
   assert.deepEqual([result.outcome, result.clean, result.exit.code], ['ended', false, 7]);
   assert.deepEqual(reasonCodes(result), ['exit-code', 'no-valid-review', 'project-changed']);

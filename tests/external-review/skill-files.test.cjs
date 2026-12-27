@@ -178,10 +178,15 @@ test('author.md runs the harness only in an auto phase and never deletes or unst
 
 test('author.md looks for a response before it takes a review it did not start, and appends no second one', () => {
   const section = authorSection(13).replace(/\s+/g, ' ');
-  assert.match(section, /after the yes and before your first edit run `check-review\.cjs`/);
-  assert.match(section, /`valid` is not `true`:\*\* [^-]*show what the command printed, and end your turn\./);
+  assert.match(section, /ask whether you are to take it, that and nothing else\./);
+  assert.match(section, /after the yes and before your first edit run `check-review\.cjs` [^.]*\(section 6\), again when you ran it before the yes/);
+  assert.match(section, /`valid` is not `true`:\*\* [^-]*show what the command printed, and end your turn\. Their yes to taking the review does not allow you to restore a missing file/);
   assert.match(section, /ask how the response is to be finished, [^.]*, and end your turn\./);
   assert.match(section, /Never append a second marker or a second table\./);
+});
+
+test('author.md asks whether a reviewer is running before it asks to remove a lock that cannot be read', () => {
+  assert.match(authorSection(12), /a lock cannot be read, show it and ask them to confirm that no reviewer is running; if they are not sure, the lock stays\./);
 });
 
 test('author.md checks a response from the top folder, wherever the session is', () => {

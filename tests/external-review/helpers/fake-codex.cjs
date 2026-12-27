@@ -1,6 +1,6 @@
 'use strict';
-// A stand-in for the reviewer CLI: an executable `codex` in a folder of its own, first on
-// the PATH of `env`. Each call does what the next behavior of the list says. It is told
+// A stand-in for the reviewer CLI: an executable `codex` in a folder of its own, which is
+// the whole PATH of `env`. Each call does what the next behavior of the list says. It is told
 // nothing about the round when the test is set up: like a real reviewer it reads the
 // command it is called with and asks the state script.
 
@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: sleep } = require('node:timers/promises');
 
-const { reviewText, SKILL_DIR } = require('./repo.cjs');
+const { checkForPath, reviewText, SKILL_DIR } = require('./repo.cjs');
 const { parseReview } = require(path.join(SKILL_DIR, 'scripts/lib/review-file.cjs'));
 
 const POLL_MS = 20;
@@ -18,6 +18,7 @@ const DEFAULT_MAX_MS = 30000;
 
 const BEHAVIORS = 'behaviors.json';
 const COUNTER = 'calls';
+const MISSING = 'missing-';
 
 // The files of a call are read while the stand-in runs, so none may be seen empty.
 function writeWhole(file, text) {
@@ -40,8 +41,17 @@ async function waitForFile(file, maxMs = DEFAULT_MAX_MS) {
 
 const folders = new Set();
 
-process.on('exit', () => {
-  for (const dir of folders) fs.rmSync(dir, { recursive: true, force: true });
+// The output of a missing tool can end up in a log that no failure shows, so what was
+// missing is said here too, before auto-project.cjs removes the folder that holds the notes.
+process.prependListener('exit', () => {
+  const missing = new Set();
+  for (const dir of folders) {
+    if (fs.existsSync(dir)) {
+      for (const name of fs.readdirSync(dir)) if (name.startsWith(MISSING)) missing.add(name.slice(MISSING.length));
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  for (const tool of missing) fs.writeSync(2, `${notOnPath(tool)}\n`);
 });
 
 // Sends SIGKILL to the group. False when it is gone, and for a number that names none: a
@@ -57,9 +67,50 @@ function killGroup(pid) {
   }
 }
 
+// What the harness, the scripts and the shell commands of the tests call by name. They get
+// links to these and not the caller's PATH, on which there can be a real reviewer: the
+// search would go on to it whenever the stand-in cannot be run.
+// Git is needed always. One of the others that is missing fails only where it is called.
+const TOOLS = ['git', 'sh', 'chmod', 'mkfifo', 'mv', 'touch'];
+
+const notOnPath = (tool) => `the tests need ${tool}, and it is not on the PATH`;
+
+// Puts a link to the caller's tool in the folder. False when the caller has none.
+function linkTool(tool, dir) {
+  for (const folder of process.env.PATH.split(path.delimiter).filter(path.isAbsolute)) {
+    const file = path.join(folder, tool);
+    try {
+      fs.accessSync(file, fs.constants.X_OK);
+      if (!fs.statSync(file).isFile()) continue;
+    } catch {
+      continue; // the next folder can have it
+    }
+    fs.symlinkSync(file, path.join(dir, tool));
+    return true;
+  }
+  return false;
+}
+
+// Stands in for a missing tool: a call leaves a note, says what is missing and fails. A
+// first line with the path of Node in it would not do for a path with a space.
+function replaceTool(tool, dir) {
+  fs.writeFileSync(path.join(dir, tool), `#!/usr/bin/env node
+    require('node:fs').writeFileSync(${JSON.stringify(path.join(dir, `${MISSING}${tool}`))}, '');
+    console.error(${JSON.stringify(notOnPath(tool))});
+    process.exitCode = 127;
+  `, { mode: 0o755 });
+}
+
 function fakeCodex(...behaviors) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fake-codex-')));
   folders.add(dir);
+  checkForPath(dir);
+  fs.symlinkSync(process.execPath, path.join(dir, 'node'));
+  for (const tool of TOOLS) {
+    if (linkTool(tool, dir)) continue;
+    if (tool === 'git') throw new Error(notOnPath(tool));
+    replaceTool(tool, dir);
+  }
   fs.writeFileSync(path.join(dir, BEHAVIORS), JSON.stringify(behaviors));
   fs.writeFileSync(path.join(dir, 'codex'),
     `#!${process.execPath}\nrequire(${JSON.stringify(__filename)}).standIn();\n`, { mode: 0o755 });
@@ -70,7 +121,7 @@ function fakeCodex(...behaviors) {
     dir,
     env: {
       ...process.env,
-      PATH: `${dir}${path.delimiter}${process.env.PATH}`,
+      PATH: dir,
       FAKE_CODEX_DIR: dir,
       FAKE_CODEX_STATE: path.join(SKILL_DIR, 'scripts/state.cjs'),
     },
@@ -226,4 +277,4 @@ async function standIn() {
   process.exit(behavior.exit ?? 0);
 }
 
-module.exports = { fakeCodex, waitForFile, standIn };
+module.exports = { TOOLS, linkTool, fakeCodex, waitForFile, standIn };
