@@ -133,7 +133,7 @@ claude -p '<command>' \
 
 - `<command>` is exactly the line the author prints in manual mode: `/superpowers:external-review review <phase> <document> <commits> skill=<fingerprint>`.
 - `sandbox.enabled` limits what the reviewer's shell commands can write and reach. `allowUnsandboxedCommands: false` takes away the way around it. `failIfUnavailable: true` makes the start fail where the sandbox cannot be set up.
-- `--setting-sources user` leaves out the settings of the project and with them its hooks, its MCP servers and its permission rules. Alex's user settings stay, and with them the installed fork.
+- `--setting-sources user` leaves out the settings of the project and with them its hooks, its MCP servers, its permission rules and its instruction files, `CLAUDE.md` and `.claude/rules/`. Alex's user settings stay, and with them the installed fork.
 - `acceptEdits` lets it write the review file. `Bash` lets its commands run without Claude Code's command check, inside the sandbox. `Read`, `Glob` and `Grep` let it read its own skill folder, which is outside the project.
 - `--no-session-persistence` because a round is never resumed.
 - `--output-format stream-json` so that the log of a run that was cut short holds what happened until then *(my call)*.
@@ -183,6 +183,8 @@ Everything else of section 13 holds for both: no change to the project while a r
 
 The wording, and where in the section the two ways stand, are the builder's. The text for Claude Code changes only where the fallback goes.
 
+`author.md` names no CLI before its last section, "Command prefixes", and `tests/external-review/skill-files.test.cjs` holds it to that. That test stays. So section 13 cannot say "in Codex" or "in Claude Code". It tells the two ways apart through the table of that last section, for example by the reviewer's prefix: with `/` the author waits inside its turn, with `$` it runs the background command.
+
 ### Limits
 
 Added to those of stage 2, and accepted:
@@ -190,6 +192,7 @@ Added to those of stage 2, and accepted:
 - **The reviewer is limited by Claude Code as Alex has set it up, not by the harness.** His user settings apply inside the sandbox too: commands he excluded from it run outside it, hosts he allowed can be reached, folders he allowed can be written, and tools and permission rules he allowed for every session hold here. The harness checks none of this, and the comparison of the project sees neither a connection nor a write outside the project.
 - **Alex's own hooks and MCP servers run outside the sandbox** when the reviewer starts, as in every session of his.
 - **The project's Claude Code settings do not apply to the reviewer:** its hooks, its MCP servers, its permission rules. A project that needs one of them for its tests has to do without it in an automatic round.
+- **The project's instruction files do not reach the reviewer:** `CLAUDE.md` and the files in `.claude/rules/`. Review 3 of this design saw both left out with the final command, and Alex's own `~/.claude/CLAUDE.md` kept. A project whose test command stands only there has to name it in the document under review.
 - **The system limits the shell only.** File edits are limited to the project by Claude Code's permission check.
 - **The reviewer's commands have no network,** like the Codex reviewer's, unless Alex's settings allow a host. A test that needs it fails for the reviewer.
 - **A Codex session does not see a run in progress.** Its state script runs inside the sandbox, where the harness's process id is not visible, so a live lock looks dead and the script reports no `run-in-progress`. Stage 2 names this limit for containers; for a Codex author it is the normal case. The author that started the run is not affected: it waits for the harness and asks for no state meanwhile. A second Codex session in the working tree, which the rule of one loop per working tree forbids, can meet a review that a running reviewer has just written, and would ask whether to take it. A harness it starts runs outside the sandbox and reports `run-in-progress` correctly. Stage 2 decided that the rule is no lock and that finer cases are named limits, so this is one *(my call)*.
@@ -203,7 +206,7 @@ Added to those of stage 2, and accepted:
 
 - `author.md`: section 13 as above, section 1 loses the fallback row. Nothing else.
 - `SKILL.md` and `reviewer.md`: unchanged.
-- `review/docs/install.md`, "Automatic mode": both directions. What Claude Code as the reviewer needs: `claude` on the `PATH` of the author's session and logged in; the fork installed for the user, not for the project, with a copy that equals the author's; on Linux `bwrap` and `socat`; and Claude Code 2.1.358 or later, the version everything here was tested with. An earlier version is not supported for automatic reviews. The reviews of this design cite Claude Code's changelog for why: `sandbox.failIfUnavailable` came with 2.1.83, and two faults in leaving out the project's settings were fixed in 2.1.246 and 2.1.314, so an earlier version can start the sandbox and still apply what the project sets. This is a requirement in the install notes; the harness does not check the version *(my call)*. What a Codex author needs: that it may run the harness outside its sandbox, and for `codex exec` the option `--approve-for-me`. What that approval covers: the harness, the reviewer, and Alex's own hooks and MCP servers, which the reviewer starts. The new limits, in Alex's words.
+- `review/docs/install.md`, "Automatic mode": both directions. What Claude Code as the reviewer needs: `claude` on the `PATH` of the author's session and logged in; the fork installed for the user, not for the project, with a copy that equals the author's; on Linux `bwrap` and `socat`; and Claude Code 2.1.358 or later, the version everything here was tested with. An earlier version is not supported for automatic reviews. The reviews of this design cite Claude Code's changelog for why: `sandbox.failIfUnavailable` came with 2.1.83, and two faults in leaving out the project's settings were fixed in 2.1.246 and 2.1.314, so an earlier version can start the sandbox and still apply what the project sets. This is a requirement in the install notes; the harness does not check the version *(my call)*. What a Codex author needs: that it may run the harness outside its sandbox, and for `codex exec` the option `--approve-for-me`. What that approval covers: the harness, the reviewer, and Alex's own hooks and MCP servers, which the reviewer starts. The new limits, in Alex's words, among them that the project's `CLAUDE.md` and `.claude/rules/` do not reach the reviewer.
 - `review/docs/stage-3-trial.md`: the report of the live run.
 
 ## Testing
