@@ -49,3 +49,5 @@ A note for the plan could point to the existing table in `skills/external-review
 |---|---|---|
 | 1 | fixed | "The reviewer", "Limits" and the `install.md` entry name `CLAUDE.md` and `.claude/rules/` as left out, with the advice to name a test command in the document under review. In my own probe on 2.1.358 a marker in the project's `CLAUDE.md` did not reach the session with the flag either, which agrees with this finding. |
 | 2 | fixed | "What the author does" says that `author.md` names no CLI before "Command prefixes", that the test stays, and that section 13 tells the two ways apart through that table, for example by the reviewer's prefix. |
+
+keeps: spec (wording only: the list of what goes with the fallback now names the two mentions of the field in section 3 of author.md, which the removal of the field already implied)

@@ -158,7 +158,7 @@ Nothing else changes: the lock, the question whether a round is due, the note of
 
 ### The state script
 
-With an entry for `claude`, an `auto` phase is reported as `auto` to a Codex author. No reviewer is left that cannot be started, so the fallback goes: the code that turns `auto` into `manual`, the `fallback` field, the row for it in section 1 of `author.md`, the scenario `auto-fallback` and the sentence in `install.md` *(my call)*.
+With an entry for `claude`, an `auto` phase is reported as `auto` to a Codex author. No reviewer is left that cannot be started, so the fallback goes: the code that turns `auto` into `manual`, the `fallback` field, the row for it in section 1 of `author.md` and the two mentions of the field in section 3, the scenario `auto-fallback` and the sentence in `install.md` *(my call)*.
 
 ### What the author does
 
@@ -204,7 +204,7 @@ Added to those of stage 2, and accepted:
 
 ### The documents
 
-- `author.md`: section 13 as above, section 1 loses the fallback row. Nothing else.
+- `author.md`: section 13 as above. Section 1 loses the fallback row, and section 3 its two mentions of the `fallback` field. Nothing else.
 - `SKILL.md` and `reviewer.md`: unchanged.
 - `review/docs/install.md`, "Automatic mode": both directions. What Claude Code as the reviewer needs: `claude` on the `PATH` of the author's session and logged in; the fork installed for the user, not for the project, with a copy that equals the author's; on Linux `bwrap` and `socat`; and Claude Code 2.1.358 or later, the version everything here was tested with. An earlier version is not supported for automatic reviews. The reviews of this design cite Claude Code's changelog for why: `sandbox.failIfUnavailable` came with 2.1.83, and two faults in leaving out the project's settings were fixed in 2.1.246 and 2.1.314, so an earlier version can start the sandbox and still apply what the project sets. This is a requirement in the install notes; the harness does not check the version *(my call)*. What a Codex author needs: that it may run the harness outside its sandbox, and for `codex exec` the option `--approve-for-me`. What that approval covers: the harness, the reviewer, and Alex's own hooks and MCP servers, which the reviewer starts. The new limits, in Alex's words, among them that the project's `CLAUDE.md` and `.claude/rules/` do not reach the reviewer.
 - `review/docs/stage-3-trial.md`: the report of the live run.
