@@ -44,3 +44,5 @@ f07a4e4: passes, 3 of 3.
 **After review 1 of the implementation,** 2026-12-28, from Codex's copy after hand-off 4, fingerprint 66cab17a0c9a, the
 text of commit d9e1aee: passes, 3 of 3. **With the third way for a rejected request,** 2026-12-28, through the overlay
 ([README.md](README.md), "After the third way for a rejected request"), fingerprint 61fe00cf9b09: passes, 2 of 2.
+**After review 2 of the implementation,** 2026-12-28, through the overlay ([README.md](README.md), "After review 2 of
+the implementation"), fingerprint 32d1e6a1774b: passes, 2 of 2.

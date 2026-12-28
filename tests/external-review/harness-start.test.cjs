@@ -677,31 +677,59 @@ test('claude: two rounds through the harness', async () => {
   assert.equal(askSpec(r, { cli: 'codex' }).review.verdict, 'approved');
 });
 
-// Git starts the program that core.fsmonitor names whenever it reads the index. The harness
-// may run outside a sandbox, and the config of a checkout can name a file of the project.
-// The harness starts without a setting for Git in its environment, whatever this process has.
-const NO_GIT_CONFIG = { env: { GIT_CONFIG_COUNT: '0' } };
+// Git starts programs that its config names: a monitor whenever it reads the index, a hook
+// when it rewrites the index, a filter when it has to read a file again. The harness may run
+// outside a sandbox, and the config of a checkout can name a file of the project.
+
+// Git runs a program from its config through a shell, so a path is quoted for one there.
+const forShell = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+
+// A program for Git to start that leaves a line in a file outside the project. The file's
+// path reaches the script in a variable, so that it may hold any character.
+function tracer(lines = 'exit 1') {
+  const folder = outsideFolder();
+  const marker = path.join(folder, 'ran');
+  const program = path.join(folder, 'program.sh');
+  fs.writeFileSync(program, `#!/bin/sh\necho ran >> "$TRACE_MARKER"\n${lines}\n`, { mode: 0o755 });
+  return {
+    marker, program, command: forShell(program), env: { TRACE_MARKER: marker },
+    ran: () => fs.existsSync(marker), reset: () => fs.rmSync(marker, { force: true }),
+  };
+}
+
+// Git has to start the program in the fixture as it stands, or a test that sees no start shows nothing.
+function assertFixtureStarts(r, trace, env = {}) {
+  trace.reset();
+  spawnSync('git', ['status'], { cwd: r.dir, env: { ...process.env, ...trace.env, ...env } });
+  assert.ok(trace.ran(), 'the fixture is wrong: Git did not start the program');
+  trace.reset();
+}
+
+// A file whose time has changed makes Git read it again and rewrite the index. Git compares
+// whole seconds, so every call gives a time of its own. The time lies ahead: such a file
+// Git reads again on every look, also after the harness has looked.
+let touches = 0;
+function touch(r, file) {
+  touches += 1;
+  const time = new Date(Date.now() + 3_600_000 + touches * 10_000);
+  fs.utimesSync(inProject(r, file), time, time);
+}
+
+const codexArgs = (r) => ['--cli', 'codex', '--phase', 'spec', '--document', SPEC, '--commit', r.head(), '-C', r.dir];
 
 function withMonitor(r) {
-  const marker = path.join(outsideFolder(), 'monitor-ran');
-  const monitor = path.join(outsideFolder(), 'monitor.sh');
-  fs.writeFileSync(monitor, `#!/bin/sh\necho ran >> '${marker}'\nexit 1\n`, { mode: 0o755 });
-  r.git('config', 'core.fsmonitor', monitor);
-  // A harness that ran in this process before has switched the monitor off for it as well.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_CONFIG_')));
-  spawnSync('git', ['status'], { cwd: r.dir, env });
-  assert.ok(fs.existsSync(marker), 'the fixture is wrong: Git did not start the monitor');
-  return marker;
+  const trace = tracer();
+  r.git('config', 'core.fsmonitor', trace.command);
+  assertFixtureStarts(r, trace);
+  return trace;
 }
 
 test('a monitor that the Git config of the checkout names is not started when no reviewer starts', () => {
   const r = autoProject();
   const fake = fakeCodex({ review: {} });
-  const args = ['--cli', 'codex', '--phase', 'spec', '--document', SPEC, '--commit', r.head(), '-C', r.dir];
-  const marker = withMonitor(r);
-  fs.rmSync(marker);
-  const { status, stdout, stderr } = command(fake, args, NO_GIT_CONFIG);
-  assert.equal(fs.existsSync(marker), false, 'the harness started the monitor');
+  const trace = withMonitor(r);
+  const { status, stdout, stderr } = command(fake, codexArgs(r), { env: trace.env });
+  assert.equal(trace.ran(), false, 'the harness started the monitor');
   assert.equal(status, 0, stderr);
   assert.equal(JSON.parse(stdout).outcome, 'start-failed');
 });
@@ -709,11 +737,9 @@ test('a monitor that the Git config of the checkout names is not started when no
 test('a monitor that the Git config of the checkout names is not started in a clean run, also not by the reviewer', () => {
   const r = autoProject();
   const fake = fakeClaude({ review: {}, git: [['status']] });
-  const args = ['--cli', 'codex', '--phase', 'spec', '--document', SPEC, '--commit', r.head(), '-C', r.dir];
-  const marker = withMonitor(r);
-  fs.rmSync(marker);
-  const { status, stdout, stderr } = command(fake, args, NO_GIT_CONFIG);
-  assert.equal(fs.existsSync(marker), false, 'the harness or the reviewer started the monitor');
+  const trace = withMonitor(r);
+  const { status, stdout, stderr } = command(fake, codexArgs(r), { env: trace.env });
+  assert.equal(trace.ran(), false, 'the harness or the reviewer started the monitor');
   assert.equal(status, 0, stderr);
   assertClean(JSON.parse(stdout));
 });
@@ -721,21 +747,116 @@ test('a monitor that the Git config of the checkout names is not started in a cl
 test('the reviewer starts no monitor either when it gets an environment of its own', async () => {
   const r = autoProject();
   const fake = fakeClaude({ review: {}, git: [['status']] });
-  const marker = withMonitor(r);
-  fs.rmSync(marker);
-  const result = await run(r, fake, { cli: 'codex' }, { env: { ...fake.env, ...NO_GIT_CONFIG.env } });
-  assert.equal(fs.existsSync(marker), false, 'the harness or the reviewer started the monitor');
+  const trace = withMonitor(r);
+  const result = await run(r, fake, { cli: 'codex' }, { env: { ...fake.env, ...trace.env } });
+  assert.equal(trace.ran(), false, 'the harness or the reviewer started the monitor');
   assertClean(result);
 });
 
-test('the monitor is switched off after what the environment already sets for Git', () => {
-  const { withoutMonitor } = require(path.join(SKILL_DIR, 'scripts/lib/git.cjs'));
-  assert.deepEqual(withoutMonitor({ A: '1' }),
-    { A: '1', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.fsmonitor', GIT_CONFIG_VALUE_0: 'false' });
-  assert.deepEqual(withoutMonitor({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.fsmonitor', GIT_CONFIG_VALUE_0: '/x' }), {
-    GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'core.fsmonitor', GIT_CONFIG_VALUE_0: '/x',
-    GIT_CONFIG_KEY_1: 'core.fsmonitor', GIT_CONFIG_VALUE_1: 'false',
-  });
+// A Git command hands its -c options down to what it starts, and they come before every
+// other setting of the environment.
+test('a monitor that a calling Git command hands down is not started, by the harness or the reviewer', () => {
+  const r = autoProject();
+  const trace = tracer();
+  const handedDown = { GIT_CONFIG_PARAMETERS: forShell(`core.fsmonitor=${trace.command}`) };
+  assertFixtureStarts(r, trace, handedDown);
+  for (const fake of [fakeCodex({ review: {} }), fakeClaude({ review: {}, git: [['status']] })]) {
+    const { status, stderr } = command(fake, codexArgs(r), { env: { ...trace.env, ...handedDown } });
+    assert.equal(status, 0, stderr);
+    assert.equal(trace.ran(), false, 'the monitor was started');
+  }
+});
+
+test('a hook in the folder that the Git config names is not started, by the harness or the reviewer', () => {
+  const r = autoProject();
+  const trace = tracer('exit 0');
+  const hooks = path.join(outsideFolder(), 'hooks');
+  fs.mkdirSync(hooks);
+  fs.copyFileSync(trace.program, path.join(hooks, 'post-index-change'));
+  fs.chmodSync(path.join(hooks, 'post-index-change'), 0o755);
+  r.git('config', 'core.hooksPath', hooks);
+  touch(r, 'README.md');
+  assertFixtureStarts(r, trace);
+  for (const fake of [fakeCodex({ review: {} }), fakeClaude({ review: {}, git: [['status']] })]) {
+    touch(r, 'README.md');
+    const { status, stderr } = command(fake, codexArgs(r), { env: trace.env });
+    assert.equal(status, 0, stderr);
+    assert.equal(trace.ran(), false, 'the hook was started');
+  }
+});
+
+// A filter cannot be switched off: without it, files that are stored through it count as
+// changed. So nothing starts when the checkout's own config names one.
+function withFilter(r, trace, ...where) {
+  r.write('.gitattributes', '*.md filter=trace\n');
+  r.commit('attributes');
+  r.git('config', ...where, 'filter.trace.clean', trace.command);
+}
+
+test('with a filter program in the checkout\'s Git config nothing is started, and the filter is not run', () => {
+  const r = autoProject();
+  const trace = tracer('cat');
+  withFilter(r, trace);
+  touch(r, 'README.md');
+  assertFixtureStarts(r, trace);
+  touch(r, 'README.md');
+  const fake = fakeClaude({ review: {} });
+  const { status, stdout, stderr } = command(fake, codexArgs(r), { env: trace.env });
+  assert.equal(status, 2, stdout);
+  assert.equal(stdout, '');
+  assert.match(stderr, /^run-reviewer\.cjs: the Git config of this checkout names a program for Git to run on files, filter\.trace\.clean\. /);
+  assert.match(stderr, /Nothing was started\./);
+  assert.equal(trace.ran(), false, 'the filter was run');
+  assert.equal(fake.calls(), 0);
+  assert.equal(liveLock(r.dir), null);
+});
+
+test('a filter program that a calling Git command hands down stops the start as well', () => {
+  const r = autoProject();
+  const fake = fakeClaude({ review: {} });
+  const env = { GIT_CONFIG_PARAMETERS: "'filter.trace.process=/bin/cat'" };
+  const { status, stderr } = command(fake, codexArgs(r), { env });
+  assert.equal(status, 2);
+  assert.match(stderr, /filter\.trace\.process/);
+  assert.equal(fake.calls(), 0);
+});
+
+test('a filter in the person\'s own Git config, and one without a program, do not stop the start', () => {
+  const r = autoProject();
+  const trace = tracer('cat');
+  const own = path.join(outsideFolder(), 'gitconfig');
+  fs.writeFileSync(own, '');
+  withFilter(r, trace, '--file', own);
+  r.git('config', 'filter.empty.clean', '');
+  const fake = fakeClaude({ review: {} });
+  const { status, stdout, stderr } = command(fake, codexArgs(r), { env: { ...trace.env, GIT_CONFIG_GLOBAL: own } });
+  assert.equal(status, 0, stderr);
+  assertClean(JSON.parse(stdout));
+});
+
+test('the settings for Git stand after those that the environment hands down, and leave it as it is', () => {
+  const { scriptGitEnv, reviewerGitEnv } = require(path.join(SKILL_DIR, 'scripts/lib/git.cjs'));
+  const env = { A: '1' };
+  assert.deepEqual(reviewerGitEnv(env), { A: '1', GIT_OPTIONAL_LOCKS: '0', GIT_CONFIG_PARAMETERS: "'core.fsmonitor=false'" });
+  assert.deepEqual(scriptGitEnv(env),
+    { A: '1', GIT_OPTIONAL_LOCKS: '0', GIT_CONFIG_PARAMETERS: `'core.fsmonitor=false' 'core.hooksPath=${os.devNull}'` });
+  assert.deepEqual(env, { A: '1' });
+  assert.equal(reviewerGitEnv({ GIT_CONFIG_PARAMETERS: "'core.fsmonitor=/x' 'a.b'='it'\\''s'" }).GIT_CONFIG_PARAMETERS,
+    "'core.fsmonitor=/x' 'a.b'='it'\\''s' 'core.fsmonitor=false'");
+});
+
+test('a run leaves the environment of its own process as it was, after a clean run and after a failed start', async () => {
+  const before = { ...process.env };
+  const r = autoProject();
+  assertClean(await run(r, fakeClaude({ review: {} }), { cli: 'codex' }));
+  assert.deepEqual({ ...process.env }, before);
+  const other = autoProject();
+  assert.equal((await run(other, fakeCodex({ review: {} }), { cli: 'codex' })).outcome, 'start-failed');
+  assert.deepEqual({ ...process.env }, before);
+  const refused = autoProject();
+  refused.git('config', 'filter.trace.clean', '/bin/cat');
+  await assert.rejects(run(refused, fakeClaude({ review: {} }), { cli: 'codex' }), /filter\.trace\.clean/);
+  assert.deepEqual({ ...process.env }, before);
 });
 
 test('claude: start-failed without claude on the PATH', async () => {

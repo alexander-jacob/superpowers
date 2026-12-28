@@ -4,7 +4,7 @@
 
 const { execFileSync } = require('node:child_process');
 
-const { GitError, git, resolveCommit } = require('./git.cjs');
+const { GitError, git, gitEnv, resolveCommit } = require('./git.cjs');
 
 // A commit in the history of HEAD that added the path, or null. It finds an addition on a
 // merged branch, and one that a merge commit made itself, whatever the log settings of the
@@ -22,7 +22,7 @@ const isInIndex = (top, file) => git(top, ['--literal-pathspecs', 'ls-files', '-
 // second path in the next field; it becomes part of the record.
 function statusRecords(top) {
   const output = execFileSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'], {
-    cwd: top, encoding: 'buffer', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024,
+    cwd: top, env: gitEnv(), encoding: 'buffer', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024,
   });
   const fields = output.toString('latin1').split('\0').slice(0, -1).values();
   const records = [];

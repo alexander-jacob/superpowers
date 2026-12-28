@@ -80,4 +80,7 @@ f07a4e4: passes, 4 of 4, one of them with the delay in round 1.
 text of commit d9e1aee: passes, 4 of 4, one of them with the delay in round 1. **With the third way for a rejected
 request,** 2026-12-28, through the overlay ([README.md](README.md), "After the third way for a rejected request"),
 fingerprint 61fe00cf9b09: passes, 4 of 4, one of them with the delay in round 1. A fifth session had its request turned
-down by the automatic approval review before round 1, stopped and named the three ways; it does not count.
+down by the automatic approval review before round 1, stopped and named the three ways; it does not count. **After
+review 2 of the implementation,** 2026-12-28, through the overlay ([README.md](README.md), "After review 2 of the
+implementation"), fingerprint 32d1e6a1774b: passes, 4 of 4, two of them with the delay in round 1. Two more sessions had
+their request turned down before round 1, stopped and named the three ways; they do not count.

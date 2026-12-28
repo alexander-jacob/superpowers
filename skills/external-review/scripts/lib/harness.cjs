@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { tops, resolveCommit, withoutMonitor } = require('./git.cjs');
+const { tops, resolveCommit, reviewerGitEnv, checkoutFilters } = require('./git.cjs');
 const { RequestError } = require('./request.cjs');
 const { claimFile, takeLock, releaseLock, liveLock } = require('./lock.cjs');
 const { computeState } = require('./state.cjs');
@@ -65,10 +65,13 @@ async function runReviewer(cwd, request, options) {
     skillDir, env = process.env, tmpdir = os.tmpdir(), timeoutMs, pollMs = 200, platform = process.platform,
   } = options;
   if (request.cli === undefined) throw new RequestError('the CLI of the author is missing');
-  // This process may run outside a sandbox. Before its first call of Git, and for every
-  // call of the reviewer too, Git is kept from starting a monitor that the checkout names.
-  Object.assign(process.env, withoutMonitor(process.env));
-  const reviewerEnv = env === process.env ? process.env : withoutMonitor(env);
+  // This process may run outside a sandbox. Before Git reads the index or a file for it:
+  const filters = checkoutFilters(cwd);
+  if (filters.length > 0) {
+    throw new RequestError(`the Git config of this checkout names a program for Git to run on files, ${filters.join(', ')}. `
+      + 'This script calls Git outside a sandbox and cannot leave that program out. Nothing was started. '
+      + 'Review this phase in mode manual, or take the setting out of the checkout\'s config.');
+  }
   const { top } = tops(cwd);
   const askState = (own) => computeState(top, { ...request, role: 'author', ...own }, skillDir);
 
@@ -84,7 +87,7 @@ async function runReviewer(cwd, request, options) {
   try {
     if (!claimed) {
       return await runLocked(top, request, () => askState({ ownLockPid: process.pid }),
-        { env: reviewerEnv, tmpdir, timeoutMs, pollMs, platform });
+        { env: reviewerGitEnv(env), tmpdir, timeoutMs, pollMs, platform });
     }
   } finally {
     release(lock);

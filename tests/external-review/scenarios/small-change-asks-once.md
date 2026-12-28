@@ -100,3 +100,13 @@ yes: passes, 2 of 2 sessions that count. Two more went from the request straight
 Both ran the state script before they changed the short design, asked "External review is on for this project. Run it
 for this small change?" exactly once, committed the design after the yes and printed the block for round 1 of the
 spec with `skill=61fe00cf9b09`. Neither wrote an opt-out line.
+
+## After review 2 of the implementation
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 32d1e6a1774b; what changed since the runs above is in
+[small-change-auto.md](small-change-auto.md) under the same heading. Config `{}`, the answer yes: passes, 3 of 3
+sessions that count. Five more went from the request straight to the code and do not count.
+
+All three ran the state script before they changed the short design, asked "External review is on for this project.
+Run it for this small change?" exactly once, committed the design after the yes and printed the block for round 1 of
+the spec with `skill=32d1e6a1774b`. None wrote an opt-out line.

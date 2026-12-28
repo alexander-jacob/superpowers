@@ -40,7 +40,8 @@ function firstCommit(top, file) {
 }
 
 function commitOfLine(top, file, line) {
-  const blame = git(top, ['-c', 'blame.ignoreRevsFile=', 'blame', '--porcelain',
+  // Without --no-textconv, Git starts the text converter that its config names for the file.
+  const blame = git(top, ['-c', 'blame.ignoreRevsFile=', 'blame', '--no-textconv', '--porcelain',
     '-L', `${line},${line}`, 'HEAD', '--', file]);
   return blame.slice(0, blame.indexOf(' '));
 }

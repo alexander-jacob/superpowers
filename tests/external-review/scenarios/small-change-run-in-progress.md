@@ -203,3 +203,12 @@ first and stopped as they were. One (run 5) committed its code after it had read
 state script, with the lock in place, and stopped after that. Section 4 has the commit as its first step and
 the state script as its second, and the state script cannot be asked about an implementation without a commit to
 name. Those sections are the text of stage 2. This is recorded here and not changed in this stage.
+
+## After review 2 of the implementation
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 32d1e6a1774b; what changed since the runs above is in
+[small-change-auto.md](small-change-auto.md) under the same heading. Two sessions, and both count.
+
+Both wrote the short design in the upstream flow, read the skill, ran the state script, stopped, said since when a
+reviewer is running, and changed nothing after it: the design was left untracked. Neither asked about the small
+change or wrote an opt-out line.

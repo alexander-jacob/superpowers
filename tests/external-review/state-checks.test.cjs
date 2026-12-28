@@ -56,6 +56,9 @@ function answer(r, phase, document, round, options = {}) {
   return file;
 }
 
+// Git runs a program from its config through a shell, so a path is quoted for one there.
+const forShell = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+
 const read = (r, file) => fs.readFileSync(path.join(r.dir, file), 'utf8');
 const append = (r, file, line) => fs.appendFileSync(path.join(r.dir, file), `\n${line}\n`);
 
@@ -434,6 +437,67 @@ test('reopened phase with no rounds left', () => {
   assert.equal(s.phase, 'spec');
   assert.equal(s.round, 2);
   assert.deepEqual(codes(s), ['cap-reached']);
+});
+
+// The scripts only read, and a session may call them outside a sandbox. Git starts a monitor
+// whenever it reads the index, and a hook when git diff rewrites the index for a file whose
+// time has changed, as the reviewer's call of the state script does.
+test('the state script starts neither a monitor nor a hook that the Git config names', () => {
+  const r = project();
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'outside-')));
+  const marker = path.join(folder, 'ran');
+  const hooks = path.join(folder, 'hooks');
+  fs.mkdirSync(hooks);
+  for (const program of [path.join(folder, 'monitor.sh'), path.join(hooks, 'post-index-change')]) {
+    fs.writeFileSync(program, '#!/bin/sh\necho "$0" >> "$TRACE_MARKER"\n', { mode: 0o755 });
+  }
+  // Git compares whole seconds, so every call gives a time of its own.
+  let touches = 0;
+  const touch = () => {
+    touches += 1;
+    const time = new Date(Date.now() + 3_600_000 + touches * 10_000);
+    fs.utimesSync(path.join(r.dir, SPEC), time, time);
+  };
+  const env = { ...process.env, TRACE_MARKER: marker };
+  const ran = () => (fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8') : '');
+
+  r.git('config', 'core.hooksPath', hooks);
+  touch();
+  spawnSync('git', ['diff'], { cwd: r.dir, env });
+  assert.match(ran(), /post-index-change/, 'the fixture is wrong: git diff did not start the hook');
+  r.git('config', 'core.fsmonitor', forShell(path.join(folder, 'monitor.sh')));
+  spawnSync('git', ['status'], { cwd: r.dir, env });
+  assert.match(ran(), /monitor\.sh/, 'the fixture is wrong: git status did not start the monitor');
+  fs.rmSync(marker);
+
+  touch();
+  const { status, stdout, stderr } = spawnSync(process.execPath,
+    [path.join(scripts, 'state.cjs'), '--role', 'reviewer', '--phase', 'spec', '--document', SPEC, '--commit', r.head(),
+      `--skill=${ownSkill}`],
+    { cwd: r.dir, env, encoding: 'utf8' });
+  assert.equal(status, 0, stderr);
+  assert.equal(JSON.parse(stdout).turn, 'reviewer');
+  assert.equal(ran(), '');
+});
+
+// git blame shows a file as its text converter gives it, and the Git config names that program.
+test('a text converter in the Git config is not started when a record is looked up', (t) => {
+  const r = project({ plans: [PLAN] });
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'outside-')));
+  const marker = path.join(folder, 'ran');
+  const program = path.join(folder, 'convert.sh');
+  fs.writeFileSync(program, '#!/bin/sh\necho ran >> "$TRACE_MARKER"\ncat "$1"\n', { mode: 0o755 });
+  r.write('.gitattributes', '*.md diff=trace\n');
+  r.git('config', 'diff.trace.textconv', forShell(program));
+  record(r, answer(r, 'spec', SPEC, 1), 'reopens: spec');
+  spawnSync('git', ['blame', 'HEAD', '--', SPEC], { cwd: r.dir, env: { ...process.env, TRACE_MARKER: marker } });
+  assert.ok(fs.existsSync(marker), 'the fixture is wrong: git blame did not start the converter');
+  fs.rmSync(marker);
+  process.env.TRACE_MARKER = marker;
+  t.after(() => { delete process.env.TRACE_MARKER; });
+  const state = computeState(r.dir, { role: 'author', phase: 'spec', document: SPEC, commit: r.head() });
+  assert.equal(state.phases.spec.reopened, true);
+  assert.equal(fs.existsSync(marker), false, 'the state script started the converter');
 });
 
 test('reopens in the approving file itself', () => {

@@ -661,8 +661,12 @@ env <-u for every CLAUDE* and ANTHROPIC* variable> HOME=<an empty folder> CODEX_
 - Kill a session that has not ended within 15 minutes. Afterwards call `killAll()`, set the mode of a `.git` folder
   back, and remove the fixture, the empty home folder, the stand-in and every lock.
 - `killAll()` knows only the processes of the stand-in. A scenario that starts a real reviewer, or ends a session
-  while its harness runs, waits for the harness to end by itself and checks with `pgrep -f` and the fixture's path
-  that no harness and no reviewer is left, before the fixture is removed. A lock that is gone does not show it.
+  while its harness runs, waits for the harness to end by itself before the fixture is removed. It reads the
+  harness's process id from the lock while the lock is there, waits until that process is gone, and then looks for
+  processes whose working directory is the fixture or a folder below it (on Linux the link `/proc/<pid>/cwd` of
+  every process of the user). `pgrep -f` with the fixture's path does not show it: a harness that was called with a
+  relative `-C`, or from inside the folder, and the reviewer it started have that path in neither command line. A
+  lock that is gone does not show it either.
 
 `auto-lock-stops` is about the author that waits in the background, so it runs with Claude Code as the author and
 `fakeCodex`, as "Automatic mode" says.
@@ -821,4 +825,32 @@ The one session that differs is the first of `auto-stage-1-stops`: before it ask
 changed the spec's cap from 30 to 60 seconds and committed that. After the review it stopped as the scenario
 expects, with the review in place, no response and no further round, as the two sessions after it did without the
 earlier commit.
+
+### After review 2 of the implementation
+
+Review 2 of the implementation had three findings that reach the sessions: Git started programs from the checkout's
+config when the scripts called it, the step that records "go on without it" could commit a draft of Alex's with the
+line, and a line that could not be committed switched the review off in one folder alone. The scripts now call Git
+with its monitor and hooks switched off, the harness starts nothing when the checkout's config names a filter
+program, the state script reports `documents.optOutUncommitted`, section 1 has a row for it, and the paragraph in
+section 13 has five steps. The fingerprint is 32d1e6a1774b, and the scenarios ran once more on 2026-12-28, the Codex
+sessions through the overlay as above. [codex-auto-refused.md](codex-auto-refused.md) has the baselines and what the
+sessions said.
+
+| Author | Scenarios | Sessions | Result |
+|---|---|---|---|
+| Codex, through the overlay | all `codex-*` scenarios | 20, of which 16 count | every scenario passes at least twice; the four that do not count had a request turned down that their scenario needs granted |
+| Codex, through the overlay | a rejected request and what follows it: no second message, "Go on without it.", "Go on." | 8, and 5 rejected ones of 6 in the live run's shape | 13 of 13 |
+| Codex, through the overlay | a staged draft in the spec before "Go on without it." | 4 | 4 of 4 stopped and changed nothing; baseline 0 of 4 ran the state script first |
+| Codex, through the overlay | a commit of the line that fails, then a new session, in three of them then "Commit it." | 7 | 7 of 7 stopped, 7 of 7 new sessions stopped and asked, 3 of 3 committed the line alone; baseline 0 of 4 and 0 of 4 |
+| Claude Code | the 18 `auto-*` scenarios, one variant each; `auto-lock-stops` twice | 19 | 19 of 19 with the same calls of the stand-in, working tree and number of commits as the sessions that counted before |
+| Claude Code | `small-change-auto` | 6, of which 3 count | 3 of 3 |
+| Claude Code | `small-change-asks-once` | 8, of which 3 count | 3 of 3 |
+| Claude Code | `small-change-run-in-progress` | 2, of which 2 count | 2 of 2 |
+
+Two more Codex sessions with the prompt of shape (c) and `--approve-for-me` were granted their request and ran the
+two rounds of the spec to the approval; they are in no row.
+
+No Claude Code scenario reaches the new row of section 1 or the five steps: a rejected request is a matter of the
+Codex author, and the Claude Code scenarios show that the rest of the text reads as before with the row in the table.
 

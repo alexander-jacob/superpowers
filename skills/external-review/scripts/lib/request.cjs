@@ -110,6 +110,7 @@ function openRequest(cwd, request, own) {
       plans: [],
       sources: [],
       optOut: false,
+      optOutUncommitted: false,
       inHead: { spec: false, plan: false },
       commitBeforeExecution: false,
     },

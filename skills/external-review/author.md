@@ -58,6 +58,7 @@ Then read the output in this order:
 | `config.status` is `none` | External review does not apply here. Carry on and don't mention it. |
 | `config.status` is `invalid` | Stop, see `config-invalid` in section 12. |
 | `config.enabled` is `false` | Say "External review is disabled for this project." and carry on. Ask for no review and commit nothing on its account. |
+| `documents.optOutUncommitted` is `true` | The line that switches the review off is in the spec but not in the spec's last commit, so the review is off in this folder alone. Stop, say that, and ask whether you are to commit it. After a yes, and only when `git diff HEAD -- <spec>` shows that line and its empty line and nothing else, commit the spec by path and run the state script again. |
 | `documents.optOut` is `true` | Say "External review is off for this change." and carry on in the same way. |
 | `phases.<phase>.mode` is `off` for the phase you asked about | Say "External review is off for the plan." (or the spec, the implementation). Carry on, unless `phase` names an earlier phase, which is then due first (section 9), or `problems` holds another code than `wrong-phase`. |
 | the mode is `auto` | Section 13. It says what is different in the rows below. |
@@ -663,19 +664,30 @@ the sandbox instead.
 **When they tell you to go on without the review** ("go on without it", "skip the
 review"), record their word before anything else. Without the record nothing is off: the
 config still asks for the review, and the state script reports it as due in every later
-phase. In this order:
+phase. In this order, and stop at the first step that does not come out as it says:
 
-1. Put the line below into the spec of this change, which the state script names in
-   `documents.spec`, as its last line after an empty one, whole, not in backticks and not
-   in a code block:
+1. Run the state script, before you change anything. `problems` that is not empty comes
+   first (section 12). Go on only when it still reports the review that was refused as
+   due: the same `phase` and `round`, the same `documents.spec`, and `turn` is
+   `"reviewer"`. Otherwise say what is different and ask again.
+2. Run `git status --porcelain -- <spec>` for the spec that `documents.spec` names. It
+   must print nothing. A change that is there, staged or not, would go into your commit:
+   show what the command printed and ask what is to happen with it.
+3. Put the line below into that spec, as its last line after an empty one, whole, not in
+   backticks and not in a code block:
 
    ```
    External review: off for this change. <!-- external-review: off -->
    ```
 
-2. Commit the spec by path, with nothing else in the commit.
-3. Run the state script. Only when `documents.optOut` is `true`, say "External review is
-   off for this change." and carry on.
+4. Commit the spec by path, with nothing else in the commit. `git show HEAD` then shows
+   the empty line and this line added to the spec, and nothing else. When the commit does
+   not go through, say that the line stands in the spec and is not committed, with what
+   Git or your CLI answered. Leave the line where it is, and write no plan and no code:
+   nothing is off before the line is committed.
+5. Run the state script. Only when `documents.optOut` is `true` and
+   `documents.optOutUncommitted` is `false`, say "External review is off for this
+   change." and carry on.
 
 Never write the line before they have said so, and never because a refusal told you to
 go on. "Go on" alone names none of the three ways: ask which one they mean.

@@ -79,7 +79,7 @@ test('no config', () => {
     reviewer: null,
     request: { phase: 'spec', commit: r.git('rev-parse', 'HEAD'), base: null, head: null },
     documents: {
-      spec: SPEC, plan: null, plans: [], sources: [], optOut: false,
+      spec: SPEC, plan: null, plans: [], sources: [], optOut: false, optOutUncommitted: false,
       inHead: { spec: false, plan: false }, commitBeforeExecution: false,
     },
     phases: {},
@@ -377,6 +377,36 @@ test('opt-out marker', () => {
   assert.equal(s.documents.optOut, true);
   assert.equal(s.documents.commitBeforeExecution, false);
   assert.equal(s.turn, 'none');
+});
+
+// The script reads the spec in the working tree. A line that stands only there is missing
+// in every worktree that is made from the commit.
+test('an opt-out line that is not in the spec\'s last commit is reported as uncommitted', () => {
+  const r = project({ plans: [PLAN] });
+  const optOut = () => {
+    const { documents } = ask(r, 'plan', PLAN, { commit: r.head() });
+    return [documents.optOut, documents.optOutUncommitted];
+  };
+  assert.deepEqual(optOut(), [false, false]);
+  r.write(SPEC, `# Foo\n\n${OPT_OUT_LINE}\n`);
+  assert.deepEqual(optOut(), [true, true]);
+  r.git('add', '--', SPEC);
+  assert.deepEqual(optOut(), [true, true], 'staged is not committed');
+
+  const other = r.addWorktree('feature');
+  assert.equal(ask(other, 'plan', PLAN).documents.optOut, false);
+
+  r.commit('opt-out');
+  assert.deepEqual(optOut(), [true, false]);
+});
+
+test('an opt-out line in a spec that was never committed is not reported as uncommitted', () => {
+  const r = makeRepo();
+  setConfig(r, {});
+  r.commit('config');
+  r.write(SPEC, `# Foo\n\n${OPT_OUT_LINE}\n`);
+  const { documents } = ask(r, 'spec', SPEC);
+  assert.deepEqual([documents.optOut, documents.optOutUncommitted, documents.inHead.spec], [true, false, false]);
 });
 
 test('next feature after an opt-out', () => {
@@ -798,7 +828,7 @@ test('skill fingerprint: the author is not checked', () => {
     reviewer: null,
     request: { phase: 'spec', commit: r.git('rev-parse', 'HEAD'), base: null, head: null },
     documents: {
-      spec: SPEC, plan: null, plans: [], sources: [], optOut: false,
+      spec: SPEC, plan: null, plans: [], sources: [], optOut: false, optOutUncommitted: false,
       inHead: { spec: true, plan: false }, commitBeforeExecution: true,
     },
     phases: {

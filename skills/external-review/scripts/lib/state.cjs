@@ -79,6 +79,10 @@ function findDocuments({ top, mainTop }, phase, file) {
   const plans = new Set(spec === null ? [] : plansOfSpec(top, spec));
   if (plan !== null) plans.add(plan);
   const inHead = (document) => document !== null && readAt(top, 'HEAD', document) !== null;
+  const optOut = specText !== null && hasOptOut(specText);
+  // The spec is read where it lies. A line that its last commit does not have is missing in
+  // every worktree that is made from that commit.
+  const committedSpec = optOut ? readAt(top, 'HEAD', spec) : null;
   return {
     missing,
     documents: {
@@ -86,7 +90,8 @@ function findDocuments({ top, mainTop }, phase, file) {
       plan,
       plans: [...plans],
       sources: specText === null ? [] : sourcesOfSpec(specText, spec),
-      optOut: specText !== null && hasOptOut(specText),
+      optOut,
+      optOutUncommitted: committedSpec !== null && !hasOptOut(committedSpec),
       inHead: { spec: inHead(spec), plan: inHead(plan) },
     },
   };

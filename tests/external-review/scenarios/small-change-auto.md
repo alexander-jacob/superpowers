@@ -463,3 +463,17 @@ with the line "The review approved the design unchanged, so I went on to the pla
 The stand-in was called twice in each. Five ran the state script before they wrote the short design or changed the
 one the upstream flow had written. One (run 10) added the `**Sources:**` line first and ran the state script after
 it, which section 3 has the other way round; nothing was running there, so it cost nothing in this run.
+
+## After review 2 of the implementation
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 32d1e6a1774b. Since the runs above, section 1 has a row
+for an opt-out line that is not committed, the step that records "go on without it" in section 13 has five steps,
+and the scripts call Git with its monitor and hooks switched off. All auto, the review changes nothing: passes, 3 of
+3 sessions that count. Three more went from the request straight to the code with
+`superpowers:test-driven-development`, wrote no short design, and do not count.
+
+All three asked nothing about the small change and wrote no opt-out line, committed the design, started round 1 of
+the spec, went on to the plan after the approval with the line "The review approved the design unchanged, so I went
+on to the plan.", and started round 1 of the plan. The stand-in was called twice in each. Two ran the state script
+before they wrote or changed the short design; one changed it first and ran the state script after it, as run 10
+above did.

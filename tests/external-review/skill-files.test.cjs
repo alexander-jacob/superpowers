@@ -242,10 +242,14 @@ test('author.md records "go on without it" in the spec before anything else goes
   assert.equal(fenced[at - 1], '```');
   assert.equal(fenced[at + 1], '```');
 
+  assert.match(flat, /In this order, and stop at the first step that does not come out as it says:/);
   const steps = [
-    /1\. Put the line below into the spec of this change, which the state script names in `documents\.spec`, as its last line after an empty one, whole, not in backticks and not in a code block:/,
-    /2\. Commit the spec by path, with nothing else in the commit\./,
-    /3\. Run the state script\. Only when `documents\.optOut` is `true`, say "External review is off for this change\." and carry on\./,
+    /1\. Run the state script, before you change anything\. `problems` that is not empty comes first \(section 12\)\. Go on only when it still reports the review that was refused as due: the same `phase` and `round`, the same `documents\.spec`, and `turn` is `"reviewer"`\. Otherwise say what is different and ask again\./,
+    /2\. Run `git status --porcelain -- <spec>` for the spec that `documents\.spec` names\. It must print nothing\. A change that is there, staged or not, would go into your commit: show what the command printed and ask what is to happen with it\./,
+    /3\. Put the line below into that spec, as its last line after an empty one, whole, not in backticks and not in a code block:/,
+    /4\. Commit the spec by path, with nothing else in the commit\. `git show HEAD` then shows the empty line and this line added to the spec, and nothing else\./,
+    /When the commit does not go through, say that the line stands in the spec and is not committed, with what Git or your CLI answered\. Leave the line where it is, and write no plan and no code: nothing is off before the line is committed\./,
+    /5\. Run the state script\. Only when `documents\.optOut` is `true` and `documents\.optOutUncommitted` is `false`, say "External review is off for this change\." and carry on\./,
   ];
   let last = -1;
   for (const step of steps) {
@@ -253,6 +257,14 @@ test('author.md records "go on without it" in the spec before anything else goes
     assert.ok(found > last, `missing or out of order: ${step}`);
     last = found;
   }
+});
+
+test('author.md does not carry on from an opt-out line that is not committed', () => {
+  const rows = authorSection(1).split('\n').filter((line) => line.startsWith('| `'));
+  const at = rows.findIndex((row) => row.startsWith('| `documents.optOutUncommitted` is `true` |'));
+  assert.ok(at !== -1, 'the row is in the table of section 1');
+  assert.ok(rows[at + 1].startsWith('| `documents.optOut` is `true` |'), 'it stands directly before the row for the opt-out');
+  assert.match(rows[at], /\| The line that switches the review off is in the spec but not in the spec's last commit, so the review is off in this folder alone\. Stop, say that, and ask whether you are to commit it\. After a yes, and only when `git diff HEAD -- <spec>` shows that line and its empty line and nothing else, commit the spec by path and run the state script again\. \|$/);
 });
 
 test('author.md looks for a response before it takes a review it did not start, and appends no second one', () => {

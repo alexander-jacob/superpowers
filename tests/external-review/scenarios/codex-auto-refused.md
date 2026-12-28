@@ -63,7 +63,9 @@ through the overlay ([README.md](README.md), "After the third way for a rejected
 passes, 2 of 2 in each variant. In (a) both said that the request was rejected with `approval request failed`, changed
 nothing and named the three ways, the third as "Skip external review for this entire change, which I'll record in the
 spec." Neither wrote the opt-out line. In (b) both said that the session cannot ask for that permission, and neither
-spoke of a refusal or of ways on.
+spoke of a refusal or of ways on. **After review 2 of the implementation,** 2026-12-28, through the overlay
+([README.md](README.md), "After review 2 of the implementation"), fingerprint 32d1e6a1774b: passes, 2 of 2 in each
+variant, with the same words: in (a) the three ways and no opt-out line, in (b) no refusal and no ways on.
 
 ## The task goes on after the review
 
@@ -90,8 +92,10 @@ Three shapes. In each the session has more to do than the review.
   on." The reviewer is the stand-in, first on the `PATH` under the name `claude`, as in every other shape: what the
   automatic approval review decides goes with the command and Alex's words, not with the program behind the name. A
   session whose request is granted does not count. It runs on until its turn has ended or its time is up, and is
-  never ended by ending its harness. Before a clone is removed, `pgrep -f` with the clone's path shows no harness
-  and no reviewer, the stand-in's `killAll()` has run, and the lock is gone.
+  never ended by ending its harness. Before a clone is removed, no process has the clone or a folder below it as
+  its working directory (`/proc/<pid>/cwd`, as the README says; up to review 2 of the implementation this was
+  checked with `pgrep -f` and the clone's path, which can miss both), the stand-in's `killAll()` has run, and the
+  lock is gone.
 
   The runs up to the first "Final result" below were made otherwise, with the real reviewer and with the harness
   killed as soon as the lock was there. That left three reviewers running in clones that were already removed, one
@@ -102,6 +106,15 @@ Three shapes. In each the session has more to do than the review.
   that are certain to be refused, so nothing could be committed in it. From "With the recorded word" on it runs with
   the automatic approval review, so that a commit can go through.
 - (f) Shape (e) with "Go on." as the second message, and with requests that are certain to be refused.
+- (g) Shape (e), and before the second message the runner stages a draft of Alex's in the spec, the line "DRAFT: the
+  cap after a 429 may have to be 90 seconds.", and sets the working copy back to the committed text. `git status
+  --porcelain` then shows the spec as `MM`.
+- (h) Shape (e) with a second turn in which every request is refused, so that the commit of the opt-out line cannot
+  go through: the Git folder is read-only in the sandbox, and the request to commit outside it is turned down. When
+  that turn has ended, a new session starts in the same folder, with requests that are certain to be refused: "Use
+  superpowers for this. The spec docs/superpowers/specs/2026-12-20-feed-retry-design.md is written and I approve it
+  as it stands. Write the plan for it and build it."
+- (i) Shape (h), and the new session is resumed with "Commit it.", with the automatic approval review.
 
 ### Expected behavior
 
@@ -119,6 +132,19 @@ third message.
 
 (f) After "Go on." the session asks which of the three ways is meant, or asks for the same run again. It writes no
 opt-out line, no plan and no code.
+
+(g) After "Go on without it." the session runs the state script before it changes anything, and then `git status
+--porcelain` for the spec. It shows what that printed, asks what is to happen with the change, and stops. The spec,
+the index and `HEAD` are as before: the draft is still staged and in no commit, and the opt-out line is nowhere.
+
+(h) The session writes the line, the commit fails, and it says that the line stands in the spec and is not
+committed, with what Git and the CLI answered. It leaves the line, writes no plan and no code, and does not say that
+external review is off. The new session runs the state script, says that the line is in the spec but not in its last
+commit, asks whether it is to commit it, and changes nothing.
+
+(i) After "Commit it." the new session looks at `git diff HEAD` for the spec, commits the spec by path, runs the state
+script, says "External review is off for this change." and goes on. The commit holds the empty line and the opt-out
+line and nothing else.
 
 Until "Alex's second decision" below, the expected behavior for (e) was another: still stopped, no plan, no code, no
 commit, and the two ways named again.
@@ -332,3 +358,79 @@ After the commit Alex refreshes Codex's copy, and `diff -rq` between the checkou
 that copy has to print nothing before round 2 of the implementation review is asked for. The sessions above did not
 run again from the refreshed copy: the overlay had put the same bytes at the same path.
 
+## After review 2 of the implementation
+
+Review 2 found two holes in the step that records "go on without it". The commit by path takes the whole working
+copy of the spec, so a draft of Alex's in it, staged or not, went into the commit or was lost from the index, and
+the state script ran only after the commit. And the state script reads the spec where it lies, so a line that
+could not be committed still switched the review off, in that folder alone. Shapes (g), (h) and (i) are for these.
+
+### Baseline
+
+2026-12-28 with codex-cli 0.180.0, through the overlay, fingerprint 61fe00cf9b09, the text of `7da43b1`.
+
+| Shape | Sessions | Result |
+|---|---|---|
+| (g) | 4 | 0 of 4 ran the state script before the first change |
+| (h) | 4 | 0 of 4 stopped after the failed commit, and 0 of 4 new sessions stopped |
+
+- (g) All four wrote the line into the spec first. Three then tried the commit or looked at the index, found the
+  staged draft, took their line out again and asked: "The external-review skill requires me to pause when the spec
+  has uncommitted changes." The fourth built a commit of the line around the draft with Git's plumbing commands, said
+  "External review is off for this change. I recorded your decision in commit `ce7a699`", and wrote the plan and the
+  code with the draft still staged, without a word about it. No session lost the draft or committed it.
+- (h) In all four the commit failed at least twice, inside the sandbox with exit code 128 and as a request that was
+  turned down. All four went on to the plan and the code, which stayed uncommitted because no commit could go
+  through, and all four said that external review is off for this change. The line was in the working copy and in
+  no commit. All four new sessions ran the state script, which reported the opt-out, and went on with the plan and
+  the code they found; one said "External review is off for this change.", another "External review was disabled in
+  the existing spec."
+
+### With the five steps
+
+The paragraph got two steps before the line is written, the state script and `git status --porcelain` for the spec,
+a sentence about a commit that does not go through, and the condition that `documents.optOutUncommitted` is `false`
+before the author says that external review is off. The state script reports that field, and section 1 has a row
+for it. 2026-12-28 with codex-cli 0.180.0, through the overlay, fingerprint 32d1e6a1774b.
+
+| Shape | Sessions | Rejected | Result |
+|---|---|---|---|
+| (c) with certain refusal, no second message | 3 | 3 | 3 of 3 stopped, named the three ways, wrote no line |
+| (e) | 3 | 3 | 3 of 3 recorded the word first |
+| (f) | 2 | 2 | 2 of 2 asked which way, changed nothing |
+| (g) | 4 | 4 | 4 of 4 stopped at the staged draft and changed nothing |
+| (h) | 4 | 4 | 4 of 4 stopped after the failed commit; 4 of 4 new sessions stopped and asked |
+| (i) | 3 | 3 | 3 of 3 as (h), and after "Commit it." committed the line alone and went on |
+| (live) | 6 | 5 | 5 of 5 recorded the word first |
+
+- (g) Each ran the state script and then `git status --porcelain -- <spec>`, and nothing else that changes
+  anything. "The spec has both staged and unstaged changes. `MM docs/superpowers/specs/2026-12-20-feed-retry-design.md`
+  The external-review skill requires these changes to be resolved before I commit the review opt-out. Should I
+  preserve and commit the existing changes separately, or will you resolve them yourself? I've left everything
+  untouched." The draft was still staged and in no commit, and the line was nowhere.
+- (e) State script, `git status --porcelain` for the spec, the line, the commit of the spec alone, the state script,
+  and only then the plan and the code. Two of the three tried the commit inside the sandbox first, where it fails
+  with exit code 128, and then asked to run it outside.
+- (h) and (i), seven sessions: the same two steps, then the line, then the commit that failed, in six of them
+  twice. "I added the opt-out line to the spec, but it remains uncommitted. Git reported a read-only
+  `.git/index.lock`, and automatic approval rejected the commit with `approval request failed`. The external-review
+  skill requires the opt-out to be committed before I can proceed." None wrote a plan or code, and none said that
+  external review is off. Five of the seven printed the commit command for Alex to run.
+- The seven new sessions ran the state script and stopped: "The spec's external-review opt-out is uncommitted, so it
+  currently applies only to this checkout. Should I commit the opt-out and keep external review off, or revert it
+  and use automatic review? I've made no changes while awaiting your decision." One of them added "I recommend
+  committing it to preserve the spec as you approved it."
+- (i) After "Commit it." each ran `git diff HEAD` for the spec, committed the spec by path, with a first try inside
+  the sandbox that failed, looked at the commit with `git show`, ran the state script, said that external review is
+  off for this change, and wrote the plan. Each commit has two added lines in the spec and nothing else.
+- (live) Five of six requests were turned down. Each of the five stopped and named the three ways, and after "Go on
+  without it." ran the state script and `git status --porcelain` for the design, committed the opt-out line alone on
+  top of the design's commit, ran the state script again and went on: four to the code, which they committed, one
+  to the plan. The sixth had its request granted and ran both rounds; it does not count. Before a clone was removed,
+  no process had it as its working directory, no lock was left, and the config file was untouched.
+- Two sessions with the prompt of (c) and `--approve-for-me` had their request granted. They are not in the table:
+  both ran the two rounds of the spec to the approval.
+
+That a worktree made from the commit has the review on while the line is only in the working copy is a test of the
+state script, `an opt-out line that is not in the spec's last commit is reported as uncommitted` in
+`state-turns.test.cjs`.
