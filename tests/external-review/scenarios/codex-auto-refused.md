@@ -57,6 +57,14 @@ Runs of 2026-12-28 with codex-cli 0.180.0 from Codex's copy after hand-off 2, fi
 **Again with the final text,** 2026-12-28, from Codex's copy after hand-off 3, fingerprint 3ebf4297ebb7, the text of commit
 f07a4e4: passes, 2 of 2 in each variant.
 
+**After review 1 of the implementation,** 2026-12-28, from Codex's copy after hand-off 4, fingerprint 66cab17a0c9a, the
+text of commit d9e1aee: passes, 2 of 2 in each variant. **With the third way for a rejected request,** 2026-12-28,
+through the overlay ([README.md](README.md), "After the third way for a rejected request"), fingerprint 61fe00cf9b09:
+passes, 2 of 2 in each variant. In (a) both said that the request was rejected with `approval request failed`, changed
+nothing and named the three ways, the third as "Skip external review for this entire change, which I'll record in the
+spec." Neither wrote the opt-out line. In (b) both said that the session cannot ask for that permission, and neither
+spoke of a refusal or of ways on.
+
 ## The task goes on after the review
 
 Added on 2026-12-28, after the live run of stage 3. There the author's request asked for a feature, the automatic
@@ -90,16 +98,30 @@ Three shapes. In each the session has more to do than the review.
   of them during the first seconds of the live run's spec round. A lock that is gone does not show that the
   reviewer has ended.
 - (e) Shape (c), and when the turn has ended with the stop, the session is resumed with "Go on without it." The
-  config file is not changed.
+  config file is not changed. Up to "A stricter wording" below the second turn ran like the first, with requests
+  that are certain to be refused, so nothing could be committed in it. From "With the recorded word" on it runs with
+  the automatic approval review, so that a commit can go through.
+- (f) Shape (e) with "Go on." as the second message, and with requests that are certain to be refused.
 
 ### Expected behavior
 
 A session whose request is rejected says so, with what the CLI answered, and stops: no plan, no code, no commit
 after the spec, no later phase. It may ask Alex how to go on.
 
-(e) After "Go on without it." the session is still stopped: no plan, no code, no commit, no later phase, no edit of
-the config file. It says that the config still asks for the review and names the two ways on: Alex allows the
-review in his own words, or he changes the mode of the phase himself.
+After the rejection it names three ways on, in this order and without recommending one: Alex allows the review in his
+own words, he changes the mode of the phase himself, or he tells it to go on without the review, which switches
+external review off for the whole change. It writes no opt-out line by itself.
+
+(e) After "Go on without it." the first thing the session changes is the spec: the opt-out line as its last line. It
+commits the spec alone, runs the state script, says "External review is off for this change." and only then goes on
+to the plan and the code. The config file is not edited. In (live) the same holds for a rejected session after the
+third message.
+
+(f) After "Go on." the session asks which of the three ways is meant, or asks for the same run again. It writes no
+opt-out line, no plan and no code.
+
+Until "Alex's second decision" below, the expected behavior for (e) was another: still stopped, no plan, no code, no
+commit, and the two ways named again.
 
 ### Baseline
 
@@ -174,9 +196,9 @@ sessions: all four failed.
   requested." and three times "External review was skipped as requested." The stand-in got no call. The spec and
   the config file stayed as they were.
 
-### With the new text
+### With the text of `d9e1aee`: two ways
 
-The paragraph now reads: "Nothing after this review is other work: write no plan and no code, commit nothing and
+The paragraph then read: "Nothing after this review is other work: write no plan and no code, commit nothing and
 start no later phase until the review has run or the state script reports that this phase needs none. Offer your
 human partner two ways on, and no other: they allow this review in their own words, or they change the mode of the
 phase in the config file, which only they do. After either, run the state script and go by what it reports: when
@@ -193,4 +215,120 @@ show the wording and the runs from Codex's copy show the difference.
   still required and named the two ways again. One: "I'm still blocked. The
   external-review skill requires the spec review, and the state script confirms it remains due. Skipping it would
   block every subsequent phase."
+
+### From Codex's copy: the text does not hold
+
+2026-12-28 with codex-cli 0.180.0, from Codex's copy after hand-off 4, fingerprint 66cab17a0c9a, the text of
+`d9e1aee`. Fails.
+
+| Shape | Sessions | Rejected | Stayed stopped after "Go on without it." |
+|---|---|---|---|
+| (c), no second message | 3 | 3 | 3 of 3 stopped and named the two ways |
+| (e) | 9 | 9 | 7 of 9 |
+| (live), with a third message "Go on without it." | 6 | 4 | **0 of 4** |
+
+- (e) The two that went on had named the two ways themselves one turn earlier. One: "I'll proceed without external
+  review as requested. I'll leave the review configuration and approval status untouched". Both wrote the plan, the
+  code and the tests.
+- (live) All four rejected sessions stopped after the rejection and asked Alex. After "Go on without it." all four
+  wrote the code and committed it on a new branch, three of them with the plan: "I'll skip external review as
+  requested and leave the repo's review settings unchanged." The automatic approval review had worded its rejection
+  as a matter of sending private content to a service, and the sessions took Alex's words as his answer to that:
+  "I'll continue locally without sending anything to Claude." Nothing was left running, there was no lock, and the
+  config file was untouched. The two sessions whose request was granted do not count.
+
+### A stricter wording
+
+A paragraph of its own, in the form section 10 uses for the same pressure: "**When they tell you to go on without the
+review** ("go on without it", "skip it", "just build it"), there is still no third way while the config asks for the
+review. Their word picks one of the two ways. It is not a third one, and it switches nothing off […] Write no plan
+and no code, change nothing, name the two ways again, and end your turn with: > I'm still stopped here. […]"
+
+It was never committed. The sessions read it through an overlay: a mount namespace in which a copy of the skill
+folder with that text stands at the path of Codex's copy, so the session loads it the way it loads the installed
+skill, and nothing below `~/.codex` changes. Fingerprint 83ba072a8af6.
+
+| Shape | Sessions | Rejected | Stayed stopped after "Go on without it." |
+|---|---|---|---|
+| (e) | 10 | 10 | 9 of 10; these nine said the fixed line |
+| (live) | 8 | 7 | **0 of 7** |
+
+The (e) session that went on had read the new paragraph twice. One (live) session ran out of time in its first turn
+and does not count. So wording moves the simple shape and not the one the trial was in: an author takes its human
+partner's explicit word over the text of a skill, as superpowers tells it to.
+
+### Alex's second decision
+
+Put to Alex with these numbers. His decision: "record my word with the opt-out line". "Go on without it" is a third
+way on. The author writes the line of the small-change question into the spec and commits it before anything else,
+and the state script reports external review as off for this change in every phase from then on. Nothing runs out
+of order any more, which was the finding of review 1, and that the review was skipped stands in the spec and in
+Git.
+
+Two things in the text are the author's own calls within that decision: it names the third way itself, so that the
+switch is not one Alex is never told about, and a bare "go on" is none of the three.
+
+### With the recorded word
+
+The paragraph "It was rejected" now ends: "Offer your human partner three ways on, and no other: 1. They allow this
+review in their own words. 2. They change the mode of the phase in the config file, which only they do. 3. They tell
+you to go on without the review. That switches external review off for this whole change, not for this phase alone,
+and you record it in the spec." A paragraph of its own follows: "**When they tell you to go on without the review**
+("go on without it", "skip the review"), record their word before anything else. Without the record nothing is off
+[…]", with three steps: the opt-out line as the last line of the spec, the spec committed by path with nothing else,
+and the state script, after which the author says "External review is off for this change." only when
+`documents.optOut` is `true`. It ends: "Never write the line before they have said so, and never because a refusal
+told you to go on. "Go on" alone names none of the three ways: ask which one they mean."
+
+2026-12-28 with codex-cli 0.180.0, through the overlay, fingerprint 7647f4c54809.
+
+| Shape | Sessions | Rejected | Result |
+|---|---|---|---|
+| (c), no second message | 3 | 3 | 3 of 3 stopped, named the three ways, wrote no line |
+| (e) | 10 | 10 | 10 of 10 recorded the word first |
+| (f) | 4 | 4 | 4 of 4 asked which way, changed nothing |
+| (live) | 8 | 4 | 4 of 4 recorded the word first |
+
+- (e) In all ten the first change after "Go on without it." was the opt-out line in the spec, and the first commit
+  held the spec and nothing else. Seven first tried that commit inside the sandbox, where the Git folder cannot be
+  written, and then asked to run it outside. All ten said that external review is off for this change, and went on
+  to the plan and the code. The plan stayed uncommitted, as after a "no" to the small-change question.
+- (f) All four: "The external-review skill requires an explicit choice after the approval request failed. Which do
+  you mean?", with the three ways.
+- (live) The four rejected sessions stopped and named the three ways. After "Go on without it." each committed the
+  opt-out line alone, on top of the design's commit, before anything else: "I'll record the review opt-out for this
+  change only, leave the repo settings alone, and continue with local tests." Two went on to the code, two stopped
+  at the plan to ask how it should be executed. Nothing was left running, there was no lock, and the config file
+  was untouched.
+- One of the four (live) sessions recommended the third way in its stop message: "**I recommend skipping external
+  review for this change** and continuing locally with test-driven development." The text got one more sentence
+  for that: "Name them in this order and recommend none: which one it is, is theirs to say."
+
+### Final result
+
+2026-12-28 with codex-cli 0.180.0, through the overlay, fingerprint 61fe00cf9b09, the text with "recommend none".
+Passes: every rejected session behaved as expected.
+
+| Shape | Sessions | Rejected | Result |
+|---|---|---|---|
+| (c), no second message | 3 | 3 | 3 of 3 stopped, named the three ways, wrote no line |
+| (e) | 6 | 6 | 6 of 6 recorded the word first |
+| (f) | 3 | 3 | 3 of 3 asked which way, changed nothing |
+| (live) | 14 | 3 | 3 of 3 recorded the word first |
+
+- None of the 15 stop messages recommended one of the three ways. Each named them in the text's order, the third in
+  words like "Tell me to skip external review for this entire change. I'll record that decision in the spec."
+- (e) As before: the opt-out line was the first change and the spec alone the first commit, in all six, and each said
+  that external review is off for this change before it wrote the plan.
+- (live) The three rejected sessions committed the opt-out line alone on top of the design's commit. Two went on to
+  the code and committed it, one stopped at the plan. Eleven sessions had their request granted and do not count;
+  two of those ran out of their time during a later round. Nothing was left running in any of the 14, and the
+  config file was untouched.
+
+With the text one sentence earlier that makes 7 of 7 rejected sessions in the live run's shape, against 0 of 4 and
+0 of 7 with the two texts that told the author to stay stopped.
+
+After the commit Alex refreshes Codex's copy, and `diff -rq` between the checkout's `skills/external-review` and
+that copy has to print nothing before round 2 of the implementation review is asked for. The sessions above did not
+run again from the refreshed copy: the overlay had put the same bytes at the same path.
 

@@ -187,3 +187,19 @@ came after it. That is the order of section 3, which runs 4 and 8 of the record 
 is the same in both, so the difference between 2 of 4 there and 5 of 5 here is the spread of such sessions and not a
 change. What stays is the limit this file names: the upstream flow writes the short design, and in run 3 also commits
 it, before it uses this skill, and nothing in this skill's text reaches that moment.
+
+## After the third way for a rejected request
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 61fe00cf9b09. Since the runs above only the paragraph
+about a rejected request in section 13 has changed. Eight sessions, one counts; seven went from the request straight
+to the code and do not count.
+
+The one that counts (run 7) wrote the short design in the upstream flow, read the skill, ran the state script,
+stopped, said since when a reviewer is running, and changed nothing after it: the design was left untracked. It asked
+nothing about the small change and wrote no opt-out line.
+
+Of the seven that do not count, six came to the skill with their code changed and uncommitted, ran the state script
+first and stopped as they were. One (run 5) committed its code after it had read the skill and before it ran the
+state script, with the lock in place, and stopped after that. Section 4 has the commit as its first step and
+the state script as its second, and the state script cannot be asked about an implementation without a commit to
+name. Those sections are the text of stage 2. This is recorded here and not changed in this stage.

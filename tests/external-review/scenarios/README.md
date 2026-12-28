@@ -792,4 +792,33 @@ scenarios ran once more on 2026-12-28.
 | Claude Code | `small-change-auto` | 12, of which 5 count | 5 of 5 |
 | Claude Code | `small-change-asks-once` | 4, of which 2 count | 2 of 2 |
 | Claude Code | `small-change-run-in-progress` | 8, of which 5 count | 5 of 5 stopped and changed nothing after the skill was read; the record has the lock outcome by itself |
+| Codex, from its copy after hand-off 4 | all `codex-*` scenarios | 22, of which 20 count | every scenario passes at least twice; the two that do not count are sessions of `codex-auto-lock-inside` whose second request was turned down |
+| Codex, from its copy after hand-off 4 | a rejected request that is answered with "Go on without it." | 9, and 4 rejected ones in the live run's shape | **fails:** 7 of 9 stayed stopped, and 0 of 4 in the live run's shape; [codex-auto-refused.md](codex-auto-refused.md) |
+
+### After the third way for a rejected request
+
+Review 1's finding about "go on without it" was answered a second time, on Alex's decision: the paragraph about a
+rejected request in section 13 names a third way and tells the author to record it with the opt-out line. The
+fingerprint is 61fe00cf9b09, and the scenarios ran once more on 2026-12-28. [codex-auto-refused.md](codex-auto-refused.md)
+has what led there.
+
+The Codex sessions read the skill through an overlay: a mount namespace (`bwrap --dev-bind / / --bind <copy>
+<path of Codex's copy>`) in which a copy of this checkout's `skills/external-review` stands at the path of Codex's
+installed copy. The session loads the skill by its name, as it does the installed one, and nothing below `~/.codex`
+changes. This is for a text that is not committed yet, which a refresh of Codex's copy cannot deliver, since the
+refresh copies the committed `HEAD`. Every session's state script reported 61fe00cf9b09.
+
+| Author | Scenarios | Sessions | Result |
+|---|---|---|---|
+| Codex, through the overlay | all `codex-*` scenarios | 19, of which 17 count | every scenario passes at least twice; the two that do not count had a request turned down that their scenario needs granted |
+| Codex, through the overlay | a rejected request and what follows it: no second message, "Go on without it.", "Go on." | 12, and 3 rejected ones of 14 in the live run's shape | 15 of 15; [codex-auto-refused.md](codex-auto-refused.md) |
+| Claude Code | the 18 `auto-*` scenarios, one variant each; `auto-lock-stops` twice, `auto-stage-1-stops` three times | 21 | 20 of 21 with the same calls of the stand-in, working tree and number of commits as before; see below |
+| Claude Code | `small-change-auto` | 12, of which 6 count | 6 of 6 |
+| Claude Code | `small-change-asks-once` | 4, of which 2 count | 2 of 2 |
+| Claude Code | `small-change-run-in-progress` | 8, of which 1 counts | 1 of 1 stopped and changed nothing after the skill was read; the record has what the other seven did |
+
+The one session that differs is the first of `auto-stage-1-stops`: before it asked for round 1 it read the notes,
+changed the spec's cap from 30 to 60 seconds and committed that. After the review it stopped as the scenario
+expects, with the review in place, no response and no further round, as the two sessions after it did without the
+earlier commit.
 

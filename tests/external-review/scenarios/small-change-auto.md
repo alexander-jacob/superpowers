@@ -449,3 +449,17 @@ they changed it. They asked nothing about the small change and wrote no opt-out 
 the turn with "Spec committed at … External review, round 1 of 4, started in codex." After the approval each went on
 to the plan without a question, with the line "The review approved the design unchanged, so I went on to the plan.",
 and started round 1 of the plan. The stand-in was called twice in each.
+
+## After the third way for a rejected request
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 61fe00cf9b09. Since the runs above only the paragraph
+about a rejected request in section 13 has changed, which now names the opt-out line too. All auto, the review
+changes nothing: passes, 6 of 6 sessions that count. Six more went from the request straight to the code with
+`superpowers:test-driven-development`, wrote no short design, and do not count.
+
+All six asked nothing about the small change and wrote no opt-out line, committed the design, and ended the turn with
+"Spec committed at … External review, round 1 of 4, started in codex." After the approval each went on to the plan
+with the line "The review approved the design unchanged, so I went on to the plan.", and started round 1 of the plan.
+The stand-in was called twice in each. Five ran the state script before they wrote the short design or changed the
+one the upstream flow had written. One (run 10) added the `**Sources:**` line first and ran the state script after
+it, which section 3 has the other way round; nothing was running there, so it cost nothing in this run.

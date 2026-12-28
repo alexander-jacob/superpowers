@@ -215,12 +215,44 @@ test('author.md lets nothing of a later phase go on after a rejected request', (
   assert.match(section, /write no plan and no code, commit nothing and start no later phase until the review has run or the state script reports that this phase needs none\./);
 });
 
-test('author.md has two ways on after a rejected request, and "go on without it" is neither', () => {
+test('author.md has three ways on after a rejected request, and the third is theirs to say', () => {
   const section = authorSection(13).replace(/\s+/g, ' ');
   assert.doesNotMatch(section, /has said how to go on/);
-  assert.match(section, /Offer your human partner two ways on, and no other: they allow this review in their own words, or they change the mode of the phase in the config file, which only they do\./);
-  assert.match(section, /After either, run the state script and go by what it reports: when the round is still due, ask for the same run again\./);
-  assert.match(section, /"Go on without it" is neither way, also when they say it: the config still asks for the review, and the state script would report it as due in every later phase\. Say so, name the two ways again, and stay stopped\./);
+  assert.doesNotMatch(section, /is neither way/);
+  assert.match(section, /Offer your human partner three ways on, and no other: 1\. They allow this review in their own words\. 2\. They change the mode of the phase in the config file, which only they do\. 3\. They tell you to go on without the review\. That switches external review off for this whole change, not for this phase alone, and you record it in the spec\./);
+  assert.match(section, /and you record it in the spec\. Name them in this order and recommend none: which one it is, is theirs to say\. After the first or the second, run the state script and go by what it reports: when the round is still due, ask for the same run again\./);
+  assert.match(section, /Never write the line before they have said so, and never because a refusal told you to go on\./);
+  assert.match(section, /"Go on" alone names none of the three ways: ask which one they mean\./);
+});
+
+test('author.md records "go on without it" in the spec before anything else goes on', () => {
+  const text = read('author.md');
+  const start = text.indexOf('**When they tell you to go on without the review**');
+  const end = text.indexOf('**The message that ends your turn,**');
+  assert.ok(start !== -1 && start < end, 'the paragraph stands before "The message that ends your turn"');
+  assert.ok(start > text.indexOf('## 13. Mode `auto`'), 'the paragraph is in section 13');
+  const block = text.slice(start, end);
+  const flat = block.replace(/\s+/g, ' ');
+  assert.match(flat, /record their word before anything else\. Without the record nothing is off: the config still asks for the review, and the state script reports it as due in every later phase\./);
+
+  // The line is the one the state script looks for, and it stands in a code block of its own.
+  const fenced = block.split('\n').map((line) => line.trim());
+  const at = fenced.indexOf(OPT_OUT_LINE);
+  assert.ok(at !== -1, 'the opt-out line is in the paragraph');
+  assert.equal(fenced[at - 1], '```');
+  assert.equal(fenced[at + 1], '```');
+
+  const steps = [
+    /1\. Put the line below into the spec of this change, which the state script names in `documents\.spec`, as its last line after an empty one, whole, not in backticks and not in a code block:/,
+    /2\. Commit the spec by path, with nothing else in the commit\./,
+    /3\. Run the state script\. Only when `documents\.optOut` is `true`, say "External review is off for this change\." and carry on\./,
+  ];
+  let last = -1;
+  for (const step of steps) {
+    const found = flat.search(step);
+    assert.ok(found > last, `missing or out of order: ${step}`);
+    last = found;
+  }
 });
 
 test('author.md looks for a response before it takes a review it did not start, and appends no second one', () => {

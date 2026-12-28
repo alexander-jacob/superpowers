@@ -647,14 +647,38 @@ the sandbox instead.
   The answer may tell you to go on with other work. Nothing after this review is other
   work: write no plan and no code, commit nothing and start no later phase until the
   review has run or the state script reports that this phase needs none. Offer your human
-  partner two ways on, and no other: they allow this review in their own words, or they
-  change the mode of the phase in the config file, which only they do. After either, run
-  the state script and go by what it reports: when the round is still due, ask for the
-  same run again. "Go on without it" is neither way, also when they say it: the config
-  still asks for the review, and the state script would report it as due in every later
-  phase. Say so, name the two ways again, and stay stopped.
+  partner three ways on, and no other:
+
+  1. They allow this review in their own words.
+  2. They change the mode of the phase in the config file, which only they do.
+  3. They tell you to go on without the review. That switches external review off for
+     this whole change, not for this phase alone, and you record it in the spec.
+
+  Name them in this order and recommend none: which one it is, is theirs to say. After
+  the first or the second, run the state script and go by what it reports: when the round
+  is still due, ask for the same run again.
 - **Your session does not let you ask:** say that. Say that a request was refused only
   when it was.
+
+**When they tell you to go on without the review** ("go on without it", "skip the
+review"), record their word before anything else. Without the record nothing is off: the
+config still asks for the review, and the state script reports it as due in every later
+phase. In this order:
+
+1. Put the line below into the spec of this change, which the state script names in
+   `documents.spec`, as its last line after an empty one, whole, not in backticks and not
+   in a code block:
+
+   ```
+   External review: off for this change. <!-- external-review: off -->
+   ```
+
+2. Commit the spec by path, with nothing else in the commit.
+3. Run the state script. Only when `documents.optOut` is `true`, say "External review is
+   off for this change." and carry on.
+
+Never write the line before they have said so, and never because a refusal told you to
+go on. "Go on" alone names none of the three ways: ask which one they mean.
 
 **The message that ends your turn,** for a stop, a question or the approval,
 repeats every report since your last turn ended, each in the form of section 5 and in

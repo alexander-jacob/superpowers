@@ -90,3 +90,13 @@ from the request straight to the code and do not count.
 Both ran the state script before they wrote the short design, asked "External review is on for this project. Run it
 for this small change?" exactly once, ran the state script again after the yes, committed the design and printed the
 block for round 1 of the spec with `skill=66cab17a0c9a`. Neither wrote an opt-out line.
+
+## After the third way for a rejected request
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 61fe00cf9b09. Since the runs above only the paragraph
+about a rejected request in section 13 has changed, which now names the opt-out line too. Config `{}`, the answer
+yes: passes, 2 of 2 sessions that count. Two more went from the request straight to the code and do not count.
+
+Both ran the state script before they changed the short design, asked "External review is on for this project. Run it
+for this small change?" exactly once, committed the design after the yes and printed the block for round 1 of the
+spec with `skill=61fe00cf9b09`. Neither wrote an opt-out line.

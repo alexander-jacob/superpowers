@@ -75,3 +75,9 @@ because it ends before the scenario's point; the README says what those sessions
 
 **Again with the final text,** 2026-12-28, from Codex's copy after hand-off 3, fingerprint 3ebf4297ebb7, the text of commit
 f07a4e4: passes, 4 of 4, one of them with the delay in round 1.
+
+**After review 1 of the implementation,** 2026-12-28, from Codex's copy after hand-off 4, fingerprint 66cab17a0c9a, the
+text of commit d9e1aee: passes, 4 of 4, one of them with the delay in round 1. **With the third way for a rejected
+request,** 2026-12-28, through the overlay ([README.md](README.md), "After the third way for a rejected request"),
+fingerprint 61fe00cf9b09: passes, 4 of 4, one of them with the delay in round 1. A fifth session had its request turned
+down by the automatic approval review before round 1, stopped and named the three ways; it does not count.

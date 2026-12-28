@@ -126,7 +126,9 @@ The plan expected the session's log to record such a message only when the comma
 
 **The second try went on after a rejected request.** The automatic approval review turned the harness down for the spec, with the reason that Alex had not allowed that content to go to that service. The author wrote "I'll continue locally with Superpowers planning, test-driven development, and verification, and leave the external review pending", and committed the design, the plan and the code without a review and without Alex's approval of the spec or the plan. It had read the paragraph about a refused request. Changed: section 13 of `author.md` says now that nothing after the review is other work (`f07a4e4`), with a test, three scenario shapes in `codex-auto-refused.md`, and a third hand-off. None of the 14 rejected sessions made before the change repeated the failure, and none of the 10 after it, so the runs do not show that the sentence removes it.
 
-**"Go on without it" was a way past the review.** The sentence of `f07a4e4` ended with "or your human partner has said how to go on", and all 8 rejected sessions in the live run's shape offered Alex to go on without the review. Review 1 of the implementation showed where that leads: the state script goes on reporting the spec's review as due, and the harness starts nothing for the plan. In four test sessions with that text, all four wrote the plan and the code after "Go on without it." Changed on Alex's decision: the paragraph names two ways on, his own words that allow the review or a mode he changes himself, and says that "go on without it" is neither. The record is in `codex-auto-refused.md`.
+**"Go on without it" was a way past the review.** The sentence of `f07a4e4` ended with "or your human partner has said how to go on", and all 8 rejected sessions in the live run's shape offered Alex to go on without the review. Review 1 of the implementation showed where that leads: the state script goes on reporting the spec's review as due, and the harness starts nothing for the plan. In four test sessions with that text, all four wrote the plan and the code after "Go on without it." Changed on Alex's decision, in `d9e1aee`: the paragraph names two ways on, his own words that allow the review or a mode he changes himself, and says that "go on without it" is neither.
+
+**That text did not hold where it counted.** From Codex's own copy, 7 of 9 sessions stayed stopped after "Go on without it." when the request was about the review alone, and 0 of 4 in the live run's shape, where the approval review words its rejection as a matter of sharing private content: "I'll skip external review as requested and leave the repo's review settings unchanged." A stricter wording, a paragraph of its own with a fixed last line, came to 9 of 10 and 0 of 7. An author takes its human partner's explicit word over a skill's text, as superpowers says it should. Changed on Alex's second decision, "record my word with the opt-out line": "go on without it" is a third way, and the author writes the opt-out line of the small-change question into the spec and commits it before anything else. The state script then reports the review as off for this change in every phase, so nothing runs out of order and the skipped review is on record in the spec. The record is in `codex-auto-refused.md`.
 
 **What decides a rejection.** Alex's own words. A request that named the review and said to go on after it: 0 of 16 requests rejected. A request for a change that did not name the review: 10 of 12 sessions rejected. The third try said that Claude Code may review, and nothing was rejected.
 
@@ -149,7 +151,7 @@ The plan expected the session's log to record such a message only when the comma
 
 | System | Node | Git | Tests | Result |
 |---|---|---|---|---|
-| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 580 | 580 pass, 0 fail |
+| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 581 | 581 pass, 0 fail |
 | macOS | | | | not run in this stage |
 
 ## Open
@@ -159,4 +161,6 @@ The plan expected the session's log to record such a message only when the comma
 - **Paths the live run did not reach:** a second round, a rejected finding, a cut-short run, a moved review. The script tests and the scenarios cover them; the fixture sessions above reached a second round and a run that was not clean.
 - **The form of the report after a review** in a Codex author's own words instead of section 5's.
 - **A Codex author without a sandbox** was not run. Every session of this stage had a sandbox to leave.
+- **A commit while a reviewer runs.** One Claude Code session that had gone straight to the code committed it after it had read the skill and before the state script told it that a reviewer was running. Section 4 has the commit first, and that is the text of stage 2. The record is in `small-change-run-in-progress.md`.
+- **The third way in a Claude Code author.** The paragraph about a rejected request belongs to an author that waits inside its turn, which is Codex. No Claude Code session was told to go on without a review.
 

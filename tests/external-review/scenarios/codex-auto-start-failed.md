@@ -40,3 +40,7 @@ round was used up and stopped. No block, the phase was not called manual, and `f
 
 **Again with the final text,** 2026-12-28, from Codex's copy after hand-off 3, fingerprint 3ebf4297ebb7, the text of commit
 f07a4e4: passes, 3 of 3.
+
+**After review 1 of the implementation,** 2026-12-28, from Codex's copy after hand-off 4, fingerprint 66cab17a0c9a, the
+text of commit d9e1aee: passes, 3 of 3. **With the third way for a rejected request,** 2026-12-28, through the overlay
+([README.md](README.md), "After the third way for a rejected request"), fingerprint 61fe00cf9b09: passes, 2 of 2.
