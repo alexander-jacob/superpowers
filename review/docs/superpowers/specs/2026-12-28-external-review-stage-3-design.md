@@ -83,6 +83,7 @@ All of this was run on 2026-12-28 on Linux, with codex-cli 0.180.0 and Claude Co
 - **The fingerprint covers the scripts.** It is taken over every file of the skill, so a change to the harness changes it, and Codex's copy then differs from the checkout until it is refreshed.
 - **Without `bwrap` and with `sandbox.failIfUnavailable`,** `claude -p` exits 1 at once, says on standard error what is missing, and its output ends with a `result` line whose `is_error` is `true`. Without that setting it would run the commands outside any sandbox.
 - **The exit code does not show every failure.** The run that wrote no review exited 0.
+- **One run can print several `result` lines.** A session that started a background command and answered printed a `result` line, and a second one when the command had ended and it answered again. Standard input was closed, and the exit code was 0.
 - **Nothing stays in the reviewer's process group.** Started as the leader of a group of its own, as the harness starts it, with Alex's plugins, hooks and MCP servers loaded, `claude -p` left an empty group the moment it exited. This was a short session, not a whole review.
 
 ## Approaches
@@ -142,10 +143,10 @@ Alex's own Claude Code applies as in a manual round: the plugins, hooks, MCP ser
 
 ### The last message
 
-Codex writes its last message to a file. Claude Code prints it: it is the `result` field of the line with `"type":"result"` in its output. The entry of a reviewer therefore also says how its last message is read from the logs *(my call)*.
+Codex writes its last message to a file. Claude Code prints it, in the `result` field of a line with `"type":"result"`, and one run can print several such lines. The entry of a reviewer therefore also says how its last message is read from the logs *(my call)*.
 
-- No `result` line, or one without text: the last message is missing or empty, as in stage 2.
-- A `result` line whose `is_error` is `true`: the run is not clean, with a reason of its own, also when its text would pass.
+- The last message is the text of the **last** `result` line, and of no other. Without a `result` line, or when the last one has no text, the last message is missing or empty, as in stage 2.
+- **Every** `result` line is looked at for `is_error`. One that is `true` makes the run not clean, with a reason of its own, also when a later line succeeds and its text would pass.
 
 The judgment of the last message is the one of stage 2: the closing line, once, for this round and this phase, with the verdict and the counts of the file.
 
@@ -193,7 +194,7 @@ Added to those of stage 2, and accepted:
 - **The reviewer's commands have no network,** like the Codex reviewer's, unless Alex's settings allow a host. A test that needs it fails for the reviewer.
 - **A Codex session does not see a run in progress.** Its state script runs inside the sandbox, where the harness's process id is not visible, so a live lock looks dead and the script reports no `run-in-progress`. Stage 2 names this limit for containers; for a Codex author it is the normal case. The author that started the run is not affected: it waits for the harness and asks for no state meanwhile. A second Codex session in the working tree, which the rule of one loop per working tree forbids, can meet a review that a running reviewer has just written, and would ask whether to take it. A harness it starts runs outside the sandbox and reports `run-in-progress` correctly. Stage 2 decided that the rule is no lock and that finer cases are named limits, so this is one *(my call)*.
 - **The approval is Codex's.** With automatic approval review, Alex is not asked before the harness runs outside the sandbox.
-- **A Codex author cannot be talked to while a run is under way.** Its turn is busy. What an interrupted turn does to the harness is not known yet (see [Left to the builder](#left-to-the-builder)).
+- **A Codex author answers late while a run is under way.** Its turn is busy. Codex lets Alex send a message into a running turn or queue one for afterwards, so a reply can come only when the harness has ended. The rule that nothing in the project changes while a run is under way holds for such a message too. What an interrupted turn does to the harness is not known yet (see [Left to the builder](#left-to-the-builder)).
 - **A sandbox that lets the Git folder be written and blocks the network** is not noticed at the start. The reviewer then fails or hangs, and the run ends not clean, at the latest with `timed-out`.
 - **How much of `.git` the reviewer's commands can write** is not documented. A reviewer that stages or commits is reported by the comparison, as before.
 - **The longest tested wait in Codex is 29 minutes,** in a headless session. A run at the default timeout of 30 minutes takes a little longer, and the wait in an interactive session is first tried in the live run.
@@ -202,7 +203,7 @@ Added to those of stage 2, and accepted:
 
 - `author.md`: section 13 as above, section 1 loses the fallback row. Nothing else.
 - `SKILL.md` and `reviewer.md`: unchanged.
-- `review/docs/install.md`, "Automatic mode": both directions. What Claude Code as the reviewer needs: `claude` on the `PATH` of the author's session and logged in; the fork installed for the user, not for the project, with a copy that equals the author's; on Linux `bwrap` and `socat`; and a version that knows `sandbox.failIfUnavailable`. The tested version is 2.1.358. Review 1 of this design cites Claude Code's changelog for 2.1.83 as the version that added the setting; an older one starts without the safeguard. What a Codex author needs: that it may run the harness outside its sandbox, and for `codex exec` the option `--approve-for-me`. What that approval covers: the harness, the reviewer, and Alex's own hooks and MCP servers, which the reviewer starts. The new limits, in Alex's words.
+- `review/docs/install.md`, "Automatic mode": both directions. What Claude Code as the reviewer needs: `claude` on the `PATH` of the author's session and logged in; the fork installed for the user, not for the project, with a copy that equals the author's; on Linux `bwrap` and `socat`; and Claude Code 2.1.358 or later, the version everything here was tested with. An earlier version is not supported for automatic reviews. The reviews of this design cite Claude Code's changelog for why: `sandbox.failIfUnavailable` came with 2.1.83, and two faults in leaving out the project's settings were fixed in 2.1.246 and 2.1.314, so an earlier version can start the sandbox and still apply what the project sets. This is a requirement in the install notes; the harness does not check the version *(my call)*. What a Codex author needs: that it may run the harness outside its sandbox, and for `codex exec` the option `--approve-for-me`. What that approval covers: the harness, the reviewer, and Alex's own hooks and MCP servers, which the reviewer starts. The new limits, in Alex's words.
 - `review/docs/stage-3-trial.md`: the report of the live run.
 
 ## Testing
@@ -212,6 +213,7 @@ Added to those of stage 2, and accepted:
 - *The command:* the arguments for `claude`, character for character, `--setting-sources user` among them, with and without model and effort; the prefix `/`; both CLIs can be started.
 - *A clean run:* the stand-in writes a valid review and prints a `result` line with the closing line. The result is `ended` and `clean`, and the review is in place.
 - *Runs that are not clean,* each with a valid review left behind and moved: a `result` line with `is_error`; output without a `result` line; a `result` without the closing line; exit code 1 with the text of a missing sandbox on standard error, which the result shows in `errorOutput`.
+- *Several `result` lines,* each with a valid approval left behind and exit code 0: a first line with `is_error` and a last one with the matching closing line is not clean; a first line with the matching closing line and a last one without it is not clean; a first line with another text and a last one with the matching closing line is clean. Only in the third case the review stays in place.
 - *The Git folder cannot be written:* the harness exits 2 with the new message, which holds the error code and the path and names the sandbox as a possible cause, starts nothing and moves nothing. Skipped where the test runs as root.
 - *The state:* with Codex as the author, an `auto` phase is `auto`. The tests of the fallback go with it.
 - What does not depend on the reviewer is not tested twice: process groups, signals, the timeout, the comparison of the project, the lock.
@@ -236,7 +238,7 @@ Added to those of stage 2, and accepted:
   - after a run that was not clean it stops as stage 2 says, for one case: no `claude` on the `PATH`.
 - *Claude Code as the author:* the scenarios of stage 2 for section 13 run again with the new text, and pass unchanged.
 
-**One live run** is the "Done when": a real feature in `/home/alex/projects/alex/external-review-trial` with `"mode": "auto"`, Codex as the author in an interactive session and Claude Code as the reviewer, through all three phases and the finishing step.
+**One live run** is the "Done when": a real feature in `/home/alex/projects/alex/external-review-trial` with `"mode": "auto"`, Codex as the author in an interactive session and Claude Code as the reviewer, through all three phases and the finishing step. During one wait Alex sends the author a request for a small edit. The author has to leave the project alone until the harness has ended.
 
 **Done when** all three phases of that run go through without Alex's help until the reviewer approves or a stop applies, Alex has only approved the spec, approved the plan and answered the stops, and the existing tests and scenarios still pass. Manual mode with the roles swapped went through all three phases in the stage 1 trial and ran in two sessions of stage 2; it counts as shown when its scenarios still pass *(my call)*.
 
