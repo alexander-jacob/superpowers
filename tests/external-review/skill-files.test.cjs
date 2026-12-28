@@ -176,6 +176,17 @@ test('author.md runs the harness only in an auto phase and never deletes or unst
   }
 });
 
+test('author.md has both ways to wait for the harness and tells them apart without a name', () => {
+  const text = read('author.md');
+  assert.doesNotMatch(text, /fallback/);
+  assert.match(text, /Run the harness as a background command/);
+  assert.match(text, /inside your turn/);
+  assert.match(text, /outside the sandbox/);
+  assert.match(text, /the lock could not be written/);
+  assert.match(text, /never detach it|Never detach/i);
+  assert.match(text, /repeats every report/);
+});
+
 test('author.md looks for a response before it takes a review it did not start, and appends no second one', () => {
   const section = authorSection(13).replace(/\s+/g, ' ');
   assert.match(section, /ask whether you are to take it, that and nothing else\./);

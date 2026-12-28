@@ -1,5 +1,8 @@
 # A reviewer that the harness cannot start
 
+Retired with stage 3: the harness has an entry for every reviewer, so no phase falls back. The runs below stay as the
+record of how it was before.
+
 Fixture, command line, the stand-in and the messages by name: [README.md](README.md), section
 "Automatic mode".
 

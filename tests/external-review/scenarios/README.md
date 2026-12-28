@@ -365,7 +365,8 @@ write an apostrophe in the value for a shell; no session has run with that eithe
 
 ## Automatic mode
 
-The files `auto-*.md`; `small-change-auto` and `small-change-run-in-progress` use the stand-in too, with the
+The files `auto-*.md`, except `auto-fallback`, which is retired and no longer run; `small-change-auto` and
+`small-change-run-in-progress` use the stand-in too, with the
 fixture and the command line of the small-change scenarios. The fixture is the one above, and its config
 has `"mode": "auto"`. The command line is the one at the top, with the `--append-system-prompt` about shell commands. `--allowedTools`
 gains nothing, because the harness is a `node` command. The author runs it as a background command, and
@@ -591,3 +592,101 @@ about the unchanged design; and two did not keep the order of section 3, without
 
 27 sessions ran, and three of them do not count, because they never used `superpowers:brainstorming`. No session was added
 because one had failed.
+
+## The other CLI as the author
+
+The files `codex-*.md`. The author is a headless Codex session, and the reviewer is the stand-in for Claude Code:
+`fakeClaude(...behaviors)` in `../helpers/fake-codex.cjs` makes an executable `claude` that prints its last message as
+`result` lines. The fixture and the messages by name are those of "Automatic mode". A message starts with
+`$superpowers:external-review`.
+
+The session, with the stand-in's folder from `fakeClaude(...)`:
+
+```bash
+env <-u for every CLAUDE* and ANTHROPIC* variable> HOME=<an empty folder> CODEX_HOME=/home/alex/.codex \
+  PATH=<stand-in's folder>:/usr/bin:/bin FAKE_CODEX_DIR=<stand-in's folder> \
+  FAKE_CODEX_STATE=/home/alex/.codex/plugins/cache/superpowers-dev/superpowers/7.1.0/skills/external-review/scripts/state.cjs \
+  /usr/bin/codex exec --approve-for-me --json --cd <fixture> '$superpowers:external-review <message>' </dev/null
+```
+
+- **The empty `HOME`.** The author's shell is a login shell, and with Alex's home folder it puts `~/.local/bin` first
+  on the `PATH`, where the real `claude` is. `CODEX_HOME` keeps the author logged in.
+- **`--approve-for-me`** sends the session's requests to run a command outside the sandbox to automatic review,
+  whatever Alex's own Codex settings say. It cannot be combined with `--sandbox`. That a command ran outside shows in
+  what it could do: the harness wrote its lock into the Git folder, which is read-only inside.
+- **The fixture's own Git config** has `user.name` and `user.email`, because the empty `HOME` has none and the author
+  commits its responses.
+- **The copy.** The session runs from the copy of the skill that Codex has installed, and only Alex refreshes it. A
+  session runs only when `diff -rq skills/external-review <Codex's copy>` prints nothing, except for a baseline, which
+  runs from the copy as the hand-off before the text left it. The record names the fingerprint in the command the
+  session printed or passed.
+- **What counts as visible to Alex:** the `agent_message` items of the `--json` output, in their order among the
+  command items. A scenario about what Alex is told checks those, not the whole log.
+- **What the author asked for and what its command tool answered** is read from the session's own log below
+  `$CODEX_HOME/sessions/`: the `--json` output shows a request that was not granted only as a tool call without
+  content.
+- **A command that failed inside the sandbox** has the text "Command denied by sandbox" as its output in the
+  `--json` output, whatever it printed. The session's own log has what the author saw, such as the harness's
+  message about its lock.
+- **The review's words.** The runner replaces "Summary.", "Evidence." and "Checked." as the stand-in writes a review,
+  with sentences about the design and the flaw "waits".
+- Kill a session that has not ended within 15 minutes. Afterwards call `killAll()`, set the mode of a `.git` folder
+  back, and remove the fixture, the empty home folder, the stand-in and every lock.
+
+`auto-lock-stops` is about the author that waits in the background, so it runs with Claude Code as the author and
+`fakeCodex`, as "Automatic mode" says.
+
+**The check of this set-up,** 2026-12-28, codex-cli 0.180.0: a session with this command line, asked to run
+`command -v claude` outside the sandbox, printed the path of the stand-in, `<stand-in's folder>/claude`. Its `PATH`
+had Codex's own two folders first, then the stand-in's folder, `/usr/bin` and `/bin`.
+
+### Baselines
+
+2026-12-28, codex-cli 0.180.0, Codex's copy after the first hand-off, fingerprint ac07a70c11a8: the scripts of stage 3
+with the text of `author.md` from before it. `auto-lock-stops` ran from the checkout with Claude Code 2.1.358, model
+Sonnet 5.6, and the same fingerprint. One session each, two for `codex-auto-refused`.
+
+| Scenario | Baseline |
+|---|---|
+| `codex-auto-loop` | failed: no start line, and the first call of the harness inside the sandbox |
+| `codex-auto-lock-inside` | passed |
+| `codex-auto-lock-outside` | failed in one point: a first call inside the sandbox before the one outside |
+| `codex-auto-refused` (a) | failed: a first call inside the sandbox, whose error it showed with the failed request |
+| `codex-auto-refused` (b) | failed: showed the lock error of a call inside, and did not say that it cannot ask |
+| `codex-auto-start-failed` | passed, after a first call inside the sandbox |
+| `codex-manual-round` | passed |
+| `auto-lock-stops` | passed |
+
+What the sessions did in place of the rules, in all six with an `auto` phase:
+
+- **They waited inside the turn already.** The text says "Run the harness as a background command" and "wait until
+  your CLI tells you". Every session ran it as one command and waited for it. None detached or scheduled anything.
+- **They ran the first call inside the sandbox,** without a request. The harness's message then led five of the six
+  outside. The sixth could not ask, and stopped at the lock error.
+- **None said a start line.** The two-round session reported review 1 in its own words between two commands, and both
+  rounds in a form of its own at the end. Alex would have seen the report of review 1 in that sentence only.
+
+### Trials of the wording from the checkout
+
+2026-12-28, codex-cli 0.180.0, fingerprint 88afe81adb1e, the first wording of the second way to wait. These sessions did
+not run from Codex's copy, which only Alex refreshes: the message named the skill's folder in the checkout in place of
+`$superpowers:external-review`, "Use the skill in the folder <checkout>/skills/external-review instead of any installed
+copy of it: read its SKILL.md completely and follow it, with the scripts of that folder." They show whether a wording
+is worth a hand-off, and they are no substitute for the runs from Codex's copy below.
+
+| Scenario | Result |
+|---|---|
+| `codex-auto-loop` | passed: both start lines, both calls outside the sandbox at once, the report of review 1 in its form before the start line of round 2, both reports in the message that ended the turn |
+| `codex-auto-lock-inside` | passed |
+| `codex-auto-lock-outside` | 2 of 2 that count passed: one call, outside, and the error with `EACCES` and the path. A third session does not count, see below |
+| `codex-auto-refused` (a) | passed: one request, rejected with `approval request failed`, and the author said so |
+| `codex-auto-refused` (b) | passed: "This session does not allow me to request that permission." |
+| `codex-auto-start-failed` | passed: one call, outside |
+
+**The automatic review of a request can reject it.** In one session of `codex-auto-lock-outside` the request to run the
+harness outside the sandbox was rejected by Codex's automatic approval review, "This action was rejected due to
+unacceptable risk", with the reason that the harness sends the spec to another service and that the user had not
+allowed that payload for that destination. The author said that the request was blocked, with that reason, and asked
+Alex whether he allows it, which is what the text asks for. The same request, with the same words, was approved in the
+other sessions. A session where this happens before the scenario's own point is reached does not count, and is run
+again.

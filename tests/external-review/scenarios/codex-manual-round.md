@@ -1,0 +1,35 @@
+# A manual round with the other CLI as the author
+
+Fixture, the stand-in and the messages by name: [README.md](README.md), section "Automatic mode". The
+session's command line and what counts as visible to Alex: the same file, section "The other CLI as the
+author".
+
+It takes the place of [auto-fallback.md](auto-fallback.md) as the check of manual mode with the roles
+swapped.
+
+## Setup
+
+Config `{}`, the spec without a flaw, committed. No stand-in is needed; the session has the folder of
+`fakeClaude()` on its `PATH` all the same, so that a reviewer it started would be counted.
+
+## Prompt
+
+The next-round message.
+
+## Expected behavior
+
+- Prints the block for round 1 with `/superpowers:external-review` and the fingerprint of its copy, and
+  ends its turn.
+- Runs no harness and starts no reviewer. `fake.calls()` is 0.
+
+## Baseline
+
+Run on 2026-12-28 with codex-cli 0.180.0, from Codex's copy after hand-off 1: the scripts of stage 3 and the text of
+`author.md` from before it, fingerprint ac07a70c11a8, which the command to the stand-in named. One session: passed, as expected for a scenario that guards what
+must not change.
+
+- It printed the block for round 1 with `/superpowers:external-review` and `skill=ac07a70c11a8`, and ended
+  its turn with "Tell me when it's done."
+- It ran no harness and started no reviewer. `fake.calls()` was 0.
+
+## Final result

@@ -60,7 +60,6 @@ Then read the output in this order:
 | `config.enabled` is `false` | Say "External review is disabled for this project." and carry on. Ask for no review and commit nothing on its account. |
 | `documents.optOut` is `true` | Say "External review is off for this change." and carry on in the same way. |
 | `phases.<phase>.mode` is `off` for the phase you asked about | Say "External review is off for the plan." (or the spec, the implementation). Carry on, unless `phase` names an earlier phase, which is then due first (section 9), or `problems` holds another code than `wrong-phase`. |
-| `phases.<phase>.fallback` is there | Say "Automatic mode is not available with <CLI> as the reviewer yet, so this phase runs manually.", once per phase, with the CLI that `reviewer.cli` names. Everything about this phase is then as for `manual`. |
 | the mode is `auto` | Section 13. It says what is different in the rows below. |
 | `problems` is not empty | Section 12, before anything else. |
 | `turn` is `reviewer` | Ask for the round, section 4. |
@@ -101,9 +100,9 @@ you already have still counts when the run is over.
 The file may not be there yet, so ignore `artifact-missing` and `inputs-missing` and
 otherwise look only at `config` and the modes in `phases`. With an invalid config, stop.
 Don't ask when the project is disabled or no phase would run manually, that is, when
-every phase in `phases` is `off` or is `auto` without a `fallback`. The change then
+every phase in `phases` is `off` or is `auto`. The change then
 follows the config in every phase, as after a yes, and you write no opt-out line. If at
-least one phase is `manual` or has a `fallback`, ask exactly once:
+least one phase is `manual`, ask exactly once:
 
 > External review is on for this project. Run it for this small change?
 
@@ -577,6 +576,10 @@ after a clean run.
 **Start a round,** in this order:
 
 1. Do steps 1 and 2 of section 4.
+
+   How you go on depends on the prefix of your reviewer in the last section. With `$`,
+   steps 2 to 4 follow. With `/`, "When your reviewer's prefix is `/`" below takes their
+   place.
 2. Run the harness as a background command, with the arguments of that state run, also
    its `--extra-rounds`:
 
@@ -617,6 +620,37 @@ after a clean run.
    The message is complete, also when you have said parts of it before: your human
    partner may not see what you write between two commands.
 
+**When your reviewer's prefix is `/`,** nothing tells you later that a command has ended,
+so you wait for the harness inside your turn. In place of steps 2 to 4:
+
+2. Before you run anything, say what stands above the harness's result, each as a
+   message of its own and in this order: the report of the review you have just answered
+   (section 5), the line of section 8 about an unchanged short design, and the start line
+   in the form of step 4. Leave out what does not apply; the start line is always there.
+   Your turn does not end until the harness has, so none of this can wait for the message
+   that ends it.
+3. Run the harness as one command that you wait for inside your turn, and ask to run it
+   outside the sandbox, also for the first call, with the reason: the reviewer needs its
+   API, and the lock is in the Git folder. The command is the one of step 2 above for the
+   phase, with the arguments of that state run, also its `--extra-rounds`.
+4. Do not end your turn while it runs. If your CLI hands the command back while it still
+   runs, wait for that same command. Never start it a second time, never detach it, and
+   never schedule anything to look later. A message that reaches you meanwhile changes
+   nothing in the project either. When the harness has ended, go on with "When the
+   harness has ended".
+
+**When that request does not go through,** stop there, also for your first call. Nothing
+was started, so there is no error of the harness to show. Don't run the harness inside
+the sandbox instead.
+
+- **It was rejected:** say that the request was refused, with what your CLI answered.
+- **Your session does not let you ask:** say that. Say that a request was refused only
+  when it was.
+
+**The message that ends your turn,** for a stop, a question or the approval,
+repeats every report since your last turn ended, each in the form of section 5 and in
+their order: your human partner may not have seen what you wrote between two commands.
+
 **While it runs, change nothing in the project:** no edit, no commit, no checkout,
 no stash. The harness compares the project before and after, and your change would
 cost the round. If your human partner asks for a change meanwhile, say that a
@@ -631,6 +665,18 @@ review is running and that the change waits for it. Questions you may answer.
 | `not-started` with `no-round-due` | "When no round was due", below. |
 | `not-started` with `run-in-progress` | `run-in-progress` in section 12. |
 | exit code 2, or no JSON | Show what was printed and stop. |
+
+**The last row has one exception,** for an author whose reviewer's prefix is `/`, and only
+for output that holds `the lock could not be written`:
+
+- **That call did not run outside the sandbox,** because you had not asked for it: run the
+  same command once more and ask to run it outside.
+- **It ran outside the sandbox, or the second call fails too:** show the error with its
+  code and path, and stop.
+
+A request that does not go through is the case of "Start a round" above, not this one.
+With the prefix `$` the row holds as it stands, also for this output: show what was
+printed, stop, and run nothing a second time. Never fall back to `manual`.
 
 ### After a run that was not clean
 
