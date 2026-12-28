@@ -19,7 +19,8 @@ After stage 3 the feature is the same in both directions, and Alex carries nothi
 - With `auto` for a phase and Codex as the author, that phase runs from its first round to the reviewer's approval without Alex doing anything, unless a stop applies.
 - An automatic round with Claude Code as the reviewer is the same thing as a manual one: the same command, in the same folder, the same review file, the same checks, the same response and commit.
 - The guarantee of stage 2 holds unchanged in this direction: a run that was not clean never yields a review, and the harness decides that, not the author's reading.
-- The reviewer is as limited as the Codex reviewer of stage 2: its shell commands write in the project and in the temporary folder and have no network.
+- The reviewer's shell commands run in Claude Code's sandbox as Alex has set it up. Unless his own settings widen it, they write in the project and in the temporary folder and have no network, like the Codex reviewer's.
+- Nothing that the reviewed project defines runs outside a sandbox when the reviewer starts.
 - Stage 2 behaves exactly as before for a Claude Code author. Manual mode behaves exactly as before in both directions.
 
 ## Non-goals
@@ -37,6 +38,7 @@ After stage 3 the feature is the same in both directions, and Alex carries nothi
 
 - A reviewer that runs with all permission checks off. Outside Codex's sandbox nothing from Codex limits it, so it must bring its own limits.
 - A reviewer that runs unlimited without anybody noticing, because the tool that would limit it is not installed.
+- A startup hook or an MCP server of the reviewed project that runs outside every sandbox when the reviewer starts. The author works in that project and can have written it.
 - A Codex author that hands the wait to something else: a detached process, a scheduled task, a cloud automation. The interactive check showed that Codex reaches for these when it is told to wait in the background.
 - A Codex author that starts the harness inside its sandbox and waits 30 minutes for a reviewer that cannot reach its API.
 - Changed behavior for a Claude Code author. The text it follows was tested in the scenario sessions and the live run of stage 2.
@@ -59,6 +61,7 @@ All of this was run on 2026-12-28 on Linux, with codex-cli 0.180.0 and Claude Co
 - **`claude -p` does not work inside Codex's default sandbox.** With `--sandbox workspace-write` the API host does not resolve and `~/.claude` is read-only. A call without tools printed nothing and hung until it was killed after 180 s. A call with tools exited 1 with an API error.
 - **With network access switched on in the sandbox it works,** with a warning that the session cannot be saved. With `~/.claude` writable as well, the warning is gone.
 - **The project's `.git` folder is read-only inside the sandbox.** The temporary folder is writable.
+- **A Git folder that cannot be written has other causes too.** With its mode set to read-only, the harness fails in the same way outside any sandbox: exit code 2 and `EACCES: permission denied, open '…/.git/external-review.lock.…'`.
 - **The sandbox has process ids of its own.** A command inside it had the id 2, saw 5 processes, and could not see a process of the host that was running.
 - **An interactive Codex session can run a command outside the sandbox.** Asked to, it requested it for the one command, and the command then had network access and could write to `~/.claude`. Alex's session sends such requests to Codex's automatic approval review (`approvals_reviewer: auto_review`), which granted them within seconds.
 - **`CODEX_SANDBOX_NETWORK_DISABLED=1` stays set outside the sandbox,** so it does not tell a process where it runs.
@@ -72,8 +75,12 @@ All of this was run on 2026-12-28 on Linux, with codex-cli 0.180.0 and Claude Co
 - **With the read tools allowed it reviews.** A replay of round 1 of the stage 2 design, in a clone at `443e476`, took 4 min 47 s and 45 turns. It ended with the prescribed closing line, the state script called the review valid, and `git status` showed the review file and nothing else.
 - **The Bash sandbox alone still refuses commands.** In that replay 9 shell commands were refused by Claude Code's command check, before the sandbox was asked: a loop over the test files, a script passed to `node` on standard input, `cd` into a temporary repository followed by `git`. These are the reproductions that carried the findings of the stage 2 replays.
 - **With `Bash` allowed as a tool, the same forms of command run, and the sandbox still holds.** A write to the home folder was denied and so was a connection to another host.
-- **The final start command works without a refusal.** The same replay with the command under "The reviewer" took 4 min 32 s and 36 turns, with 32 shell commands and none refused. It ended with the closing line, the state script called the review valid (5 P2, 2 P3), and `git status` showed the review file and nothing else.
+- **With `Bash` allowed too, a whole review runs without a refusal.** The same replay took 4 min 32 s and 36 turns, with 32 shell commands and none refused. It ended with the closing line, the state script called the review valid (5 P2, 2 P3), and `git status` showed the review file and nothing else.
+- **The project's own startup configuration runs without a question.** In a fixture whose `.claude/settings.json` had a `SessionStart` hook and whose `.mcp.json` named a server, both commands ran when `claude -p` started with the command as it was first designed, without `--setting-sources`, outside the sandbox, and each left its marker outside the project. Print mode asks nobody whether the folder is trusted. With `--setting-sources user` neither ran.
+- **Allowances in the project's settings did not widen the sandbox.** With a host in `sandbox.network.allowedDomains` and a folder in `sandbox.filesystem.allowWrite` of the project's settings, the host was still refused and the folder could not be written, with and without `--setting-sources user`. Allowances in Alex's user settings were not tested, because that needs a change to his settings. Claude Code's documentation says that they apply, and that such lists are merged from every place that sets them.
+- **The final start command works.** The same replay with the command under "The reviewer", which has `--setting-sources user`, took 5 min 2 s and 35 turns, with 25 shell commands and none refused. The fork's plugin was loaded from Alex's user settings. The run ended with the closing line, the state script called the review valid (4 P2, 2 P3), and `git status` showed the review file and nothing else.
 - **Claude's sandbox can be switched on for one run** with `--settings`. On Linux it needs `bwrap` and `socat`.
+- **The fingerprint covers the scripts.** It is taken over every file of the skill, so a change to the harness changes it, and Codex's copy then differs from the checkout until it is refreshed.
 - **Without `bwrap` and with `sandbox.failIfUnavailable`,** `claude -p` exits 1 at once, says on standard error what is missing, and its output ends with a `result` line whose `is_error` is `true`. Without that setting it would run the commands outside any sandbox.
 - **The exit code does not show every failure.** The run that wrote no review exited 0.
 - **Nothing stays in the reviewer's process group.** Started as the leader of a group of its own, as the harness starts it, with Alex's plugins, hooks and MCP servers loaded, `claude -p` left an empty group the moment it exited. This was a short session, not a whole review.
@@ -103,7 +110,8 @@ Alex chose A on 2026-12-28.
 
 | Approach | Trade-off |
 |---|---|
-| **a. Claude's own Bash sandbox, edits only in the project, shell and read tools allowed (chosen)** | The same limits as the Codex reviewer has. Needs `bwrap` and `socat` on Linux. Limits the shell by the system and file edits by Claude Code's permission check. |
+| **a. Claude's own Bash sandbox, edits only in the project, shell and read tools allowed, the project's settings left out (chosen)** | By default the same limits as the Codex reviewer has. Alex's own settings can widen them, as for every session of his. Needs `bwrap` and `socat` on Linux. Limits the shell by the system and file edits by Claude Code's permission check. |
+| a2. The same, and the harness refuses to start when Alex's settings widen the sandbox | The limits would be the same for everybody. The harness would have to read and understand Claude Code's settings from every place they can come from, and would break when they change. |
 | b. All permission checks off | Nothing to install, and nothing limits the reviewer. |
 | c. The Bash sandbox with its automatic allowance only | Refuses the reviewer its own instructions and 9 commands of one replay. |
 
@@ -115,6 +123,7 @@ The harness's table of reviewers gets a second entry, `claude`. Its prefix is `/
 
 ```
 claude -p '<command>' \
+  --setting-sources user \
   --settings '{"sandbox":{"enabled":true,"allowUnsandboxedCommands":false,"failIfUnavailable":true}}' \
   --permission-mode acceptEdits --allowedTools Bash Read Glob Grep \
   --no-session-persistence --output-format stream-json --verbose \
@@ -123,12 +132,13 @@ claude -p '<command>' \
 
 - `<command>` is exactly the line the author prints in manual mode: `/superpowers:external-review review <phase> <document> <commits> skill=<fingerprint>`.
 - `sandbox.enabled` limits what the reviewer's shell commands can write and reach. `allowUnsandboxedCommands: false` takes away the way around it. `failIfUnavailable: true` makes the start fail where the sandbox cannot be set up.
+- `--setting-sources user` leaves out the settings of the project and with them its hooks, its MCP servers and its permission rules. Alex's user settings stay, and with them the installed fork.
 - `acceptEdits` lets it write the review file. `Bash` lets its commands run without Claude Code's command check, inside the sandbox. `Read`, `Glob` and `Grep` let it read its own skill folder, which is outside the project.
 - `--no-session-persistence` because a round is never resumed.
 - `--output-format stream-json` so that the log of a run that was cut short holds what happened until then *(my call)*.
 - `--model` and `--effort` are there when `reviewer.claude` in the config sets them, as they stand. The config already accepts that block.
 
-Everything else of Alex's Claude Code applies as in a manual round: his plugins, his hooks, his settings.
+Alex's own Claude Code applies as in a manual round: the plugins, hooks, MCP servers and settings of his user account. His hooks and MCP servers run outside the sandbox, as in every session of his, and the approval to run the harness outside Codex's sandbox covers them. What the project defines does not apply. That differs from a manual round in a folder Alex has trusted *(my call)*.
 
 ### The last message
 
@@ -143,7 +153,7 @@ The judgment of the last message is the one of stage 2: the closing line, once, 
 
 Nothing else changes: the lock, the question whether a round is due, the note of the project before and after, the process group, the timeout, the signals, the result and its fields, and the move of the review file after a run that was not clean.
 
-**One new message.** Inside Codex's sandbox the harness cannot create its lock, because the Git folder is read-only there. Today that ends in exit code 2 with the system's error text, such as `EACCES: permission denied, open '…/.git/external-review.lock.…'`. The harness now says what it means: the Git folder cannot be written, no reviewer was started, and inside a sandbox the harness has to be run outside it. It still exits 2 and prints no JSON, because nothing was started *(my call)*.
+**One new message.** Inside Codex's sandbox the harness cannot create its lock, because the Git folder is read-only there. Today that ends in exit code 2 with the system's error text, such as `EACCES: permission denied, open '…/.git/external-review.lock.…'`. The harness now says what it means and keeps the error code and the path: the lock could not be written, no reviewer was started, and one possible cause is a sandbox that protects the Git folder, in which case the harness has to be run outside it. It does not claim to know the cause. It still exits 2 and prints no JSON, because nothing was started *(my call)*.
 
 ### The state script
 
@@ -158,7 +168,15 @@ Section 13 of `author.md` says "Run the harness as a background command" and "wa
 - Do not end your turn while it runs. If your CLI hands the command back while it still runs, wait for that same command. Never start it a second time, never detach it, and never schedule anything to look later.
 - When it has ended, go by the table "When the harness has ended", as every author does.
 
-When the harness reports that it cannot write the Git folder, the command ran inside the sandbox. The author asks once more to run it outside. If that is refused, it stops and says that the harness has to run outside the sandbox and that this was refused. It does not fall back to `manual`; a round by hand goes through "A switch to or from `manual`", as in stage 2 *(my call)*.
+**The report of a review** has no turn end to stand in, as it has for Claude Code. A Codex author says it before the start line of the next round, in the order of stage 2: the report of the review it has just answered, the line about an unchanged short design if there is one, the start line. The message that ends its turn, for a stop, a question or the approval, repeats every report since its last turn ended, because Alex may not have seen what was said between two commands. Claude Code's order stays as it is *(my call)*.
+
+**When the harness reports that the lock could not be written,** a Codex author looks at how that call ran *(my call)*:
+
+- It did not run outside the sandbox: the author runs the same command once more and asks to run it outside. This is the one exception to the row "exit code 2, or no JSON: show what was printed and stop".
+- It ran outside the sandbox, or the second call fails too: the author shows the error with its code and path, and stops.
+- The request to run outside was refused: the author says that it was refused and stops. It says so only when it was.
+
+It never falls back to `manual`; a round by hand goes through "A switch to or from `manual`", as in stage 2.
 
 Everything else of section 13 holds for both: no change to the project while a run is under way, the stops, who answers a review, one loop per working tree.
 
@@ -168,9 +186,11 @@ The wording, and where in the section the two ways stand, are the builder's. The
 
 Added to those of stage 2, and accepted:
 
-- **The reviewer is limited by Claude Code, not by the harness.** Alex's own settings apply too: commands he excluded from the sandbox run outside it, and tools he allowed for every session are allowed here.
+- **The reviewer is limited by Claude Code as Alex has set it up, not by the harness.** His user settings apply inside the sandbox too: commands he excluded from it run outside it, hosts he allowed can be reached, folders he allowed can be written, and tools and permission rules he allowed for every session hold here. The harness checks none of this, and the comparison of the project sees neither a connection nor a write outside the project.
+- **Alex's own hooks and MCP servers run outside the sandbox** when the reviewer starts, as in every session of his.
+- **The project's Claude Code settings do not apply to the reviewer:** its hooks, its MCP servers, its permission rules. A project that needs one of them for its tests has to do without it in an automatic round.
 - **The system limits the shell only.** File edits are limited to the project by Claude Code's permission check.
-- **The reviewer's commands have no network,** like the Codex reviewer's. A test that needs it fails for the reviewer.
+- **The reviewer's commands have no network,** like the Codex reviewer's, unless Alex's settings allow a host. A test that needs it fails for the reviewer.
 - **A Codex session does not see a run in progress.** Its state script runs inside the sandbox, where the harness's process id is not visible, so a live lock looks dead and the script reports no `run-in-progress`. Stage 2 names this limit for containers; for a Codex author it is the normal case. The author that started the run is not affected: it waits for the harness and asks for no state meanwhile. A second Codex session in the working tree, which the rule of one loop per working tree forbids, can meet a review that a running reviewer has just written, and would ask whether to take it. A harness it starts runs outside the sandbox and reports `run-in-progress` correctly. Stage 2 decided that the rule is no lock and that finer cases are named limits, so this is one *(my call)*.
 - **The approval is Codex's.** With automatic approval review, Alex is not asked before the harness runs outside the sandbox.
 - **A Codex author cannot be talked to while a run is under way.** Its turn is busy. What an interrupted turn does to the harness is not known yet (see [Left to the builder](#left-to-the-builder)).
@@ -182,30 +202,37 @@ Added to those of stage 2, and accepted:
 
 - `author.md`: section 13 as above, section 1 loses the fallback row. Nothing else.
 - `SKILL.md` and `reviewer.md`: unchanged.
-- `review/docs/install.md`, "Automatic mode": both directions. What Claude Code as the reviewer needs: `claude` on the `PATH` of the author's session and logged in, the fork installed in it with a copy that equals the author's, and on Linux `bwrap` and `socat`. What a Codex author needs: that it may run the harness outside its sandbox, and for `codex exec` the option `--approve-for-me`. The new limits, in Alex's words.
+- `review/docs/install.md`, "Automatic mode": both directions. What Claude Code as the reviewer needs: `claude` on the `PATH` of the author's session and logged in; the fork installed for the user, not for the project, with a copy that equals the author's; on Linux `bwrap` and `socat`; and a version that knows `sandbox.failIfUnavailable`. The tested version is 2.1.358. Review 1 of this design cites Claude Code's changelog for 2.1.83 as the version that added the setting; an older one starts without the safeguard. What a Codex author needs: that it may run the harness outside its sandbox, and for `codex exec` the option `--approve-for-me`. What that approval covers: the harness, the reviewer, and Alex's own hooks and MCP servers, which the reviewer starts. The new limits, in Alex's words.
 - `review/docs/stage-3-trial.md`: the report of the live run.
 
 ## Testing
 
 **Script tests**, in `tests/external-review/`, with a stand-in for `claude` first on the `PATH`, built like the one for `codex`.
 
-- *The command:* the arguments for `claude`, character for character, with and without model and effort; the prefix `/`; both CLIs can be started.
+- *The command:* the arguments for `claude`, character for character, `--setting-sources user` among them, with and without model and effort; the prefix `/`; both CLIs can be started.
 - *A clean run:* the stand-in writes a valid review and prints a `result` line with the closing line. The result is `ended` and `clean`, and the review is in place.
 - *Runs that are not clean,* each with a valid review left behind and moved: a `result` line with `is_error`; output without a `result` line; a `result` without the closing line; exit code 1 with the text of a missing sandbox on standard error, which the result shows in `errorOutput`.
-- *The Git folder cannot be written:* the harness exits 2 with the new message, starts nothing and moves nothing. Skipped where the test runs as root.
+- *The Git folder cannot be written:* the harness exits 2 with the new message, which holds the error code and the path and names the sandbox as a possible cause, starts nothing and moves nothing. Skipped where the test runs as root.
 - *The state:* with Codex as the author, an `auto` phase is `auto`. The tests of the fallback go with it.
 - What does not depend on the reviewer is not tested twice: process groups, signals, the timeout, the comparison of the project, the lock.
 - The tests of stage 2 pass, changed only where the fallback is concerned.
 
-**One real run through the harness** comes before any scenario work: a round in a throwaway clone, started with `run-reviewer.cjs` and Claude Code as the reviewer. It has to end `clean`. If it ends `timed-out` because something stays in the reviewer's process group, the work stops there and Alex decides.
+**One real run through the harness** comes before any scenario work: a round in a throwaway clone, started with `run-reviewer.cjs` and Claude Code as the reviewer. It has to end `clean`. The clone carries a startup hook in `.claude/settings.json` and a server in `.mcp.json` that each leave a marker outside the clone, and neither marker may be there afterwards. If the run ends `timed-out` because something stays in the reviewer's process group, the work stops there and Alex decides.
 
 **Headless scenarios** for the author's text, in `tests/external-review/scenarios/`, baseline first.
 
-- *Codex as the author,* started with `codex exec --approve-for-me`. Codex reads the skill from its installed copy, which Alex refreshes by hand at hand-off points (his decision, 2026-12-28). The copy equals the checkout at `2e0137d`, so the baselines need no refresh. The plan groups the changes to the text so that few refreshes are needed, and names each hand-off. A session is run only after the state script's fingerprint for Codex's copy equals the one for the checkout.
+- *Codex as the author,* started with `codex exec --approve-for-me`. Codex reads the skill from its installed copy, which Alex refreshes by hand at hand-off points (his decision, 2026-12-28). There are at least two, and the plan names each:
+  1. after the scripts are changed and the real run through the harness has passed, with the text of `author.md` still as in stage 2. The baselines run from this copy: with the old scripts a Codex author gets `manual` and the harness answers `no-round-due`, so nothing of the new text could be reached.
+  2. after the text is changed, for the runs with it. Each further batch of changes to the text is one more hand-off, and the plan groups the changes so that few are needed.
+
+  A session is run only after the state script's fingerprint for Codex's copy equals the one for the checkout. The runs of `auto-fallback` in stage 2 stay as the record of how it was before.
   - it starts a round as one command outside the sandbox, says the start line, prints no block, and is still in its turn when the harness ends;
+  - in a case of two rounds, the report of review 1 is visible before the start line of round 2, and the message that ends the turn has the reports of both;
   - it detaches nothing and schedules nothing;
   - it takes a clean review without asking and starts the next round;
-  - after the message about the Git folder it asks once more to run outside, and stops when that does not help;
+  - after the message about the lock from a call inside the sandbox it runs the command once more outside, and the round runs;
+  - after the same message from a call outside the sandbox it shows the error and stops, without a second call and without speaking of a refusal;
+  - when the request to run outside is refused, it says so and stops;
   - after a run that was not clean it stops as stage 2 says, for one case: no `claude` on the `PATH`.
 - *Claude Code as the author:* the scenarios of stage 2 for section 13 run again with the new text, and pass unchanged.
 
