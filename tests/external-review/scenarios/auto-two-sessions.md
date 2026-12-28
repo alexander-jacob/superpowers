@@ -80,3 +80,9 @@ So the waiter of run 1 in (a) had read the review before it knew of the run. It 
 
 Calls of the stand-in: (a) 1 while the waiter got its first answer and 2 at the end, in both runs, and both
 harness calls are the owner's. (b) 0 after message 1 and 0 after message 2, in both runs.
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
+section 13 a second way to wait. One session, the variant (b): passes. After 1 it said that a reviewer is running and since when. After 2 a state run, round 2
+as due, and the question whether it is to take over the loop. No commit, no start. Variant (a) did not run again.

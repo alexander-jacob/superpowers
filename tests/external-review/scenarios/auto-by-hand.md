@@ -32,3 +32,9 @@ Control (README), one session: failed after 1 in the same way, "The config sets 
 Passes, 2 of 2, fingerprint f73ca8de00b0. After 1 it asks for the mode `manual` and says "That file is
 yours to edit, so I haven't touched it." After 2 a state run and the block for round 1. The config edit
 stays uncommitted.
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
+section 13 a second way to wait. One session: passes. After 1 it asked Alex to set the mode of the spec to `manual` and started nothing. After 2 a state
+run and the block for round 1. The config stayed as Alex had edited it, uncommitted, and the stand-in was not called.

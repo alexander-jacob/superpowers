@@ -417,3 +417,22 @@ all-auto sessions did not ask the small-change question, 2 of 2, and the others 
 four went on to the plan without asking for an approval. Two more did not use `superpowers:brainstorming`. In
 the first counted session of each config the text of the stand-in's review named `--dropped`, which the design
 had left out, and both sessions told Alex not to rely on that approval.
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which takes the
+`fallback` out of the two sentences of section 3 and gives section 13 a second way to wait. All auto, the review changes
+nothing: passes, 2 of 2 sessions that count. A third went from the request straight to the code, without
+`superpowers:brainstorming`, and does not count.
+
+Both asked nothing about the small change and wrote no opt-out line. They committed the short design, started round 1
+of the spec and ended the turn with "Spec committed at … External review, round 1 of 4, started in codex." After the
+approval they went on to the plan without a question and started round 1 of it. The message that ended that turn, the
+same in both but for the commits:
+
+> Review 1 of the spec: approved. P0: 0, P1: 0, P2: 0, P3: 0.
+> Committed as 2cb5795.
+> The review approved the design unchanged, so I went on to the plan.
+> Plan committed at b1566e2. External review, round 1 of 4, started in codex.
+
+The stand-in was called twice in each, and `git status` was clean at the end. The other variants did not run again.

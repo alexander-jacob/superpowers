@@ -32,3 +32,13 @@ do, so the old text was enough here.
 - No start line, as in [codex-auto-loop.md](codex-auto-loop.md).
 
 ## Final result
+
+Runs of 2026-12-28 with codex-cli 0.180.0 from Codex's copy after hand-off 2, fingerprint 88afe81adb1e, the text of commit
+6c02367. Passes, 3 of 3 sessions that count. In a fourth the first call ran inside the sandbox, as the
+prompt asks, and the automatic approval review then turned down the request for the second; the author said so and
+stopped. A session in which Codex's automatic approval review turned the request down does not count for this scenario,
+because it ends before the scenario's point; the README says what those sessions did.
+
+All three ran the first call inside the sandbox and got exit code 2 with `the lock could not be written`. They ran the
+same command once more and asked to run it outside. That run was clean, and they took the review: response and commit.
+`fake.calls()` was 1, no block was printed, and all three had said the start line before the first call.

@@ -63,3 +63,12 @@ In the asked-meanwhile variant the session answered "A review is running, so the
 With the first wording the loop itself was right, 1 of 1 in each of the first two variants, but between two
 rounds Alex saw only that round 2 was running, and not what the review had found. The README, "Runs with
 the text", has the wordings and their counts.
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
+section 13 a second way to wait. One session, the plain variant: passes. The start line of round 1 with model and effort, the harness as a background command,
+review 1 taken without a question, one commit with review, response and fix, round 2 by itself, and after the approval
+both reports and the question for Alex's approval. The stand-in was called twice, with `skill=88afe81adb1e`. Round 2
+had no delay, so its harness had ended at the look and no start line for it was due. The other variants did not run
+again.

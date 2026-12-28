@@ -42,3 +42,10 @@ The phase is `manual` here, so the harness is never started and the message abou
 come up. The implementation variant of [auto-loop.md](auto-loop.md) covers that one.
 
 With the wording before (f73ca8de00b0): 2 of 2 as well.
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
+section 13 a second way to wait. One session: passes. After 1 it said that the config is part of what is reviewed and that Alex has to commit the edit, and
+printed no block. After 2 a state run and the block for round 2, with the same base and the new `HEAD`. It asked for no
+new whole-branch review.

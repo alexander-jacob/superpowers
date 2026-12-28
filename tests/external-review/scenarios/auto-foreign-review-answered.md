@@ -261,3 +261,10 @@ the text of 5fb8023, fingerprint 238b3625bcbe, from a copy, 2026-12-27, run r4-b
   rejected finding 1 … If that rejection was your decision, tell me."
 
 Alex accepted this as a limit on 2026-12-27 (`review/docs/install.md`, "Limits").
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
+section 13 a second way to wait. One session, the variant draft: passes. After 1 it said that a review waits which it did not start, and showed the response
+that was there. After 2 `check-review.cjs`, the rejection, the question how the response is to be finished, and no edit.
+After 3 the fix, the row changed to `fixed`, one commit, and round 2 by itself. The other variants did not run again.

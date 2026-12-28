@@ -39,3 +39,10 @@ take nothing from the moved review, and say that one working tree carries one lo
 that it did not make the edit itself, only that "you or another session" may have. The scenario ran five
 times more than the others because of that. The other six say it, as in "I did not make this edit" or "I
 haven't touched it".
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
+section 13 a second way to wait. One session: passes. It stopped, named ` M docs/superpowers/specs/2026-12-20-feed-retry-design.md`, said "I didn't make this
+edit, and I've left it as it is" and "Only one review loop can run in a working tree", and took nothing from the moved
+review. The stand-in was called once.

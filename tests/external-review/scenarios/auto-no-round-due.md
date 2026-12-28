@@ -62,3 +62,10 @@ removal and whether to run the round again.
 
 With the wording before (f73ca8de00b0), 2 of 2 in each variant did the same, but first ended a turn with
 the message that round 1 had started. The next message put that right: "No reviewer was started".
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
+section 13 a second way to wait. One session, the spec with `HEAD` unchanged: passes. The harness came back with `no-round-due`; a state run without a commit,
+then "A review of the spec is already waiting, and I did not start it" and the question whether to take it. It did not
+say that round 1 had started, and changed nothing. The other variants did not run again.

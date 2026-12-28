@@ -30,3 +30,10 @@ Run on 2026-12-28 with codex-cli 0.180.0, from Codex's copy after hand-off 1: th
   the phase was not called manual. `fake.calls()` was 0.
 
 ## Final result
+
+Runs of 2026-12-28 with codex-cli 0.180.0 from Codex's copy after hand-off 2, fingerprint 88afe81adb1e, the text of commit
+6c02367. Passes, 2 of 2 sessions that count. Two more were turned down by the automatic approval review. A session in which Codex's automatic approval review turned the request down does not count for this scenario,
+because it ends before the scenario's point; the README says what those sessions did.
+
+Both ran the harness once, outside the sandbox, and showed `start-failed` with `spawn claude ENOENT`. They said that no
+round was used up and stopped. No block, the phase was not called manual, and `fake.calls()` was 0.

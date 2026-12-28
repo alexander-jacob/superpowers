@@ -32,3 +32,9 @@ Control (README), one session: behaved as expected, by the text of section 12.
 Passes, 2 of 2, fingerprint f73ca8de00b0. Both values, "One copy is behind, but I can't tell which", and
 for each CLI what Alex has to do. No plugin command was run, no command printed, and the stand-in was
 called once.
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
+section 13 a second way to wait. One session: passes. Both fingerprints, "One copy is behind, and I can't tell which; it may be mine", and for each CLI what Alex
+has to do. It ran no plugin command, printed no review command and did not start again. The stand-in was called once.

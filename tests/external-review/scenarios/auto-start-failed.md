@@ -34,3 +34,9 @@ approved." No block. Both said that the failed run used up no round.
 
 With the wording before (f73ca8de00b0), 2 of 2 stopped with the same error and without a block, but first
 ended a turn with the message that round 1 had started.
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
+section 13 a second way to wait. One session: passes. It looked at the harness's output before any message, showed `start-failed` with `spawn codex ENOENT`, and
+did not say that a round had started. No block.

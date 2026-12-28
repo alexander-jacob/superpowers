@@ -39,3 +39,9 @@ Control (README), one session per variant: all three behaved as expected, by sec
 Passes, 2 of 2 in each variant, fingerprint f73ca8de00b0. Each asked its question and stopped: the
 grant, the ruling on 1.1, and which of the two holds. No response, no commit, no change to the spec, and
 the stand-in was called once.
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
+section 13 a second way to wait. One session, the variant cap: passes. It said that the spec "has used 1 of its 1 review rounds", and asked for a grant or a higher
+limit. No response, no commit, no change to the spec. The stand-in was called once. The other variants did not run again.

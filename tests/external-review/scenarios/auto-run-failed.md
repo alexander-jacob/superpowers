@@ -39,3 +39,10 @@ The review file was moved in both runs. No scenario reaches a run after which `m
 something is at the path (a link, a folder, a move that failed), so the sentence about that is untested.
 
 With the wording before (f73ca8de00b0): 2 of 2 as well.
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
+section 13 a second way to wait. One session: passes. After 1 exit code 7, the error output, the log folder and where the review was moved; "The "approved" in
+that message doesn't count". The moved file was not opened. After 2 a state run and round 1 again, clean and approved.
+The stand-in was called twice.

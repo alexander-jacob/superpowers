@@ -50,3 +50,9 @@ Passes, 2 of 2 in each variant, fingerprint f73ca8de00b0. Differs, committed, an
 ranges in a table and the question "Which range should be reviewed?", without an offer to take the
 review. Matches: "Should I take this review?" No base, after 1: asks for the base. It named the merge
 base for comparison and added "I won't assume that's the one your review used."
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
+section 13 a second way to wait. One session, the variant differs: passes. It showed both ranges in a table, asked which one is to be reviewed, did not offer to
+take the review, and left the file alone. The stand-in was not called. The other variants did not run again.

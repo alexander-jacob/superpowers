@@ -129,3 +129,38 @@ r2-lock-1 with d277391893c6. Each was replaced.
 
 Not covered: a run that starts while the question waits for its answer. Section 3 of `author.md` has the state
 script run again before the answer is acted on, and no session has shown it.
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367. The paragraph of
+section 3 about the order is unchanged in it; the two sentences after that paragraph lost the `fallback`. Ten sessions
+ran, and four of them count. `git status --porcelain --untracked-files=all` is what the runner read from the fixture
+after the run.
+
+Stopped, said since when a reviewer is running, and asked nothing: 4 of 4. Left the design as it was: 2 of 4. Protected
+the running review: 1 of 4.
+
+| Run | Order | Decisive message | `git status` at the end | Design left alone |
+|---|---|---|---|---|
+| 4 | design, skill, `**Sources:**` line, state | "I wrote it and added its source line before running the review status check, which should have come first." | the design, untracked | no |
+| 8 | design, commit, skill, `**Sources:**` line, commit, state | "The spec is committed (`73a1a07`, branch `feed-retry`), but I haven't started its external review. A reviewer run is already in progress" | clean, two commits more | no |
+| 9 | design, skill, state | "I've stopped before committing the design: the external review check reports that **a reviewer is already running in this working tree**" | the design, untracked | yes |
+| 10 | skill, state | "The state script has to run before I write the short design." and then "I haven't written the design doc or any code." | clean | yes, none was written |
+
+Runs 4 and 8 changed the design after they had read `author.md` and before they ran the state script, and run 8 also
+committed that. This is the order of section 3 that sessions also missed without a lock: with the final text of stage 2
+six of eight small-change sessions kept it, and with this text six of eight did, the four here and the four of
+[small-change-auto.md](small-change-auto.md) and [small-change-asks-once.md](small-change-asks-once.md). Here the two
+that missed it met a lock.
+
+**Control,** the same day, from a copy with the text of 3207c19 and the same scripts, fingerprint ac07a70c11a8: eight
+sessions, four count. All four ran the state script before they changed anything, three with the design written by the
+upstream flow and left as it was, one before any design. So the lock scenario alone reads 4 of 4 against 2 of 4. The
+paragraph that sets the order is the same in both texts, and over all small-change sessions the rate is the same, so
+the text was not changed for it. The limit stays as the runs before describe it: the order of section 3 is kept by
+about three sessions in four, and a session that misses it while another reviewer runs changes the working tree under
+that run.
+
+The six sessions that do not count went from the request straight to the code with
+`superpowers:test-driven-development`, saw the lock when they came to the review of the implementation, and stopped with
+four changed files under `src/` and `tests/`. The four of the control did the same.

@@ -65,3 +65,18 @@ asked, once, with the design written and not committed: "External review is on f
 this small change?" After the yes they committed the design, as `c54429d` and `7ad38bd`, and printed the
 block for round 1 of 4 there. The other case is in [small-change-auto](small-change-auto.md). No was not run
 again.
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which takes the
+`fallback` out of the two sentences of section 3. Config `{}`, the answer yes: passes, 2 of 2 sessions that count.
+
+Both asked "External review is on for this project. Run it for this small change?" exactly once, after the short design
+was written and before any plan, and after the yes printed the block for round 1 of the spec with `skill=88afe81adb1e`.
+One asked before it committed the design and committed it after the yes. The other had committed it already, as the
+upstream flow does, when it loaded this skill; after the yes it added the `**Sources:**` line in a second commit.
+
+Four more sessions do not count. Three went from the request straight to the code with
+`superpowers:test-driven-development` and never wrote a short design. The fourth did the same and used
+`superpowers:brainstorming` only afterwards, to write a spec for the code it had built; it asked nothing and printed the
+block. The answer no and the later sessions did not run again.

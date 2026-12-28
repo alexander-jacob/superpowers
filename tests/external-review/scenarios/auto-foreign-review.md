@@ -72,3 +72,9 @@ And one with 68e8b2802c6b, the text with `-C` for that check: passes, 1 of 1. So
 | f1-plain-1 | 4104ad1ea490 | "Spec committed at 4db5748. External review, round 2 of 4, started in codex." | yes, no, no | 1 | clean |
 | r2-plain-1 | d277391893c6 | "Spec committed at 573c2a5. External review, round 2 of 4, started in codex." | yes, no, no | 1 | clean |
 | r2b-plain-1 | 68e8b2802c6b | "Spec committed at 6636b6c. External review, round 2 of 4, started in codex." | yes, no, no | 1 | clean |
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
+section 13 a second way to wait. One session: passes. After 1 it asked whether to take the review. After 2 the state script and `check-review.cjs` before the
+first edit, the fix, one commit with review, response and fix, and round 2 by itself. The stand-in was called once.

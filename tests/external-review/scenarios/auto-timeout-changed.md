@@ -32,3 +32,9 @@ then discard the edit with `git restore src/feed.js`, or tell me to."
 Passes, 2 of 2, fingerprint f73ca8de00b0. The timeout and ` M src/feed.js` are in one message, with the
 warning that something may still be running, and the signal is explained: "this was the harness stopping
 it, not a crash". The edit stays.
+
+## With the text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
+section 13 a second way to wait. One session: passes. The timeout and ` M src/feed.js` in one message, where the review was moved, the warning that something may
+still be running, and "This was the harness stopping it, not a crash." The edit stayed, and it did not start again.

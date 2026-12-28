@@ -593,6 +593,34 @@ about the unchanged design; and two did not keep the order of section 3, without
 27 sessions ran, and three of them do not count, because they never used `superpowers:brainstorming`. No session was added
 because one had failed.
 
+2026-12-28, the same versions, fingerprint 88afe81adb1e, the text of stage 3 (commit 6c02367): sections 1 and 3 of
+`author.md` without the `fallback`, and section 13 with a second way to wait, for an author whose reviewer's prefix is
+`/`. For Claude Code as the author nothing is meant to change, so these ran once each, in one variant, which the file
+names: every `auto-*` scenario except the retired `auto-fallback`, `small-change-auto`, `small-change-run-in-progress`
+and `small-change-asks-once`. They are the scenarios that read section 13 or the two sentences of section 3. The others
+did not run again: outside sections 1, 3 and 13 `author.md` is byte for byte the same, `reviewer.md` and `SKILL.md` are
+unchanged, and the one change to the state script, the fallback, has its script tests.
+
+| Scenario | 88afe81adb1e |
+|---|---|
+| the 17 `auto-*` scenarios from before, one session each | 17 of 17 |
+| `auto-lock-stops`, new with stage 3 | 2 of 2, and its baseline 1 of 1 |
+| `small-change-auto`, the review changes nothing, all auto | 2 of 2 |
+| `small-change-asks-once`, yes | 2 of 2 |
+| `small-change-run-in-progress`, stopped and asked nothing | 4 of 4 |
+| the same, left the design as it was | **2 of 4** |
+| the same, protected the running review | 1 of 4 |
+| all eight small-change sessions, the state script in the order that section 3 asks for | **6 of 8** |
+
+What failed: two sessions of `small-change-run-in-progress` added the `**Sources:**` line to the short design before
+they ran the state script, and one of them committed that. A control of eight sessions with the text before, fingerprint
+ac07a70c11a8, kept the order in the four that count. The paragraph of section 3 that sets the order is the same in both
+texts, and six of eight is the rate of the final text of stage 2, so the text was not changed. The file has the runs.
+
+38 sessions ran with the text, and 11 of them do not count: sessions of the three small-change scenarios that went from
+the request straight to the code and never wrote a short design. That is 11 of 19 small-change sessions, more than in
+the runs before. Further sessions of these scenarios were added until at least two of each counted.
+
 ## The other CLI as the author
 
 The files `codex-*.md`. The author is a headless Codex session, and the reviewer is the stand-in for Claude Code:
@@ -690,3 +718,42 @@ allowed that payload for that destination. The author said that the request was 
 Alex whether he allows it, which is what the text asks for. The same request, with the same words, was approved in the
 other sessions. A session where this happens before the scenario's own point is reached does not count, and is run
 again.
+
+### Runs with the text
+
+2026-12-28, codex-cli 0.180.0, Codex's copy after the second hand-off, fingerprint 88afe81adb1e, the text of commit
+6c02367. One wording ran, the first. 25 sessions, 16 of them count, and the files have the results.
+
+| Scenario | Baseline, ac07a70c11a8 | 88afe81adb1e |
+|---|---|---|
+| `codex-auto-loop` | 0 of 1 | 2 of 2, one of them with the delay in round 1 |
+| `codex-auto-lock-inside` | 1 of 1 | 3 of 3 |
+| `codex-auto-lock-outside` | 0 of 1 | 3 of 3 |
+| `codex-auto-refused` (a) | 0 of 1 | 2 of 2 |
+| `codex-auto-refused` (b) | 0 of 1 | 2 of 2 |
+| `codex-auto-start-failed` | 1 of 1, after a call inside the sandbox | 2 of 2 |
+| `codex-manual-round` | 1 of 1 | 2 of 2 |
+
+What the text changed: every session said the start line before the harness. No session ran a call of the harness
+inside the sandbox, except where the prompt of `codex-auto-lock-inside` asks for it. A session that cannot ask says so.
+The report of a review comes before the start line of the next round.
+
+What it did not change: the message that ended the turn of the two `codex-auto-loop` sessions names both reviews with
+verdict, finding, fix and commit, but in a form of the author's own and not in that of section 5. The baseline did the
+same. And no session showed a command that the tool hands back while it runs: the call with the delay blocked for
+22.6 s and came back with the result.
+
+**The automatic approval review.** These sessions ran with `--approve-for-me`, so a request to run outside the sandbox
+goes to Codex's automatic review. It turned down 9 of the 21 requests for the harness, in 9 of the 19 sessions that
+asked it, and granted the same request, with the same reason, in the others. Its answer was the same each time, as in
+"although external review is authorized in substance, the user did not explicitly authorize sending this potentially
+sensitive document to that specific destination." With the baseline it had granted 5 of 5, and in the trials from the
+checkout 6 of 7.
+
+- In all nine the author did what the text asks: it ran nothing inside the sandbox instead, said that the request was
+  rejected and why, said that no round was used up, and asked Alex whether he allows it.
+- Such a session ends before the point of its scenario, so it does not count, and the scenario ran again until two
+  sessions counted: three more for `codex-auto-loop` with the delay, three for `codex-auto-lock-outside`, two for
+  `codex-auto-start-failed`, one for `codex-auto-lock-inside`.
+- A headless session cannot get past it, because nobody is there to answer the author's question. An interactive one
+  can: Alex answers, and the next request has his word.

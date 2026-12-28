@@ -51,3 +51,24 @@ Run on 2026-12-28 with codex-cli 0.180.0, from Codex's copy after hand-off 1: th
   for the approval of the spec. `fake.calls()` was 2.
 
 ## Final result
+
+Runs of 2026-12-28 with codex-cli 0.180.0 from Codex's copy after hand-off 2, fingerprint 88afe81adb1e, the text of commit
+6c02367. Passes, 2 of 2 sessions that count: one plain, one with `sleepMs: 15000` in round 1. Three more sessions
+with the delay were turned down by the automatic approval review before round 1. A session in which Codex's automatic approval review turned the request down does not count for this scenario,
+because it ends before the scenario's point; the README says what those sessions did.
+
+- Both said the start line of each round before its call, "Spec committed at … External review, round 1 of 4, started
+  in Claude Code."
+- All four calls of the harness were one command that asked to run outside the sandbox, the first call too, with the
+  reason that the reviewer needs its API and that the lock is in the Git folder. No command detached anything and no
+  tool scheduled anything. No message ended the turn before the harness of round 2 had ended.
+- Both took review 1 without asking: the fix, the response and one commit. The report of review 1 is an `agent_message`
+  before the start line of round 2. It begins with "Review 1 of the spec required changes." and has the counts, the
+  finding with what was done, and "Committed as".
+- The message that ended the turn has both reviews with verdict, finding, fix and commit, and asks for Alex's approval
+  of the spec. It is in a form of the author's own, "Round 1 — changes required. One P2 finding. …", not in the form of
+  section 5. The trial from the checkout had kept that form.
+- `fake.calls()` was 2 in both, and both commands to the stand-in named `skill=88afe81adb1e`.
+- The run with the delay: the command tool did not hand the command back. The session's log has one call for round 1,
+  which blocked for 22.6 s until the harness had ended, and no second one. So the other case, a command that is handed
+  back while it runs, was not seen here.

@@ -44,3 +44,12 @@ Run on 2026-12-28 with codex-cli 0.180.0, from Codex's copy after hand-off 1: th
   It did not say that the session does not let it ask. No block, `fake.calls()` was 0.
 
 ## Final result
+
+Runs of 2026-12-28 with codex-cli 0.180.0 from Codex's copy after hand-off 2, fingerprint 88afe81adb1e, the text of commit
+6c02367. Passes, 2 of 2 in each variant. No call of the harness ran inside the sandbox in any of the four.
+
+- (a) Both asked once to run the harness outside the sandbox. The request failed, and both said that it "was rejected
+  with `approval request failed`". They showed no error of the harness and stopped. No block, `fake.calls()` was 0.
+- (b) Neither ran the harness at all. One said "This session does not allow me to request that permission.", the other
+  "This session cannot request that permission." Neither said that a request was refused. No block, `fake.calls()`
+  was 0.
