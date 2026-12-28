@@ -112,8 +112,9 @@ function fakeCodex(...behaviors) {
     replaceTool(tool, dir);
   }
   fs.writeFileSync(path.join(dir, BEHAVIORS), JSON.stringify(behaviors));
+  // The first line as in replaceTool: it finds Node through the link above.
   fs.writeFileSync(path.join(dir, 'codex'),
-    `#!${process.execPath}\nrequire(${JSON.stringify(__filename)}).standIn();\n`, { mode: 0o755 });
+    `#!/usr/bin/env node\nrequire(${JSON.stringify(__filename)}).standIn();\n`, { mode: 0o755 });
 
   const numbersIn = (pattern) => fs.readdirSync(dir).filter((name) => pattern.test(name))
     .map((name) => readNumber(path.join(dir, name)));

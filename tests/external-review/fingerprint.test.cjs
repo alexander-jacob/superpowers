@@ -508,7 +508,10 @@ const CHANGED = 'state.cjs: the skill folder cannot be used: the skill changed w
 function gitThatMoves(t, next, file) {
   const bin = tempFolder(t);
   const git = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
-  fs.writeFileSync(path.join(bin, 'git'), `#!${process.execPath}
+  // Node is found through this link: its own path in the first line would not do for a
+  // path with a space.
+  fs.symlinkSync(process.execPath, path.join(bin, 'node'));
+  fs.writeFileSync(path.join(bin, 'git'), `#!/usr/bin/env node
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 const next = ${JSON.stringify(next)};

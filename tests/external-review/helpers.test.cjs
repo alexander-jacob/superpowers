@@ -71,7 +71,10 @@ function callerWithReviewer(t, tmpdirName, tools = TOOLS) {
   const [bin, tmpdir, calls] = ['bin', tmpdirName, 'calls'].map((name) => path.join(parent, name));
   for (const dir of [bin, tmpdir]) fs.mkdirSync(dir);
   for (const tool of tools) linkTool(tool, bin);
-  fs.writeFileSync(path.join(bin, 'codex'), `#!${process.execPath}
+  // Node is found through this link: its own path in the first line would not do for a
+  // path with a space.
+  fs.symlinkSync(process.execPath, path.join(bin, 'node'));
+  fs.writeFileSync(path.join(bin, 'codex'), `#!/usr/bin/env node
     require('node:fs').appendFileSync(${JSON.stringify(calls)}, JSON.stringify(process.argv.slice(2)) + '\\n');
     process.exit(42);
   `, { mode: 0o755 });
