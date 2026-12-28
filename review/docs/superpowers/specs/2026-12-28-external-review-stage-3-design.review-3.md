@@ -51,3 +51,4 @@ A note for the plan could point to the existing table in `skills/external-review
 | 2 | fixed | "What the author does" says that `author.md` names no CLI before "Command prefixes", that the test stays, and that section 13 tells the two ways apart through that table, for example by the reviewer's prefix. |
 
 keeps: spec (wording only: the list of what goes with the fallback now names the two mentions of the field in section 3 of author.md, which the removal of the field already implied)
+keeps: spec (a corrected finding and its sentence for install.md, no change to what is built: a headless Codex session can leave the sandbox whenever its approval requests go to automatic review, which holds in the setup here without --approve-for-me too; a probe for the plan showed it. The scripts, the author text, the tests and the scenarios stay as designed)
