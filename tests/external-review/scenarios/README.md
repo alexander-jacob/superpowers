@@ -757,3 +757,11 @@ checkout 6 of 7.
   `codex-auto-start-failed`, one for `codex-auto-lock-inside`.
 - A headless session cannot get past it, because nobody is there to answer the author's question. An interactive one
   can: Alex answers, and the next request has his word.
+
+### After the live run
+
+2026-12-28. The live run showed an author that went on with the plan and the code after the automatic approval
+review had rejected the harness. [codex-auto-refused.md](codex-auto-refused.md), "The task goes on after the review",
+has the three shapes that were made for it, their baseline and the sentence that was added to section 13. The
+fingerprint with it is 3ebf4297ebb7.
+

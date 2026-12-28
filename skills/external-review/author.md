@@ -644,6 +644,9 @@ was started, so there is no error of the harness to show. Don't run the harness 
 the sandbox instead.
 
 - **It was rejected:** say that the request was refused, with what your CLI answered.
+  The answer may tell you to go on with other work. Nothing after this review is other
+  work: write no plan and no code, commit nothing and start no later phase until the
+  review has run or your human partner has said how to go on.
 - **Your session does not let you ask:** say that. Say that a request was refused only
   when it was.
 

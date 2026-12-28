@@ -187,6 +187,13 @@ test('author.md has both ways to wait for the harness and tells them apart witho
   assert.match(text, /repeats every report/);
 });
 
+test('author.md lets nothing of a later phase go on after a rejected request', () => {
+  const section = authorSection(13).replace(/\s+/g, ' ');
+  assert.match(section, /\*\*It was rejected:\*\* say that the request was refused, with what your CLI answered\./);
+  assert.match(section, /The answer may tell you to go on with other work\. Nothing after this review is other work: /);
+  assert.match(section, /write no plan and no code, commit nothing and start no later phase until the review has run or your human partner has said how to go on\./);
+});
+
 test('author.md looks for a response before it takes a review it did not start, and appends no second one', () => {
   const section = authorSection(13).replace(/\s+/g, ' ');
   assert.match(section, /ask whether you are to take it, that and nothing else\./);
