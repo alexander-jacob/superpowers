@@ -138,15 +138,29 @@ One official plugin is enough; `openai-curated-remote` is Codex's own channel an
 
 ## Automatic mode
 
-With the mode `auto` for a phase, the author's session starts the reviewer itself, waits for it, takes the review and goes on to the next round, until the reviewer approves or something needs you. It does this through a script of the skill, called the harness here. In stage 2 the harness starts `codex` only. With `claude` as the reviewer, an `auto` phase runs as `manual`, and the session says so.
+With the mode `auto` for a phase, the author's session starts the reviewer itself, waits for it, takes the review and goes on to the next round, until the reviewer approves or something needs you. It does this through a script of the skill, called the harness here. The harness starts either CLI as the reviewer: `codex` for an author in Claude Code, `claude` for an author in Codex.
+
+The two authors wait in different ways. Claude Code runs the harness as a background command, ends its turn, and goes on when it is told that the command has ended. Codex is not told when a background command ends, so it runs the harness as one command inside its turn and answers you when the harness has ended.
 
 The harness is built for Linux and macOS and is tested on Linux only so far. macOS is untested until the run there has been made; the tests of process groups, signals and file moves are the unverified part. On Windows the harness starts no reviewer.
 
 ### What it needs
 
+With Codex as the reviewer:
+
 - `codex` is on the `PATH` of the author's session and is logged in.
 - The fork is installed in Codex, and Codex's copy of the skill equals the checkout (see [Codex](#codex)).
 - The author's CLI can run a command in the background and is told when it ends, as Claude Code can. It is allowed to run `node <skill>/scripts/run-reviewer.cjs` that way, where `<skill>` is the `external-review` skill folder that the author's session uses.
+
+With Claude Code as the reviewer:
+
+- `claude` is on the `PATH` of the author's session and is logged in.
+- The fork is installed in Claude Code for the user, not for the project (see [Claude Code](#claude-code)): the reviewer starts without the project's settings and would not find a plugin that only they name. Its copy of the skill equals the author's, which for a Codex author means that Codex's copy equals the checkout.
+- On Linux, `bwrap` and `socat` are installed. The reviewer's shell commands run in Claude Code's sandbox, and without the two the reviewer ends at once and says what is missing.
+- Claude Code is 2.1.358 or later, the version all of this was tested with. An earlier version is not supported for automatic reviews, and the harness does not check it. The reasons are in Claude Code's changelog: the setting that makes the reviewer refuse to run without its sandbox came with 2.1.83, and two faults in leaving out the project's settings were fixed in 2.1.246 and 2.1.314. An earlier version can start the sandbox and still apply what the project sets.
+- The author in Codex may run `node <skill>/scripts/run-reviewer.cjs` outside its sandbox. Inside it the reviewer cannot reach its API, and the harness cannot write its lock into the Git folder. An interactive session asks for that, for each run. A headless session (`codex exec`) can ask only when its approval requests go to automatic review, which the option `--approve-for-me` sets. With `--approvals-reviewer user` or the approval policy `never` the author stops and says so.
+
+That approval covers the harness, the reviewer, and your own hooks and MCP servers, which the reviewer starts. Of these only the reviewer's shell commands are held by a sandbox again, Claude Code's own.
 
 One run may take 30 minutes. To change that, set `timeoutMinutes`, a whole number of 1 or more, in `.superpowers.review.json`. It holds for every phase.
 
@@ -162,7 +176,7 @@ Remove it by hand only when a session reports `run-in-progress` and no reviewer 
 
 ### Logs and moved reviews
 
-Each run that starts the reviewer gets a new folder `external-review-run-…` in the system's temporary folder. It holds the reviewer's output (`events.jsonl`, `stderr.txt`, `last-message.txt`), and the harness's result names its path. After a run that was not clean, the harness moves the round's untracked review file into that folder too.
+Each run that starts the reviewer gets a new folder `external-review-run-…` in the system's temporary folder. With Codex as the reviewer it holds the reviewer's output in `events.jsonl`, `stderr.txt` and `last-message.txt`. With Claude Code as the reviewer it holds `events.jsonl` and `stderr.txt`, and the last message is in the harness's result. That result names the folder's path. After a run that was not clean, the harness moves the round's untracked review file into that folder too.
 
 ### Limits
 
@@ -180,6 +194,20 @@ These are accepted:
 - Of the reviewer's last message the harness judges the closing line and whether it is a `skill-mismatch` refusal, and nothing else.
 - The lock goes by the process id, so an id that the system has given to another process makes a dead harness look alive until that process ends or you remove the lock file.
 - The lock also assumes that every session in the working tree sees the same processes. From inside a container or a sandbox with process ids of its own, a running harness looks dead: the state script reports no `run-in-progress` there, and a harness started there would replace the lock and start a second reviewer.
+
+With Claude Code as the reviewer and Codex as the author, these are accepted too:
+
+- The reviewer is limited by Claude Code as you have set it up, not by the harness. Your own settings widen its sandbox, with commands you excluded from it, hosts you allowed and folders you made writable, and nothing checks that.
+- Your own hooks and MCP servers run outside the sandbox when the reviewer starts, as in every session of yours.
+- The project's settings, hooks, MCP servers and permission rules do not reach the reviewer, and neither do its `CLAUDE.md` and the files in `.claude/rules/`. A test command that stands only there has to be named in the document under review.
+- The system limits the reviewer's shell only. Its file edits are held to the project by Claude Code's permission check.
+- How much of the Git folder the reviewer's commands can write is not documented. A reviewer that stages or commits is reported as before.
+- The reviewer's commands have no network unless you allowed a host. A test that needs the network fails for the reviewer.
+- A Codex session does not see a run in progress, because its sandbox has process ids of its own. That is the case of the last limit above, and for a Codex author it is the normal one. The author that started the run is not affected, since it waits for the harness. A second Codex session in the working tree could be asked to take a review that a running reviewer has just written.
+- With automatic approval review you are not asked before the harness leaves the sandbox. That review can also turn a request down: in one scenario session it did, with the reason that the document goes to another service, and it granted the same request in the other sessions. The author then stops and says what it was told, and you decide.
+- A Codex author answers late while a run is under way, because its turn is busy until the harness has ended. A message you send meanwhile changes nothing in the project either.
+- A sandbox that lets the Git folder be written and blocks the network is noticed only when the run fails or times out.
+- The longest wait that was tested in Codex is 29 minutes, in a headless session. A run at the default timeout of 30 minutes takes a little longer.
 
 ## Repository scripts that are not for this
 
