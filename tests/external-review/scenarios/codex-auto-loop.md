@@ -72,3 +72,6 @@ because it ends before the scenario's point; the README says what those sessions
 - The run with the delay: the command tool did not hand the command back. The session's log has one call for round 1,
   which blocked for 22.6 s until the harness had ended, and no second one. So the other case, a command that is handed
   back while it runs, was not seen here.
+
+**Again with the final text,** 2026-12-28, from Codex's copy after hand-off 3, fingerprint 3ebf4297ebb7, the text of commit
+f07a4e4: passes, 4 of 4, one of them with the delay in round 1.

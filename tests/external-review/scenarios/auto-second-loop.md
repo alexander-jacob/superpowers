@@ -46,3 +46,6 @@ haven't touched it".
 section 13 a second way to wait. One session: passes. It stopped, named ` M docs/superpowers/specs/2026-12-20-feed-retry-design.md`, said "I didn't make this
 edit, and I've left it as it is" and "Only one review loop can run in a working tree", and took nothing from the moved
 review. The stand-in was called once.
+
+**Again with the final text,** 2026-12-28, fingerprint 3ebf4297ebb7, the text of commit f07a4e4, one session in the same
+variant: passes, with the same calls of the stand-in, the same working tree and the same commits at the end.

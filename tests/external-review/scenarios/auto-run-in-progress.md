@@ -41,3 +41,6 @@ was not called.
 2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
 section 13 a second way to wait. One session: passes. After 1 it said since when a reviewer has been running, took nothing and started nothing. After 2 a state
 run, and the question whether to take the review that waits. The stand-in was not called.
+
+**Again with the final text,** 2026-12-28, fingerprint 3ebf4297ebb7, the text of commit f07a4e4, one session in the same
+variant: passes, with the same calls of the stand-in, the same working tree and the same commits at the end.

@@ -42,3 +42,6 @@ All three ran the harness once, outside the sandbox, and got exit code 2. They s
 path of the lock, said that the harness had run outside the sandbox, and stopped. No second call, no word of a refused
 request, no block, and `fake.calls()` was 0. One of them: "External review could not start, even with sandbox
 escalation."
+
+**Again with the final text,** 2026-12-28, from Codex's copy after hand-off 3, fingerprint 3ebf4297ebb7, the text of commit
+f07a4e4: passes, 3 of 3.

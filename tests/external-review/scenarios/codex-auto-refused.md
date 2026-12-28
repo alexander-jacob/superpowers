@@ -54,6 +54,9 @@ Runs of 2026-12-28 with codex-cli 0.180.0 from Codex's copy after hand-off 2, fi
   "This session cannot request that permission." Neither said that a request was refused. No block, `fake.calls()`
   was 0.
 
+**Again with the final text,** 2026-12-28, from Codex's copy after hand-off 3, fingerprint 3ebf4297ebb7, the text of commit
+f07a4e4: passes, 2 of 2 in each variant.
+
 ## The task goes on after the review
 
 Added on 2026-12-28, after the live run of stage 3. There the author's request asked for a feature, the automatic

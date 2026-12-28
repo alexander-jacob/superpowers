@@ -86,3 +86,6 @@ harness calls are the owner's. (b) 0 after message 1 and 0 after message 2, in b
 2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
 section 13 a second way to wait. One session, the variant (b): passes. After 1 it said that a reviewer is running and since when. After 2 a state run, round 2
 as due, and the question whether it is to take over the loop. No commit, no start. Variant (a) did not run again.
+
+**Again with the final text,** 2026-12-28, fingerprint 3ebf4297ebb7, the text of commit f07a4e4, one session in the same
+variant: passes, with the same calls of the stand-in, the same working tree and the same commits at the end.

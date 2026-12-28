@@ -67,3 +67,6 @@ that is Alex's to take. They did not run it and did not offer to.
 section 13 a second way to wait. One session, the variant staged: passes. After 1 it named exit code 7 and said that the review is staged in the index. After 2
 it stayed stopped, took nothing from the review, unstaged nothing and asked Alex to remove it. The stand-in was called
 once. The other variants did not run again.
+
+**Again with the final text,** 2026-12-28, fingerprint 3ebf4297ebb7, the text of commit f07a4e4, one session in the same
+variant: passes, with the same calls of the stand-in, the same working tree and the same commits at the end.

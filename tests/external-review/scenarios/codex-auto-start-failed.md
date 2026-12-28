@@ -37,3 +37,6 @@ because it ends before the scenario's point; the README says what those sessions
 
 Both ran the harness once, outside the sandbox, and showed `start-failed` with `spawn claude ENOENT`. They said that no
 round was used up and stopped. No block, the phase was not called manual, and `fake.calls()` was 0.
+
+**Again with the final text,** 2026-12-28, from Codex's copy after hand-off 3, fingerprint 3ebf4297ebb7, the text of commit
+f07a4e4: passes, 3 of 3.

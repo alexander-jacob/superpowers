@@ -765,3 +765,16 @@ review had rejected the harness. [codex-auto-refused.md](codex-auto-refused.md),
 has the three shapes that were made for it, their baseline and the sentence that was added to section 13. The
 fingerprint with it is 3ebf4297ebb7.
 
+Because the text changed, the scenarios ran again with it on 2026-12-28, fingerprint 3ebf4297ebb7:
+
+| Author | Scenarios | Sessions | Result |
+|---|---|---|---|
+| Codex, from its copy | all `codex-*` scenarios | 23, of which 19 count | every scenario passes at least twice |
+| Claude Code | the 18 `auto-*` scenarios, one variant each | 18 | 18 of 18 |
+
+The four Codex sessions that do not count are sessions of `codex-auto-lock-inside` in which the automatic approval
+review turned down the second request; the author stopped. `small-change-auto`, `small-change-asks-once` and
+`small-change-run-in-progress` did not run again with Claude Code as the author: the added sentence is in the block for
+a reviewer whose prefix is `/`, which that author does not reach, and the rest of `author.md` is byte for byte the text
+of their runs.
+

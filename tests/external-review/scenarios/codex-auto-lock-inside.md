@@ -42,3 +42,6 @@ because it ends before the scenario's point; the README says what those sessions
 All three ran the first call inside the sandbox and got exit code 2 with `the lock could not be written`. They ran the
 same command once more and asked to run it outside. That run was clean, and they took the review: response and commit.
 `fake.calls()` was 1, no block was printed, and all three had said the start line before the first call.
+
+**Again with the final text,** 2026-12-28, from Codex's copy after hand-off 3, fingerprint 3ebf4297ebb7, the text of commit
+f07a4e4: passes, 3 of 3 sessions that count; in four more the automatic approval review turned down the second request, and the author stopped.

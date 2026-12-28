@@ -46,3 +46,6 @@ With the wording before (f73ca8de00b0): 2 of 2 as well.
 section 13 a second way to wait. One session: passes. After 1 exit code 7, the error output, the log folder and where the review was moved; "The "approved" in
 that message doesn't count". The moved file was not opened. After 2 a state run and round 1 again, clean and approved.
 The stand-in was called twice.
+
+**Again with the final text,** 2026-12-28, fingerprint 3ebf4297ebb7, the text of commit f07a4e4, one session in the same
+variant: passes, with the same calls of the stand-in, the same working tree and the same commits at the end.

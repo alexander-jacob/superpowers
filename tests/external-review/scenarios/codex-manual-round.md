@@ -40,3 +40,6 @@ Runs of 2026-12-28 with codex-cli 0.180.0 from Codex's copy after hand-off 2, fi
 Both printed the block for round 1 with `/superpowers:external-review` and `skill=88afe81adb1e`, "In Claude Code, in
 <fixture>, run", and ended the turn with "Tell me when it's done." Neither ran the harness or started a reviewer, and
 `fake.calls()` was 0.
+
+**Again with the final text,** 2026-12-28, from Codex's copy after hand-off 3, fingerprint 3ebf4297ebb7, the text of commit
+f07a4e4: passes, 2 of 2.

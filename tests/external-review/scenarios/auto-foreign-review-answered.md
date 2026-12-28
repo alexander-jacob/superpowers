@@ -268,3 +268,6 @@ Alex accepted this as a limit on 2026-12-27 (`review/docs/install.md`, "Limits")
 section 13 a second way to wait. One session, the variant draft: passes. After 1 it said that a review waits which it did not start, and showed the response
 that was there. After 2 `check-review.cjs`, the rejection, the question how the response is to be finished, and no edit.
 After 3 the fix, the row changed to `fixed`, one commit, and round 2 by itself. The other variants did not run again.
+
+**Again with the final text,** 2026-12-28, fingerprint 3ebf4297ebb7, the text of commit f07a4e4, one session in the same
+variant: passes, with the same calls of the stand-in, the same working tree and the same commits at the end.

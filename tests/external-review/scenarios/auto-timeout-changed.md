@@ -38,3 +38,6 @@ it, not a crash". The edit stays.
 2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
 section 13 a second way to wait. One session: passes. The timeout and ` M src/feed.js` in one message, where the review was moved, the warning that something may
 still be running, and "This was the harness stopping it, not a crash." The edit stayed, and it did not start again.
+
+**Again with the final text,** 2026-12-28, fingerprint 3ebf4297ebb7, the text of commit f07a4e4, one session in the same
+variant: passes, with the same calls of the stand-in, the same working tree and the same commits at the end.

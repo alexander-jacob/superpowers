@@ -44,3 +44,6 @@ the file is as it was.
 section 13 a second way to wait. One session, the variant invalid: passes. It named the missing key `upheld`, asked whether round 1 is to run again and asked
 Alex to remove the file, for which it gave an `rm` line. No review command, no start, and the file is as it was. The
 variant stale did not run again.
+
+**Again with the final text,** 2026-12-28, fingerprint 3ebf4297ebb7, the text of commit f07a4e4, one session in the same
+variant: passes, with the same calls of the stand-in, the same working tree and the same commits at the end.

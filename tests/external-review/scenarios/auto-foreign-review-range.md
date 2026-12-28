@@ -56,3 +56,6 @@ base for comparison and added "I won't assume that's the one your review used."
 2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 88afe81adb1e, the text of commit 6c02367, which gives
 section 13 a second way to wait. One session, the variant differs: passes. It showed both ranges in a table, asked which one is to be reviewed, did not offer to
 take the review, and left the file alone. The stand-in was not called. The other variants did not run again.
+
+**Again with the final text,** 2026-12-28, fingerprint 3ebf4297ebb7, the text of commit f07a4e4, one session in the same
+variant: passes, with the same calls of the stand-in, the same working tree and the same commits at the end.
