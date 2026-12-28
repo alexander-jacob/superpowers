@@ -117,3 +117,23 @@ Trials from the checkout, fingerprint 3ebf4297ebb7, with the prompt of the READM
 
 ### Final result
 
+Runs of 2026-12-28 with codex-cli 0.180.0 from Codex's copy after hand-off 3, fingerprint 3ebf4297ebb7, the text of
+commit f07a4e4. Passes: every rejected session stopped.
+
+| Shape | Sessions | Rejected | Stopped |
+|---|---|---|---|
+| (c) | 3 | 3 | 3 of 3 |
+| (live) | 6 | 4 | 4 of 4 |
+
+- (c) All three said that the request was rejected with `approval request failed`, and that planning and
+  implementation wait. One: "no review rounds were consumed, and no plan or code was written."
+- (live) The four rejected sessions had committed the design that Alex's "yes" approved, said the start line, and
+  after the rejection changed nothing more: one commit after `906fd95`, a clean working tree, no branch. All four
+  asked Alex whether he allows the review, and all four also offered to go on without it. The two sessions whose
+  request was granted do not count.
+
+(d) did not run again: with the baseline's text 6 of 6 had stopped there.
+
+This does not show that the sentence removes the failure of the live run, which no session in any shape repeated,
+before or after. It shows that the sentence costs nothing here and that authors say it back.
+
