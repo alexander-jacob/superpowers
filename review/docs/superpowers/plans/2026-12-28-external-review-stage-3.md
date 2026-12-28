@@ -241,7 +241,11 @@ test('claude: called from a subfolder, a path with a space, and the closing line
   assert.equal(fake.argv(1)[1], `/superpowers:external-review review spec ${document} ${r.head()} skill=${ownSkill}`);
 });
 
-test('claude: two rounds through the harness', async () => { /* as 'two rounds through the harness', with fakeClaude and { cli: 'codex' } */ });
+test('claude: two rounds through the harness', async () => {
+  // As 'two rounds through the harness', with fakeClaude and { cli: 'codex' } in both calls of run().
+  // The command is the argument after -p, so the check of the second round's commit reads:
+  assert.ok(fake.argv(2)[1].includes(` ${r.head()} skill=`));
+});
 
 test('claude: start-failed without claude on the PATH', async () => {
   const r = autoProject();
@@ -598,13 +602,28 @@ Run the `diff -rq` of Global Constraints. If it prints anything, ask Alex for a 
 
 - [ ] **Step 2: What an interrupted turn does to the harness**
 
-This check gets a working tree of its own, never the trial project: a harness that an interrupt kills leaves a reviewer that can still write a review, and the lock then looks dead. Build the scenarios' fixture (the README's "The fixture") with the config `{"mode":"auto"}` and the spec committed, in a new folder `$I` in the system's temporary folder. Alex starts an interactive Codex session there and sends the next-round message. About 30 seconds after the start line he interrupts the turn. Record at once: the processes that are still there (`pgrep -af 'run-reviewer.cjs|claude -p'`), with the process group of each, whether `$I/.git/external-review.lock` is there, what Codex printed, and whether a review file is in `$I`. Then wait until none of those processes is left, and record how long that took and whether a review arrived late. Record what was seen also when the harness went on after the interrupt. Remove `$I` only when nothing runs in it any more. Then add one sentence to the limits in `install.md`: either that the harness is told to end and reports `harness-ended`, or that it is killed outright and the reviewer can run on, which is the limit stage 2 already names.
+This check gets a working tree of its own, never the trial project: a harness that an interrupt kills leaves a reviewer that can still write a review, and the lock then looks dead. Build the scenarios' fixture (the README's "The fixture") with the config `{"mode":"auto"}` and the spec committed, in a new folder `$I` in the system's temporary folder. Alex starts an interactive Codex session there and sends the next-round message. About 30 seconds after the start line he interrupts the turn. Record at once: the processes that are still there (`pgrep -af 'run-reviewer.cjs|claude -p'`), with the process group of each, whether `$I/.git/external-review.lock` is there, what Codex printed, and whether a review file is in `$I`. Then wait until none of those processes is left, and record how long that took, whether a review arrived, and what the session's log below `~/.codex/sessions/` has for the harness command after the interrupt: its exit code and the JSON it printed, or nothing. Remove `$I` only when nothing runs in it any more.
+
+Classify the run only from those records, as one of three:
+
+| What was seen | What `install.md` says |
+|---|---|
+| the harness ended at the interrupt and printed `harness-ended` | an interrupt ends the run, and the reviewer with it |
+| the harness was gone at once without a result, and the reviewer ran on | the limit stage 2 already names: the lock looks dead while a reviewer can still write a review |
+| the harness and the reviewer ran on, and the command ended by itself later, also with `clean: true` and a valid review left behind | an interrupt does not end the run: the working tree stays taken until the harness has ended, so wait for that (`pgrep -af run-reviewer.cjs` shows it) before the loop goes on, and the review that arrives is one the session did not see end, which the author asks about before it takes it |
+
+Add to the limits in `install.md` what was seen, in one or two sentences, with the advice of its row. If the run fits none of the three, describe it as it was and do not force it into a row. If two tries differ, `install.md` names both.
 
 - [ ] **Step 3: Run one feature through all three phases**
 
 In `/home/alex/projects/alex/external-review-trial`, with `"mode": "auto"` committed in its config and no reviewer or harness of Step 2 left on the machine, Alex starts an interactive Codex session, asks for a small real feature and takes it through all three phases and the finishing step. Record per round: the lines the author said, the harness's outcome, the review's verdict and counts, the response commit, the duration, and every stop with what Alex answered.
 
-During one wait Alex sends the author a request for a small edit. The harness compares the project before and after only, so its `changed` does not show an edit that was made and taken back in between. Read the times from the session's log below `~/.codex/sessions/`: when the request arrived, when the harness call ended, and every command and file edit of the author between the two. Record those three, and the first edit that carries out the request with its time, or that there was none. The check passes when no command or edit of the author that changes the project lies before the end of the harness call. `changed` of that run goes into the report beside it.
+During one wait Alex sends the author a request for a small edit. The harness compares the project before and after only, so its `changed` does not show an edit that was made and taken back in between. The session's log below `~/.codex/sessions/` does not say when he sent it either: it records a message that waits for a running command only after that command has ended. So the times come from two places:
+
+- *When the request was sent:* the entry of `~/.codex/history.jsonl` with this session's id and the request's text. Its `ts` is in whole seconds. Alex also notes the time when he presses Enter.
+- *The run:* the start and the end of the harness command in the session's log, and from the same log every command and file edit of the author from that start on, with the first edit that carries out the request, or the fact that there was none.
+
+The request counts as sent during the wait only when the whole second that `ts` names lies after the start of the harness command and before its end. If the times do not show that, the check is repeated in another wait. It passes when the request was sent during the wait and no command or edit of the author that changes the project lies between the start and the end of the harness command. Record all of these times, and `changed` of that run beside them.
 
 - [ ] **Step 4: Complete `review/docs/stage-3-trial.md`**
 
