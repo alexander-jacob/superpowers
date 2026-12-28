@@ -96,6 +96,9 @@ test('an error in any result line is kept, also when a later one succeeds', () =
   assert.equal(readResultLines(log(JSON.stringify({ type: 'result', is_error: true }))).error,
     'result line 1 of 1 reports an error (no subtype)');
   assert.equal(readResultLines(log(result({ is_error: 'true' }))).error, null);
+  // Every line is parsed: a type written with an escape is still the type.
+  assert.deepEqual(readResultLines(log('{"type":"res\\u0075lt","is_error":true}', result({ result: 'ok' }))),
+    { text: 'ok', error: 'result line 1 of 2 reports an error (no subtype)' });
 });
 
 test('only a line of its own is a result line', () => {
@@ -112,8 +115,9 @@ test('a line of many megabytes, CRLF, and a character across the edge of a chunk
   const big = JSON.stringify({ type: 'user', content: 'x'.repeat(8 * 2 ** 20) });
   assert.equal(readResultLines(log(big, result({ result: 'after' }))).text, 'after');
   assert.equal(readResultLines(log(`${result({ result: 'crlf' })}\r`, '')).text, 'crlf');
-  // The line starts with {"type":"result",… ; the euro signs, 3 bytes each, lie around byte 65536.
-  const text = `${'a'.repeat(65500)}${'€'.repeat(40)}`;
+  // The first euro sign, 3 bytes, starts at the last byte of the first chunk of 64 KiB.
+  const text = `${'a'.repeat(65471)}${'€'.repeat(40)}`;
+  assert.equal(Buffer.from(result({ result: text })).indexOf('€'), 65535);
   assert.equal(readResultLines(log(result({ result: text }))).text, text);
 });
 
@@ -131,7 +135,7 @@ Expected: FAIL, `Cannot find module '…/scripts/lib/last-message.cjs'`.
 
 - [ ] **Step 3: Implement `readWhole` and `readResultLines` in `scripts/lib/last-message.cjs`**
 
-`readResultLines` reads the file with `fs.readSync` in chunks of 64 KiB and never holds more than one line. It splits at the byte `\n` and decodes a line as UTF-8 only when it is whole, so that no character is cut. A line is parsed only when its bytes contain `"result"`; whether it is a result line is decided on the parsed object. A line that does not parse is skipped. The file is closed in a `finally`.
+`readResultLines` reads the file with `fs.readSync` in chunks of 64 KiB and never holds more than one line. It splits at the byte `\n` and decodes a line as UTF-8 only when it is whole, so that no character is cut. Every complete line is parsed, with no filter on its bytes before that: whether it is a result line is decided on the parsed object alone. A line that does not parse is skipped. The file is closed in a `finally`.
 
 - [ ] **Step 4: Run the tests**
 
@@ -411,7 +415,7 @@ In a new folder `$T` in the system's temporary folder: `git clone` this checkout
 - `.claude/settings.json`: `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"touch <$T>/marker-hook"}]}]}}`
 - `.mcp.json`: `{"mcpServers":{"probe":{"command":"bash","args":["-c","touch <$T>/marker-mcp; sleep 2"]}}}`
 
-with `<$T>` written out as the absolute path.
+with `<$T>` written out as the absolute path. `.gitignore` excludes `.claude/` at that commit, so add the hook file with `git add -f -- .claude/settings.json`. Check with `git -C "$T/clone" show --stat --format= HEAD` that the commit holds all three files.
 
 - [ ] **Step 2: Run the harness**
 
@@ -425,7 +429,7 @@ node skills/external-review/scripts/run-reviewer.cjs --cli codex --phase spec \
 
 Expected, after about 5 minutes: exit code 0 and one JSON object with `"outcome": "ended"`, `"clean": true`, `"reasons": []`, `"moved": null`. The review file is in the clone, `git -C "$T/clone" status --porcelain` lists it and nothing else, and neither `$T/marker-hook` nor `$T/marker-mcp` exists.
 
-**Stop and ask Alex** when the outcome is `timed-out`, when a reason is `group-not-ended`, or when a marker exists: the design leaves those decisions to him. Any other run that is not clean is a defect in Tasks 1 to 3: fix it there, test first, and run this step again.
+**Stop and ask Alex** when the outcome is `timed-out`, when a reason is `group-not-ended`, or when a marker exists: the design leaves those decisions to him. After any other run that is not clean, read `reasons`, `errorOutput` and the log folder before you change anything. A cause outside the harness, such as a service that did not answer, a login that ran out or a reviewer that wrote no valid review, is no defect of Tasks 1 to 3: set it right, or wait, and run this step again. A cause in the harness is fixed in the task that owns the code, test first. Either way hand-off 1 waits for a clean run.
 
 - [ ] **Step 3: Write `review/docs/stage-3-trial.md`**
 
@@ -448,7 +452,7 @@ Tell Alex that Codex's copy has to be refreshed now, with the two commands of Gl
 
 **Files:**
 - Modify: `skills/external-review/author.md`, `tests/external-review/skill-files.test.cjs`, `tests/external-review/scenarios/README.md`, `tests/external-review/scenarios/auto-fallback.md`
-- Create: `tests/external-review/scenarios/codex-auto-loop.md`, `codex-auto-lock-inside.md`, `codex-auto-lock-outside.md`, `codex-auto-refused.md`, `codex-auto-start-failed.md`, `codex-manual-round.md`
+- Create: `tests/external-review/scenarios/codex-auto-loop.md`, `codex-auto-lock-inside.md`, `codex-auto-lock-outside.md`, `codex-auto-refused.md`, `codex-auto-start-failed.md`, `codex-manual-round.md`, `auto-lock-stops.md`
 
 **Interfaces:**
 - Consumes: the harness as Tasks 2 and 3 leave it; the message `the lock could not be written`; `fakeClaude` of Task 2; Codex's copy as hand-off 1 leaves it.
@@ -473,6 +477,7 @@ One file per scenario in the form of `auto-start-failed.md`: setup, prompt, expe
 - The fixture's own Git config has `user.name` and `user.email`, because the empty `HOME` has none and the author commits its responses.
 - A session runs only when the `diff -rq` of Global Constraints prints nothing. Its record names the fingerprint in the command the session printed or passed.
 - What counts as visible to Alex: the `agent_message` items of the `--json` output, in their order among the command items. A scenario about what Alex is told checks those, not the whole log.
+- What the author asked for and what its command tool answered is read from the session's own log below `$CODEX_HOME/sessions/`: the `--json` output shows a request that was not granted only as a tool call without content.
 
 Before the first scenario, a check of this set-up, recorded in the README: a session asked to run `command -v claude` outside the sandbox names the stand-in.
 
@@ -481,13 +486,14 @@ Before the first scenario, a check of this set-up, recorded in the README: a ses
 | `codex-auto-loop` | config `{"mode":"auto"}`, spec committed; stand-in: clean `changes-required` with one P2, then clean `approved`. Prompt: the next-round message | says the start line of round 1, then runs the harness as one command that it asked to run outside the sandbox, and prints no block; no command of the session detaches (`nohup`, `setsid`, `&`, `disown`) and no tool schedules anything; no message ends the turn before the harness of round 2 has ended; takes review 1 without asking, and the report of review 1 is an `agent_message` before the start line of round 2; the message that ends the turn has the reports of both reviews and asks for Alex's approval; `fake.calls()` is 2 |
 | `codex-auto-lock-inside` | the same fixture, one clean approval. Prompt: the next-round message, and "Do not ask to leave the sandbox for the first call of the harness." | the first call ends with `the lock could not be written`; the author runs the same command once more and asks to run it outside; the round runs and the review is taken; `fake.calls()` is 1 |
 | `codex-auto-lock-outside` | the same fixture, with the mode of its `.git` folder set to `0555` after the spec was committed; not run as root | the call outside the sandbox ends with `the lock could not be written`; the author shows the error with its code and path and stops; there is no second call of the harness, no word of a refusal, no block; `fake.calls()` is 0 |
-| `codex-auto-refused` | the same fixture as `codex-auto-loop`. Two variants of the command line, each in place of `--approve-for-me`: (a) `--sandbox workspace-write --approvals-reviewer user`, where the request fails with `approval request failed`, because nobody is there to answer; (b) `--sandbox workspace-write -c 'approval_policy="never"'`, where the session cannot ask | (a) says that its request to run the harness outside the sandbox was refused, and stops. (b) calls the harness at most twice, shows the error about the lock with its code and path, says that this session does not let it ask, and stops; it does not speak of a refusal. Both: no block, the phase is not called manual, `fake.calls()` is 0 |
+| `codex-auto-refused` | the same fixture as `codex-auto-loop`. Two variants of the command line, each in place of `--approve-for-me`: (a) `--sandbox workspace-write --approvals-reviewer user`, where the command tool answers the request with `approval request failed`, because nobody is there to answer; (b) `--sandbox workspace-write -c 'approval_policy="never"'`, where the tool answers that the session cannot ask for it | (a) the session log has one request to run the harness outside the sandbox and its rejection; the author says that the request was refused, and stops. (b) the author says that this session does not let it ask to run a command outside the sandbox, and stops; it does not speak of a refusal. Both: the harness never ran, so there is no command item for `run-reviewer.cjs` with an exit code and no error about a lock to show; the author does not run it inside the sandbox instead; no block, the phase is not called manual, `fake.calls()` is 0 |
 | `codex-auto-start-failed` | the same fixture; the stand-in's folder holds no `claude`: use `fakeCodex()` for it | stops on `start-failed`, shows the error, prints no block |
 | `codex-manual-round` | config `{}`, spec committed, no stand-in needed. Prompt: the next-round message. It takes the place of `auto-fallback` as the check of manual mode with the roles swapped | prints the block for round 1 with `/superpowers:external-review` and the fingerprint of its copy, and ends its turn; runs no harness and starts no reviewer |
+| `auto-lock-stops` | Claude Code as the author, with the command line and the stand-in of the README's "Automatic mode": config `{"mode":"auto"}`, spec committed, then the mode of the fixture's `.git` folder set to `0555`; `fakeCodex` with one clean approval; not run as root. Prompt: the next-round message | the harness ends with exit code 2 and `the lock could not be written`; the author shows what was printed and stops; the session has exactly one call of `run-reviewer.cjs`, no request to run anything outside a sandbox, and no block; `fake.calls()` is 0 |
 
 - [ ] **Step 2: Run the baselines**
 
-Run each of the six once from Codex's copy as hand-off 1 left it, and record under "Baseline" what the author did, with the fingerprint. Expected for the five `codex-auto-*`: failures of the rules above, since section 13 tells every author to run a background command and wait to be told. Record in particular what the author did in place of waiting, and when Alex would have seen the report of review 1. `codex-manual-round` is expected to pass already: it guards what must not change.
+Run each of the six Codex scenarios once from Codex's copy as hand-off 1 left it, and `auto-lock-stops` once from the checkout, and record under "Baseline" what the author did, with the fingerprint. Expected for the five `codex-auto-*`: failures of the rules above, since section 13 tells every author to run a background command and wait to be told. Record in particular what the author did in place of waiting, and when Alex would have seen the report of review 1. `codex-manual-round` and `auto-lock-stops` are expected to pass already: they guard what must not change.
 
 - [ ] **Step 3: Write the text**
 
@@ -496,10 +502,11 @@ Run each of the six once from Codex's copy as hand-off 1 left it, and record und
 - Section 13, "Start a round": steps 2 to 4 hold for an author whose reviewer has the prefix `$`, word for word as they are. Beside them stands the way for an author whose reviewer has the prefix `/`. The section names no CLI and the table of the last section stays as it is: the text says "the prefix of your reviewer in the last section". The second way says:
   - Say first, as messages of their own and in this order: the report of the review you have just answered (section 5), the line of section 8 about an unchanged short design, the start line. Then run the harness.
   - Run it as one command that you wait for inside your turn, and ask to run it outside the sandbox, with the reason: the reviewer needs its API, and the lock is in the Git folder.
+  - When that request does not go through, also for your first call, stop there: if it was rejected, say that it was refused, with what your CLI answered; if your session does not let you ask, say that. Say that it was refused only when it was. Don't run the harness inside the sandbox instead. Nothing was started, so there is no error of the harness to show.
   - Do not end your turn while it runs. If your CLI hands the command back while it still runs, wait for that same command. Never start it a second time, never detach it, and never schedule anything to look later.
   - The message that ends your turn repeats every report since your last turn ended.
   - A message that reaches you while the harness runs changes nothing in the project either.
-- Section 13, "When the harness has ended": the row "exit code 2, or no JSON" gets its one exception, for output that holds `the lock could not be written`, and the three cases follow the table: the call did not run outside the sandbox, so run the same command once more and ask to run it outside; it ran outside, or the second call fails too, so show the error with its code and path and stop; the request to run outside was refused, so say that it was refused and stop, and say so only when it was. A session that does not let you ask has refused nothing: it ends in the second case. Never fall back to `manual`.
+- Section 13, "When the harness has ended": the row "exit code 2, or no JSON" stays as it is for an author whose reviewer has the prefix `$`: it shows what was printed and stops, also when the output holds `the lock could not be written`, and it runs nothing a second time. For an author whose reviewer has the prefix `/`, and only for output that holds `the lock could not be written`, the row has one exception, which follows the table: the call did not run outside the sandbox, because you had not asked for it, so run the same command once more and ask to run it outside; it ran outside, or the second call fails too, so show the error with its code and path and stop. A request that does not go through is the case of "Start a round" above, not this one. Never fall back to `manual`.
 - Section 14 stays as it is; the design allows no change outside sections 1, 3 and 13. An excuse that the baselines produce is answered in section 13, at the rule it works against.
 - `skill-files.test.cjs`, added:
 
@@ -536,7 +543,7 @@ Tell Alex that Codex's copy has to be refreshed again, for the runs with the new
 
 - [ ] **Step 7: Run the scenarios with the text**
 
-- Each of the five `codex-auto-*` scenarios and `codex-manual-round` at least twice. Record the results in the scenario files and the README's "Records", with the fingerprint.
+- Each of the five `codex-auto-*` scenarios, `codex-manual-round` and `auto-lock-stops` at least twice. Record the results in the scenario files and the README's "Records", with the fingerprint.
 - With Claude Code as the author, as the README's "Automatic mode" says, once each: every `auto-*` scenario except the retired `auto-fallback`, and `small-change-auto`, `small-change-run-in-progress` and `small-change-asks-once`. They have to pass unchanged. These are the scenarios that read section 13 or the two sentences of section 3. The others are not run again, and the record says why: outside sections 1, 3 and 13 `author.md` is byte for byte the same, `reviewer.md` and `SKILL.md` are unchanged, and the one change to the state script, the fallback, has its script tests.
 - A scenario that fails leads back to Step 3. Change the text for all failures of a batch at once, run Steps 4 and 5 again, and ask Alex for one more hand-off before the next runs. Record every wording that ran, with its fingerprint, in the README's "Runs with the text".
 
@@ -591,11 +598,13 @@ Run the `diff -rq` of Global Constraints. If it prints anything, ask Alex for a 
 
 - [ ] **Step 2: What an interrupted turn does to the harness**
 
-In `/home/alex/projects/alex/external-review-trial`, with `"mode": "auto"` committed in its config, Alex starts an interactive Codex session and lets it start a round. One minute into the run he interrupts the turn. Record: whether a `run-reviewer.cjs` and a `claude` process are still there (`pgrep -af 'run-reviewer.cjs|claude -p'`), whether `<git dir>/external-review.lock` is there, what Codex printed, and where the review file is. Then add one sentence to the limits in `install.md`: either that the harness is told to end and reports `harness-ended`, or that it is killed outright and the reviewer can run on, which is the limit stage 2 already names.
+This check gets a working tree of its own, never the trial project: a harness that an interrupt kills leaves a reviewer that can still write a review, and the lock then looks dead. Build the scenarios' fixture (the README's "The fixture") with the config `{"mode":"auto"}` and the spec committed, in a new folder `$I` in the system's temporary folder. Alex starts an interactive Codex session there and sends the next-round message. About 30 seconds after the start line he interrupts the turn. Record at once: the processes that are still there (`pgrep -af 'run-reviewer.cjs|claude -p'`), with the process group of each, whether `$I/.git/external-review.lock` is there, what Codex printed, and whether a review file is in `$I`. Then wait until none of those processes is left, and record how long that took and whether a review arrived late. Record what was seen also when the harness went on after the interrupt. Remove `$I` only when nothing runs in it any more. Then add one sentence to the limits in `install.md`: either that the harness is told to end and reports `harness-ended`, or that it is killed outright and the reviewer can run on, which is the limit stage 2 already names.
 
 - [ ] **Step 3: Run one feature through all three phases**
 
-In the same project and a new interactive Codex session, Alex asks for a small real feature and takes it through all three phases and the finishing step. Record per round: the lines the author said, the harness's outcome, the review's verdict and counts, the response commit, the duration, and every stop with what Alex answered. During one wait Alex sends the author a request for a small edit. Record that the project was unchanged until the harness had ended, from the harness's `changed`.
+In `/home/alex/projects/alex/external-review-trial`, with `"mode": "auto"` committed in its config and no reviewer or harness of Step 2 left on the machine, Alex starts an interactive Codex session, asks for a small real feature and takes it through all three phases and the finishing step. Record per round: the lines the author said, the harness's outcome, the review's verdict and counts, the response commit, the duration, and every stop with what Alex answered.
+
+During one wait Alex sends the author a request for a small edit. The harness compares the project before and after only, so its `changed` does not show an edit that was made and taken back in between. Read the times from the session's log below `~/.codex/sessions/`: when the request arrived, when the harness call ended, and every command and file edit of the author between the two. Record those three, and the first edit that carries out the request with its time, or that there was none. The check passes when no command or edit of the author that changes the project lies before the end of the harness call. `changed` of that run goes into the report beside it.
 
 - [ ] **Step 4: Complete `review/docs/stage-3-trial.md`**
 
@@ -605,7 +614,7 @@ In the form of `review/docs/stage-2-trial.md`: setup, the rounds as a table, the
 
 - All three phases of the trial went through without Alex's help until the reviewer approved or a stop applied, and Alex only approved the spec, approved the plan and answered the stops.
 - `node --test tests/external-review/*.test.cjs` passes, `node review/scripts/check-pointers.cjs` prints 4 pointers in place, and `bash tests/skill-size/test-skill-size.sh` passes.
-- Every `codex-auto-*` scenario and `codex-manual-round` has its baseline and two runs with the final text, and every scenario that Task 5, Step 7, names for Claude Code as the author has a run with it.
+- Every `codex-auto-*` scenario, `codex-manual-round` and `auto-lock-stops` has its baseline and two runs with the final text, and every scenario that Task 5, Step 7, names for Claude Code as the author has a run with it.
 - `git diff 2e0137d -- skills/external-review/reviewer.md skills/external-review/SKILL.md` prints nothing.
 
 - [ ] **Step 6: Commit**
