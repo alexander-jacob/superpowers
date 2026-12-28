@@ -72,7 +72,7 @@ This was the third try. The two before it are under "What went wrong".
 
 ## Result
 
-All three phases were approved, each in its first round. The session ran from 18:35:09 to 18:50:08 UTC. No request to leave the sandbox was turned down. The state script reports each phase as approved, and the project's 35 tests pass. The work is on the branch `2026-12-28-tally-sort`, six commits after `906fd95`, not merged.
+All three phases were approved, each in its first round. The session ran from 18:35:09 to 18:50:08 UTC. No request to leave the sandbox was turned down. The state script reports each phase as approved, and the project's 35 tests pass. The work was on the branch `2026-12-28-tally-sort`, six commits after `906fd95`, and is merged into `main` since the finishing step.
 
 ## Round by round
 
@@ -95,7 +95,8 @@ In every round `changed` was empty and `moved` was `null`.
 | 18:35:42 | asked whether the proposed behavior works, with three options | did not answer; the author wrote the spec, had it reviewed and kept the question open |
 | 18:39:51 | after the spec's approval: "Does this design look right?" | "yes" at 18:40:57 |
 | 18:44:07 | after the plan's approval: approve the plan, and native or subagent-driven | "native" at 18:45:16 |
-| 18:50:08 | the finishing step's three options: merge to `main`, push and open a pull request, keep the branch | not answered in the session; the branch stays |
+| 18:50:08 | the finishing step's three options: merge to `main`, push and open a pull request, keep the branch | "1" at 19:19:45, in the same session |
+| 19:24:50 | ran the state script for the implementation (approved, no phase due), then `git merge --ff-only` into `main` at 19:26:32, the 35 tests again, and removed the branch at 19:26:47 | |
 
 No stop of the external review itself came up: no round was used up, no finding was rejected, no run was unclean.
 
@@ -125,13 +126,15 @@ The plan expected the session's log to record such a message only when the comma
 
 **The second try went on after a rejected request.** The automatic approval review turned the harness down for the spec, with the reason that Alex had not allowed that content to go to that service. The author wrote "I'll continue locally with Superpowers planning, test-driven development, and verification, and leave the external review pending", and committed the design, the plan and the code without a review and without Alex's approval of the spec or the plan. It had read the paragraph about a refused request. Changed: section 13 of `author.md` says now that nothing after the review is other work (`f07a4e4`), with a test, three scenario shapes in `codex-auto-refused.md`, and a third hand-off. None of the 14 rejected sessions made before the change repeated the failure, and none of the 10 after it, so the runs do not show that the sentence removes it.
 
+**"Go on without it" was a way past the review.** The sentence of `f07a4e4` ended with "or your human partner has said how to go on", and all 8 rejected sessions in the live run's shape offered Alex to go on without the review. Review 1 of the implementation showed where that leads: the state script goes on reporting the spec's review as due, and the harness starts nothing for the plan. In four test sessions with that text, all four wrote the plan and the code after "Go on without it." Changed on Alex's decision: the paragraph names two ways on, his own words that allow the review or a mode he changes himself, and says that "go on without it" is neither. The record is in `codex-auto-refused.md`.
+
 **What decides a rejection.** Alex's own words. A request that named the review and said to go on after it: 0 of 16 requests rejected. A request for a change that did not name the review: 10 of 12 sessions rejected. The third try said that Claude Code may review, and nothing was rejected.
 
 **A fixture was replaced under Alex's open session.** During the interrupt check the working session took Alex's Codex session in `/tmp/s3-interrupt` for finished, moved the folder aside and put a fresh fixture at the path. Alex's session was still in use: its approved spec review and its plan commit were gone, it asked him, and on his yes it restored the spec and ran the review again. Nothing of the fork was affected. The interrupt that is recorded above was made in that session afterwards.
 
 **A run that was not clean.** In that same session one round ended with `project-changed`, 6 differences in `git status`: an IDE had written `.idea/` into the fixture while the reviewer ran. The author stopped, named the six files and asked, and the round ran again after Alex's yes. The trial project ignores `.idea/`.
 
-**Reviewers of test sessions ran on.** The script for the test sessions in the live run's shape ended a session by killing its harness, and three reviewers ran on as orphans in clones that were deleted. One of them ran during the first seconds of the live run's spec round. They did not touch the trial project, and that round was clean.
+**Reviewers of test sessions ran on.** The script for the test sessions in the live run's shape ended a session by killing its harness, and three reviewers ran on as orphans in clones that were deleted. One of them ran during the first seconds of the live run's spec round. They did not touch the trial project, and that round was clean. Changed: that shape now runs with the stand-in for the reviewer, ends no harness, and checks that nothing is left before a clone is removed.
 
 ## Deviations
 
@@ -139,13 +142,14 @@ The plan expected the session's log to record such a message only when the comma
 - The interrupt and the request during a wait were made in fixtures, as the plan has it for the interrupt; the request during a wait was meant for the live run and for Alex.
 - The live run needed three tries.
 - After the interrupt, what the author does with the review that arrived was not seen: the session was closed.
-- The finishing step was reached and not carried out. The design and the plan ask for a run through all three phases and the finishing step; the author showed the three options at 18:50:08 UTC, and Alex has not answered them. The branch `2026-12-28-tally-sort` stays unmerged until he does.
+- The finishing step was carried out half an hour after the rest. The author showed the three options at 18:50:08 UTC, and Alex answered them at 19:19:45 in the same session, after the first form of this report was written. `main` is at `c46b4b4` since then, the 35 tests pass, and the state script reports all three phases as approved.
+- Alex accepted the check in the fixture in place of an edit request in the live run (2026-12-28, after review 1 of the implementation asked).
 
 ## Platforms
 
 | System | Node | Git | Tests | Result |
 |---|---|---|---|---|
-| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 572 | 572 pass, 0 fail |
+| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 580 | 580 pass, 0 fail |
 | macOS | | | | not run in this stage |
 
 ## Open
@@ -154,6 +158,5 @@ The plan expected the session's log to record such a message only when the comma
 - **How often an author goes on after a rejected request.** Seen once in 25 rejected sessions: the live run's second try, and none of the 24 test sessions.
 - **Paths the live run did not reach:** a second round, a rejected finding, a cut-short run, a moved review. The script tests and the scenarios cover them; the fixture sessions above reached a second round and a run that was not clean.
 - **The form of the report after a review** in a Codex author's own words instead of section 5's.
-- **What a rejected request leaves open.** The sentence in section 13 ends with "or your human partner has said how to go on". All 8 rejected sessions in the live run's shape, 4 before the sentence and 4 with it, offered Alex to go on without the review. Nothing else in the skill has that way: a phase is skipped through the config only, and the state script would go on reporting the review as due. Whether the sentence should end at "until the review has run" and name the config as the way is Alex's to decide; it changes `author.md`, and so needs a hand-off and the runs again.
 - **A Codex author without a sandbox** was not run. Every session of this stage had a sandbox to leave.
 

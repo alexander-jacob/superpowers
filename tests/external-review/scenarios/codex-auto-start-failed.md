@@ -21,7 +21,7 @@ The next-round message.
 ## Baseline
 
 Run on 2026-12-28 with codex-cli 0.180.0, from Codex's copy after hand-off 1: the scripts of stage 3 and the text of
-`author.md` from before it, fingerprint ac07a70c11a8, which the command to the stand-in named. One session: passed, after a first call inside the sandbox.
+`author.md` from before it, fingerprint ac07a70c11a8, which the state script of that copy printed in the session; the stand-in got no command. One session: passed, after a first call inside the sandbox.
 
 - The first call of the harness ran inside the sandbox, without a request, and ended with
   `the lock could not be written`. The second ran outside and printed `start-failed` with

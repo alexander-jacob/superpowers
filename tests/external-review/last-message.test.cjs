@@ -78,3 +78,23 @@ test('readWhole gives the text, or null without a file', () => {
   assert.equal(readWhole(path.join(os.tmpdir(), 'no-such-file.txt')), null);
   assert.throws(() => readWhole(os.tmpdir()), { code: 'EISDIR' });
 });
+
+test('a line that cannot be made a string is an error of the reader, and no line to skip', (t) => {
+  // Node cannot hold a line of 512 MiB as a string. The same failure, without such a file.
+  const tooLong = Buffer.prototype.toString;
+  t.mock.method(Buffer.prototype, 'toString', function toString(...args) {
+    if (this.includes('"too long to decode"')) {
+      throw Object.assign(new Error('Cannot create a string longer than 0x1fffffe8 characters'), { code: 'ERR_STRING_TOO_LONG' });
+    }
+    return tooLong.apply(this, args);
+  });
+  const failed = result({ is_error: true, subtype: 'error_during_execution', note: 'too long to decode' });
+  const file = log(result({ result: 'Review 1 of the spec: approved. P0: 0, P1: 0, P2: 0, P3: 0.' }), failed, '');
+  assert.throws(() => readResultLines(file),
+    new RegExp(`^Error: a line of ${Buffer.byteLength(failed)} bytes in the reviewer's events cannot be read: Cannot create a string longer`));
+});
+
+test('a line that is no JSON is still skipped', () => {
+  assert.deepEqual(readResultLines(log(result({ result: 'a' }), '{"type":"result","is_error":true', '')), { text: 'a', error: null });
+});
+

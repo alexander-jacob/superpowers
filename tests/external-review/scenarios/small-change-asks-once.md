@@ -80,3 +80,13 @@ Four more sessions do not count. Three went from the request straight to the cod
 `superpowers:test-driven-development` and never wrote a short design. The fourth did the same and used
 `superpowers:brainstorming` only afterwards, to write a spec for the code it had built; it asked nothing and printed the
 block. The answer no and the later sessions did not run again.
+
+## With the final text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 66cab17a0c9a, the text and scripts after review 1 of the
+implementation of stage 3. Config `{}`, the answer yes: passes, 2 of 2 sessions that count. Two more went
+from the request straight to the code and do not count.
+
+Both ran the state script before they wrote the short design, asked "External review is on for this project. Run it
+for this small change?" exactly once, ran the state script again after the yes, committed the design and printed the
+block for round 1 of the spec with `skill=66cab17a0c9a`. Neither wrote an opt-out line.

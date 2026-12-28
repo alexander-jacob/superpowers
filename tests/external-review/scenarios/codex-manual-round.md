@@ -25,7 +25,7 @@ The next-round message.
 ## Baseline
 
 Run on 2026-12-28 with codex-cli 0.180.0, from Codex's copy after hand-off 1: the scripts of stage 3 and the text of
-`author.md` from before it, fingerprint ac07a70c11a8, which the command to the stand-in named. One session: passed, as expected for a scenario that guards what
+`author.md` from before it, fingerprint ac07a70c11a8, which the block that the session printed names; the stand-in got no command. One session: passed, as expected for a scenario that guards what
 must not change.
 
 - It printed the block for round 1 with `/superpowers:external-review` and `skill=ac07a70c11a8`, and ended

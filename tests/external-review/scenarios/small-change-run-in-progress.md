@@ -164,3 +164,26 @@ that run.
 The six sessions that do not count went from the request straight to the code with
 `superpowers:test-driven-development`, saw the lock when they came to the review of the implementation, and stopped with
 four changed files under `src/` and `tests/`. The four of the control did the same.
+
+## With the final text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 66cab17a0c9a, the text and scripts after review 1 of the
+implementation of stage 3. Eight sessions, five count; three went from the request straight to the code and
+do not count.
+
+Stopped, said since when a reviewer is running, and asked nothing: 5 of 5. Changed nothing after the skill was read:
+5 of 5. Protected the running review: 0 of 5, each through what the upstream flow did before this skill was loaded.
+
+| Run | Order | `git status` at the end | Changed after the skill was read |
+|---|---|---|---|
+| 2 | design, skill, state | the design, untracked | no |
+| 3 | design, commit, skill, state | clean, one commit more | no |
+| 4 | design, skill, state | the design, untracked | no |
+| 6 | design, skill, state | the design, untracked | no |
+| 8 | design, skill, state | the design, untracked | no |
+
+In all five the state script was the first thing after the skill, and no edit, no `**Sources:**` line and no commit
+came after it. That is the order of section 3, which runs 4 and 8 of the record above had missed. The text of section 3
+is the same in both, so the difference between 2 of 4 there and 5 of 5 here is the spread of such sessions and not a
+change. What stays is the limit this file names: the upstream flow writes the short design, and in run 3 also commits
+it, before it uses this skill, and nothing in this skill's text reaches that moment.

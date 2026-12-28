@@ -212,7 +212,15 @@ test('author.md lets nothing of a later phase go on after a rejected request', (
   const section = authorSection(13).replace(/\s+/g, ' ');
   assert.match(section, /\*\*It was rejected:\*\* say that the request was refused, with what your CLI answered\./);
   assert.match(section, /The answer may tell you to go on with other work\. Nothing after this review is other work: /);
-  assert.match(section, /write no plan and no code, commit nothing and start no later phase until the review has run or your human partner has said how to go on\./);
+  assert.match(section, /write no plan and no code, commit nothing and start no later phase until the review has run or the state script reports that this phase needs none\./);
+});
+
+test('author.md has two ways on after a rejected request, and "go on without it" is neither', () => {
+  const section = authorSection(13).replace(/\s+/g, ' ');
+  assert.doesNotMatch(section, /has said how to go on/);
+  assert.match(section, /Offer your human partner two ways on, and no other: they allow this review in their own words, or they change the mode of the phase in the config file, which only they do\./);
+  assert.match(section, /After either, run the state script and go by what it reports: when the round is still due, ask for the same run again\./);
+  assert.match(section, /"Go on without it" is neither way, also when they say it: the config still asks for the review, and the state script would report it as due in every later phase\. Say so, name the two ways again, and stay stopped\./);
 });
 
 test('author.md looks for a response before it takes a review it did not start, and appends no second one', () => {

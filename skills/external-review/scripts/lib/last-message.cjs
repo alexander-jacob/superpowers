@@ -49,12 +49,20 @@ function eachLine(file, take) {
 
 // The line as an object when it is a result line, else null. Whether it is one is decided
 // on the parsed line alone, so no way of writing it hides it. A line that does not parse is
-// none: a reviewer that was ended leaves its last line cut off.
+// none: a reviewer that was ended leaves its last line cut off. A line that cannot be made a
+// string is another thing: nobody knows what it says, so it is an error and not skipped.
 function resultLine(bytes) {
+  let text;
+  try {
+    text = bytes.toString('utf8'); // a whole line, so no character is cut
+  } catch (error) {
+    throw new Error(`a line of ${bytes.length} bytes in the reviewer's events cannot be read: ${error.message}`, { cause: error });
+  }
   let line;
   try {
-    line = JSON.parse(bytes.toString('utf8')); // a whole line, so no character is cut
-  } catch {
+    line = JSON.parse(text);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
     return null;
   }
   const isObject = line !== null && typeof line === 'object' && !Array.isArray(line);

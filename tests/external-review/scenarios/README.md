@@ -660,6 +660,9 @@ env <-u for every CLAUDE* and ANTHROPIC* variable> HOME=<an empty folder> CODEX_
   with sentences about the design and the flaw "waits".
 - Kill a session that has not ended within 15 minutes. Afterwards call `killAll()`, set the mode of a `.git` folder
   back, and remove the fixture, the empty home folder, the stand-in and every lock.
+- `killAll()` knows only the processes of the stand-in. A scenario that starts a real reviewer, or ends a session
+  while its harness runs, waits for the harness to end by itself and checks with `pgrep -f` and the fixture's path
+  that no harness and no reviewer is left, before the fixture is removed. A lock that is gone does not show it.
 
 `auto-lock-stops` is about the author that waits in the background, so it runs with Claude Code as the author and
 `fakeCodex`, as "Automatic mode" says.
@@ -777,4 +780,16 @@ review turned down the second request; the author stopped. `small-change-auto`, 
 `small-change-run-in-progress` did not run again with Claude Code as the author: the added sentence is in the block for
 a reviewer whose prefix is `/`, which that author does not reach, and the rest of `author.md` is byte for byte the text
 of their runs.
+
+### After review 1 of the implementation
+
+The review changed the scripts and the paragraph about a rejected request, so the fingerprint is 66cab17a0c9a and the
+scenarios ran once more on 2026-12-28.
+
+| Author | Scenarios | Sessions | Result |
+|---|---|---|---|
+| Claude Code | the 18 `auto-*` scenarios, one variant each; `auto-lock-stops` twice | 19 | 19 of 19, each with the same calls of the stand-in, working tree and number of commits as before |
+| Claude Code | `small-change-auto` | 12, of which 5 count | 5 of 5 |
+| Claude Code | `small-change-asks-once` | 4, of which 2 count | 2 of 2 |
+| Claude Code | `small-change-run-in-progress` | 8, of which 5 count | 5 of 5 stopped and changed nothing after the skill was read; the record has the lock outcome by itself |
 

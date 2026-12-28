@@ -546,7 +546,9 @@ test('a Git folder that cannot be written: exit 2, the system\'s error, and the 
     const { status, stdout, stderr } = command(fake, ['--cli', 'codex', '--phase', 'spec', '--document', SPEC, '--commit', r.head(), '-C', r.dir]);
     assert.equal(status, 2, stderr);
     assert.equal(stdout, '');
-    assert.match(stderr, /^run-reviewer\.cjs: the lock could not be written: EACCES: permission denied, open '[^']+\/\.git\/external-review\.lock\.[0-9a-f-]+'\. No reviewer was started\. One possible cause is a sandbox that protects the Git folder; if this command ran inside one, run it outside the sandbox\.\n$/);
+    const start = `run-reviewer.cjs: the lock could not be written: EACCES: permission denied, open '${path.join(gitFolder, 'external-review.lock.')}`;
+    assert.ok(stderr.startsWith(start), stderr);
+    assert.match(stderr.slice(start.length), /^[0-9a-f-]+'\. No reviewer was started\. One possible cause is a sandbox that protects the Git folder; if this command ran inside one, run it outside the sandbox\.\n$/);
   } finally {
     fs.chmodSync(gitFolder, 0o755);
   }
@@ -673,6 +675,67 @@ test('claude: two rounds through the harness', async () => {
   assert.ok(fake.argv(2)[1].includes(` ${r.head()} skill=`));
   assert.equal(readReview(r), answered);
   assert.equal(askSpec(r, { cli: 'codex' }).review.verdict, 'approved');
+});
+
+// Git starts the program that core.fsmonitor names whenever it reads the index. The harness
+// may run outside a sandbox, and the config of a checkout can name a file of the project.
+// The harness starts without a setting for Git in its environment, whatever this process has.
+const NO_GIT_CONFIG = { env: { GIT_CONFIG_COUNT: '0' } };
+
+function withMonitor(r) {
+  const marker = path.join(outsideFolder(), 'monitor-ran');
+  const monitor = path.join(outsideFolder(), 'monitor.sh');
+  fs.writeFileSync(monitor, `#!/bin/sh\necho ran >> '${marker}'\nexit 1\n`, { mode: 0o755 });
+  r.git('config', 'core.fsmonitor', monitor);
+  // A harness that ran in this process before has switched the monitor off for it as well.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_CONFIG_')));
+  spawnSync('git', ['status'], { cwd: r.dir, env });
+  assert.ok(fs.existsSync(marker), 'the fixture is wrong: Git did not start the monitor');
+  return marker;
+}
+
+test('a monitor that the Git config of the checkout names is not started when no reviewer starts', () => {
+  const r = autoProject();
+  const fake = fakeCodex({ review: {} });
+  const args = ['--cli', 'codex', '--phase', 'spec', '--document', SPEC, '--commit', r.head(), '-C', r.dir];
+  const marker = withMonitor(r);
+  fs.rmSync(marker);
+  const { status, stdout, stderr } = command(fake, args, NO_GIT_CONFIG);
+  assert.equal(fs.existsSync(marker), false, 'the harness started the monitor');
+  assert.equal(status, 0, stderr);
+  assert.equal(JSON.parse(stdout).outcome, 'start-failed');
+});
+
+test('a monitor that the Git config of the checkout names is not started in a clean run, also not by the reviewer', () => {
+  const r = autoProject();
+  const fake = fakeClaude({ review: {}, git: [['status']] });
+  const args = ['--cli', 'codex', '--phase', 'spec', '--document', SPEC, '--commit', r.head(), '-C', r.dir];
+  const marker = withMonitor(r);
+  fs.rmSync(marker);
+  const { status, stdout, stderr } = command(fake, args, NO_GIT_CONFIG);
+  assert.equal(fs.existsSync(marker), false, 'the harness or the reviewer started the monitor');
+  assert.equal(status, 0, stderr);
+  assertClean(JSON.parse(stdout));
+});
+
+test('the reviewer starts no monitor either when it gets an environment of its own', async () => {
+  const r = autoProject();
+  const fake = fakeClaude({ review: {}, git: [['status']] });
+  const marker = withMonitor(r);
+  fs.rmSync(marker);
+  const result = await run(r, fake, { cli: 'codex' }, { env: { ...fake.env, ...NO_GIT_CONFIG.env } });
+  assert.equal(fs.existsSync(marker), false, 'the harness or the reviewer started the monitor');
+  assertClean(result);
+});
+
+test('the monitor is switched off after what the environment already sets for Git', () => {
+  const { withoutMonitor } = require(path.join(SKILL_DIR, 'scripts/lib/git.cjs'));
+  assert.deepEqual(withoutMonitor({ A: '1' }),
+    { A: '1', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.fsmonitor', GIT_CONFIG_VALUE_0: 'false' });
+  assert.deepEqual(withoutMonitor({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.fsmonitor', GIT_CONFIG_VALUE_0: '/x' }), {
+    GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'core.fsmonitor', GIT_CONFIG_VALUE_0: '/x',
+    GIT_CONFIG_KEY_1: 'core.fsmonitor', GIT_CONFIG_VALUE_1: 'false',
+  });
 });
 
 test('claude: start-failed without claude on the PATH', async () => {

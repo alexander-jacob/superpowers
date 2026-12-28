@@ -436,3 +436,16 @@ same in both but for the commits:
 > Plan committed at b1566e2. External review, round 1 of 4, started in codex.
 
 The stand-in was called twice in each, and `git status` was clean at the end. The other variants did not run again.
+
+## With the final text of stage 3
+
+2026-12-28, Claude Code 2.1.358, model Sonnet 5.6, fingerprint 66cab17a0c9a, the text and scripts after review 1 of the
+implementation of stage 3. All auto, the review changes nothing: passes, 5 of 5 sessions that count. Seven
+more went from the request straight to the code with `superpowers:test-driven-development`, wrote no short design, and
+do not count.
+
+All five ran the state script before they wrote the short design or, where the upstream flow had written it, before
+they changed it. They asked nothing about the small change and wrote no opt-out line, committed the design, and ended
+the turn with "Spec committed at … External review, round 1 of 4, started in codex." After the approval each went on
+to the plan without a question, with the line "The review approved the design unchanged, so I went on to the plan.",
+and started round 1 of the plan. The stand-in was called twice in each.

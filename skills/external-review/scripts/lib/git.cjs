@@ -30,6 +30,19 @@ function git(cwd, args, encoding = 'utf8') {
   }
 }
 
+// The environment with the file system monitor of Git switched off, after whatever it sets
+// for Git already. Git starts the program that core.fsmonitor names whenever it reads the
+// index, and the config of a checkout can name a file of the project.
+function withoutMonitor(env) {
+  const count = /^\d+$/.test(env.GIT_CONFIG_COUNT ?? '') ? Number(env.GIT_CONFIG_COUNT) : 0;
+  return {
+    ...env,
+    GIT_CONFIG_COUNT: String(count + 1),
+    [`GIT_CONFIG_KEY_${count}`]: 'core.fsmonitor',
+    [`GIT_CONFIG_VALUE_${count}`]: 'false',
+  };
+}
+
 function tryGit(cwd, args) {
   try {
     return git(cwd, args);
@@ -50,4 +63,4 @@ function resolveCommit(cwd, id) {
   return tryGit(cwd, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${id}^{commit}`]);
 }
 
-module.exports = { GitError, git, tryGit, tops, resolveCommit };
+module.exports = { GitError, git, tryGit, withoutMonitor, tops, resolveCommit };

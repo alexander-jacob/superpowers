@@ -646,7 +646,13 @@ the sandbox instead.
 - **It was rejected:** say that the request was refused, with what your CLI answered.
   The answer may tell you to go on with other work. Nothing after this review is other
   work: write no plan and no code, commit nothing and start no later phase until the
-  review has run or your human partner has said how to go on.
+  review has run or the state script reports that this phase needs none. Offer your human
+  partner two ways on, and no other: they allow this review in their own words, or they
+  change the mode of the phase in the config file, which only they do. After either, run
+  the state script and go by what it reports: when the round is still due, ask for the
+  same run again. "Go on without it" is neither way, also when they say it: the config
+  still asks for the review, and the state script would report it as due in every later
+  phase. Say so, name the two ways again, and stay stopped.
 - **Your session does not let you ask:** say that. Say that a request was refused only
   when it was.
 

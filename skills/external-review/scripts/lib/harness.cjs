@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { tops, resolveCommit } = require('./git.cjs');
+const { tops, resolveCommit, withoutMonitor } = require('./git.cjs');
 const { RequestError } = require('./request.cjs');
 const { claimFile, takeLock, releaseLock, liveLock } = require('./lock.cjs');
 const { computeState } = require('./state.cjs');
@@ -65,6 +65,10 @@ async function runReviewer(cwd, request, options) {
     skillDir, env = process.env, tmpdir = os.tmpdir(), timeoutMs, pollMs = 200, platform = process.platform,
   } = options;
   if (request.cli === undefined) throw new RequestError('the CLI of the author is missing');
+  // This process may run outside a sandbox. Before its first call of Git, and for every
+  // call of the reviewer too, Git is kept from starting a monitor that the checkout names.
+  Object.assign(process.env, withoutMonitor(process.env));
+  const reviewerEnv = env === process.env ? process.env : withoutMonitor(env);
   const { top } = tops(cwd);
   const askState = (own) => computeState(top, { ...request, role: 'author', ...own }, skillDir);
 
@@ -80,7 +84,7 @@ async function runReviewer(cwd, request, options) {
   try {
     if (!claimed) {
       return await runLocked(top, request, () => askState({ ownLockPid: process.pid }),
-        { env, tmpdir, timeoutMs, pollMs, platform });
+        { env: reviewerEnv, tmpdir, timeoutMs, pollMs, platform });
     }
   } finally {
     release(lock);
