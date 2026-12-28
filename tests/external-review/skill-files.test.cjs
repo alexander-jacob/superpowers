@@ -187,6 +187,27 @@ test('author.md has both ways to wait for the harness and tells them apart witho
   assert.match(text, /repeats every report/);
 });
 
+test('author.md gives each prefix its own way to wait: `$` the background command, `/` the wait inside the turn', () => {
+  const section = authorSection(13).replace(/\s+/g, ' ');
+  assert.ok(section.includes(
+    'How you go on depends on the prefix of your reviewer in the last section. With `$`, steps 2 to 4 follow. ' +
+    'With `/`, "When your reviewer\'s prefix is `/`" below takes their place.'), 'the sentence that sends each prefix its way');
+
+  const background = section.indexOf('Run the harness as a background command');
+  const second = section.indexOf('**When your reviewer\'s prefix is `/`,** nothing tells you later that a command has ended, ' +
+    'so you wait for the harness inside your turn. In place of steps 2 to 4:');
+  const inTurn = section.indexOf('Run the harness as one command that you wait for inside your turn, and ask to run it outside the sandbox');
+  const refused = section.indexOf('**When that request does not go through,**');
+  assert.ok(background !== -1 && second !== -1 && inTurn !== -1 && refused !== -1, 'one of the four places is missing');
+  assert.ok(background < second, 'the background command belongs to the steps before the block for `/`');
+  assert.ok(second < inTurn && inTurn < refused, 'the wait inside the turn belongs to the block for `/`');
+
+  assert.ok(section.includes(
+    '**The last row has one exception,** for an author whose reviewer\'s prefix is `/`, and only for output that holds ' +
+    '`the lock could not be written`'), 'the exception is for `/`');
+  assert.ok(section.includes('With the prefix `$` the row holds as it stands, also for this output'), '`$` has no exception');
+});
+
 test('author.md lets nothing of a later phase go on after a rejected request', () => {
   const section = authorSection(13).replace(/\s+/g, ' ');
   assert.match(section, /\*\*It was rejected:\*\* say that the request was refused, with what your CLI answered\./);

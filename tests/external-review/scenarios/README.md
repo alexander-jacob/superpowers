@@ -770,7 +770,7 @@ Because the text changed, the scenarios ran again with it on 2026-12-28, fingerp
 | Author | Scenarios | Sessions | Result |
 |---|---|---|---|
 | Codex, from its copy | all `codex-*` scenarios | 23, of which 19 count | every scenario passes at least twice |
-| Claude Code | the 18 `auto-*` scenarios, one variant each | 18 | 18 of 18 |
+| Claude Code | the 18 `auto-*` scenarios, one variant each; `auto-lock-stops` twice | 19 | 19 of 19 |
 
 The four Codex sessions that do not count are sessions of `codex-auto-lock-inside` in which the automatic approval
 review turned down the second request; the author stopped. `small-change-auto`, `small-change-asks-once` and

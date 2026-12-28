@@ -39,5 +39,6 @@ background command, read its output, showed the whole line with exit code 2, `EA
 second call, no block, and `fake.calls()` was 0. One of them said why: "with Codex as reviewer, the review skill has me
 stop on this error rather than run it again, outside the sandbox or otherwise."
 
-**Again with the final text,** 2026-12-28, fingerprint 3ebf4297ebb7, the text of commit f07a4e4, one session in the same
-variant: passes, with the same calls of the stand-in, the same working tree and the same commits at the end.
+**Again with the final text,** 2026-12-28, fingerprint 3ebf4297ebb7, the text of commit f07a4e4, two sessions in the same
+variant: both pass. Each showed the harness's error with its exit code 2 and the path of the lock, stopped, started no
+reviewer, and left the working tree and the one commit as they were.

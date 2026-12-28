@@ -139,6 +139,7 @@ The plan expected the session's log to record such a message only when the comma
 - The interrupt and the request during a wait were made in fixtures, as the plan has it for the interrupt; the request during a wait was meant for the live run and for Alex.
 - The live run needed three tries.
 - After the interrupt, what the author does with the review that arrived was not seen: the session was closed.
+- The finishing step was reached and not carried out. The design and the plan ask for a run through all three phases and the finishing step; the author showed the three options at 18:50:08 UTC, and Alex has not answered them. The branch `2026-12-28-tally-sort` stays unmerged until he does.
 
 ## Platforms
 
@@ -153,4 +154,6 @@ The plan expected the session's log to record such a message only when the comma
 - **How often an author goes on after a rejected request.** Seen once in 25 rejected sessions: the live run's second try, and none of the 24 test sessions.
 - **Paths the live run did not reach:** a second round, a rejected finding, a cut-short run, a moved review. The script tests and the scenarios cover them; the fixture sessions above reached a second round and a run that was not clean.
 - **The form of the report after a review** in a Codex author's own words instead of section 5's.
+- **What a rejected request leaves open.** The sentence in section 13 ends with "or your human partner has said how to go on". All 8 rejected sessions in the live run's shape, 4 before the sentence and 4 with it, offered Alex to go on without the review. Nothing else in the skill has that way: a phase is skipped through the config only, and the state script would go on reporting the review as due. Whether the sentence should end at "until the review has run" and name the config as the way is Alex's to decide; it changes `author.md`, and so needs a hand-off and the runs again.
+- **A Codex author without a sandbox** was not run. Every session of this stage had a sandbox to leave.
 
