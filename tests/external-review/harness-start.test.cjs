@@ -537,6 +537,24 @@ test('a call without the author\'s CLI is a wrong call', async () => {
   assert.equal(liveLock(r.dir), null);
 });
 
+test('a Git folder that cannot be written: exit 2, the system\'s error, and the sandbox as one possible cause', { skip: process.getuid() === 0 }, () => {
+  const r = autoProject();
+  const fake = fakeClaude({ review: {} });
+  const gitFolder = path.join(r.dir, '.git');
+  fs.chmodSync(gitFolder, 0o555);
+  try {
+    const { status, stdout, stderr } = command(fake, ['--cli', 'codex', '--phase', 'spec', '--document', SPEC, '--commit', r.head(), '-C', r.dir]);
+    assert.equal(status, 2, stderr);
+    assert.equal(stdout, '');
+    assert.match(stderr, /^run-reviewer\.cjs: the lock could not be written: EACCES: permission denied, open '[^']+\/\.git\/external-review\.lock\.[0-9a-f-]+'\. No reviewer was started\. One possible cause is a sandbox that protects the Git folder; if this command ran inside one, run it outside the sandbox\.\n$/);
+  } finally {
+    fs.chmodSync(gitFolder, 0o755);
+  }
+  assert.equal(fake.calls(), 0);
+  assert.equal(r.git('status', '--porcelain'), '');
+  assert.equal(liveLock(r.dir), null);
+});
+
 test('the command line: prints JSON and exits 0, exits 2 without a commit and for an unknown option', () => {
   const r = autoProject({ config: { maxCycles: { spec: 1 } }, plans: [PLAN] });
   const fake = fakeCodex({ review: { verdict: 'changes-required', findings: [P2] } }, { review: {} });

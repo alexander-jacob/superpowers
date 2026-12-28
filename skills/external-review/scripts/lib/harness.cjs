@@ -75,7 +75,7 @@ async function runReviewer(cwd, request, options) {
   const claimed = found?.file === claimFile(top);
   // Even the try to take the lock writes to the Git folder, so a lock that is there already
   // is not tried.
-  const lock = found === null || claimed ? takeLock(top) : null;
+  const lock = found === null || claimed ? takeOwnLock(top) : null;
   if (lock === null) return { outcome: 'not-started', reason: 'run-in-progress', state: askState() };
   try {
     if (!claimed) {
@@ -86,6 +86,20 @@ async function runReviewer(cwd, request, options) {
     release(lock);
   }
   return { outcome: 'not-started', reason: 'no-round-due', state: askState() };
+}
+
+// Takes the lock. An error of the system says only which file it could not write, and the
+// caller sees nothing else of the run, so the message also says what did not happen and
+// what the cause can be. A sandbox is one cause among others, and nothing here can tell.
+function takeOwnLock(top) {
+  try {
+    return takeLock(top);
+  } catch (error) {
+    if (error.code === undefined) throw error;
+    throw new Error(`the lock could not be written: ${error.message}. No reviewer was started. `
+      + 'One possible cause is a sandbox that protects the Git folder; if this command ran inside one, '
+      + 'run it outside the sandbox.', { cause: error });
+  }
 }
 
 function release(lock) {
