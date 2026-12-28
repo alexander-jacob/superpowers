@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { ownSkill } = require('./helpers/repo.cjs');
 const { SPEC, autoProject, askSpec, codes, specReviewPath, answer } = require('./helpers/auto-project.cjs');
-const { fakeCodex, waitForFile } = require('./helpers/fake-codex.cjs');
+const { fakeCodex, fakeClaude, claudeArgs, waitForFile } = require('./helpers/fake-codex.cjs');
 
 const P2 = { severity: 'P2', title: 'wrong' };
 
@@ -44,6 +44,59 @@ test('two calls deliver two rounds, each for the commit it is called with', () =
 
   const beyond = spawnSync('codex', [], { env: fake.env, encoding: 'utf8' });
   assert.deepEqual([beyond.status, beyond.stderr], [99, 'no behavior left\n']);
+});
+
+// As the harness calls claude: in the top folder, with the command after -p.
+function callFakeClaude(r, fake, phase, document, commits) {
+  const prompt = `/superpowers:external-review review ${phase} ${document} ${commits} skill=${ownSkill}`;
+  const result = spawnSync('claude', claudeArgs(prompt), { env: fake.env, cwd: r.dir, encoding: 'utf8' });
+  assert.equal(result.error, undefined);
+  return result;
+}
+
+const eventsOf = ({ stdout }) => stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+const INIT = { type: 'system', subtype: 'init' };
+const success = (result) => ({ type: 'result', subtype: 'success', is_error: false, result });
+
+test('fakeClaude: two calls deliver two rounds, and the last message is a result line', () => {
+  const r = autoProject();
+  const fake = fakeClaude({ review: { verdict: 'changes-required', findings: [P2] } }, { review: {} });
+  const first = callFakeClaude(r, fake, 'spec', SPEC, r.head());
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(askSpec(r).review.verdict, 'changes-required');
+  assert.deepEqual(eventsOf(first), [INIT,
+    success(`Review 1 of the spec: changes-required. P0: 0, P1: 0, P2: 1, P3: 0.\nWritten to ${specReviewPath(1)}.`)]);
+  assert.equal(first.stdout.split('\n').length, 3); // two lines, each with its newline
+  assert.equal(fake.cwd(1), r.dir);
+  assert.equal(fs.existsSync(messageFile(fake)), false);
+  answer(r, specReviewPath(1), [{ finding: 1, decision: 'fixed' }]);
+
+  const second = callFakeClaude(r, fake, 'spec', SPEC, r.head());
+  assert.equal(second.status, 0, second.stderr);
+  const state = askSpec(r);
+  assert.deepEqual([state.round, state.turn, state.review.valid, state.review.verdict], [2, 'author', true, 'approved']);
+  assert.equal(fake.calls(), 2);
+  assert.ok(fake.argv(2)[1].includes(` ${r.head()} skill=`));
+
+  const beyond = spawnSync('claude', [], { env: fake.env, encoding: 'utf8' });
+  assert.deepEqual([beyond.status, beyond.stderr], [99, 'no behavior left\n']);
+});
+
+test('fakeClaude: the result lines a behavior names, and none at all', () => {
+  const LINE = 'Review 1 of the spec: approved. P0: 0, P1: 0, P2: 0, P3: 0.';
+  const several = autoProject();
+  const fake = fakeClaude({ review: {}, results: [{ text: 'a' }, { isError: true }, { text: '{line}' }] });
+  assert.deepEqual(eventsOf(callFakeClaude(several, fake, 'spec', SPEC, several.head())), [INIT,
+    success('a'), { type: 'result', subtype: 'error_during_execution', is_error: true }, success(LINE)]);
+
+  const none = autoProject();
+  const silent = callFakeClaude(none, fakeClaude({ review: {}, lastMessage: null }), 'spec', SPEC, none.head());
+  assert.deepEqual([silent.status, eventsOf(silent)], [0, [INIT]]);
+  assert.ok(fs.existsSync(path.join(none.dir, specReviewPath(1))));
+
+  const own = autoProject();
+  const text = callFakeClaude(own, fakeClaude({ review: {}, lastMessage: '**{line}**', exit: 3 }), 'spec', SPEC, own.head());
+  assert.deepEqual([text.status, eventsOf(text)], [3, [INIT, success(`**${LINE}**`)]]);
 });
 
 test('what a call leaves in the project, and how it ends', () => {

@@ -11,7 +11,7 @@ const { reviewText, ownSkill, SKILL_DIR } = require('./helpers/repo.cjs');
 const {
   SPEC, PLAN, CONFIG, autoProject, ask, askSpec, codes, specReviewPath, answer, run,
 } = require('./helpers/auto-project.cjs');
-const { fakeCodex } = require('./helpers/fake-codex.cjs');
+const { fakeCodex, fakeClaude, claudeArgs } = require('./helpers/fake-codex.cjs');
 const { lockFile, claimFile, liveLock } = require(path.join(SKILL_DIR, 'scripts/lib/lock.cjs'));
 
 const RUN = path.join(SKILL_DIR, 'scripts/run-reviewer.cjs');
@@ -265,12 +265,11 @@ test('not started: no round is due', async () => {
   }
 });
 
-test('not started: an invalid config, another phase, a problem, a reviewer the harness cannot start', async () => {
+test('not started: an invalid config, another phase, a problem', async () => {
   const cases = [
     [autoProject({ config: { mode: 'sometimes' } }), {}, ['config-invalid']],
     [autoProject({ plans: [PLAN] }), { phase: 'plan', document: PLAN }, []],
     [autoProject(), { commit: '0123456' }, ['inputs-missing']],
-    [autoProject(), { cli: 'codex' }, []],
   ];
   for (const [r, extra, problems] of cases) {
     const fake = fakeCodex({ review: {} });
@@ -606,4 +605,60 @@ test('the harness of a copy names the fingerprint of the copy', () => {
   assert.equal(status, 0);
   assertClean(JSON.parse(stdout));
   assert.equal(fake.argv(1).at(-1).includes(ownSkill), false);
+});
+
+// --- Claude Code as the reviewer ---
+// With Codex as the author's CLI the reviewer is claude.
+
+test('claude: a clean run', async () => {
+  const r = autoProject({ config: { reviewer: { claude: { model: 'm', effort: 'high' }, codex: { model: 'other' } } } });
+  const fake = fakeClaude({ review: {}, stderr: 'a warning' });
+  const result = await run(r, fake, { cli: 'codex' });
+  assertClean(result);
+  assert.deepEqual([result.phase, result.round, result.reviewFile], ['spec', 1, specReviewPath(1)]);
+  assert.equal(result.lastMessage, `${LINE(1, 'spec', 'approved', [0, 0, 0, 0])}\nWritten to ${specReviewPath(1)}.`);
+  assert.equal(result.errorOutput, 'a warning');
+  assert.deepEqual(fs.readdirSync(result.logFolder).sort(), ['events.jsonl', 'stderr.txt']);
+  assert.deepEqual(fake.argv(1), claudeArgs(`/superpowers:external-review review spec ${SPEC} ${r.head()} skill=${ownSkill}`,
+    '--model', 'm', '--effort', 'high'));
+  assert.equal(fake.cwd(1), r.dir);
+  assert.equal(askSpec(r, { cli: 'codex' }).turn, 'author');
+});
+
+test('claude: called from a subfolder, a path with a space, and the closing line in a code fence', async () => {
+  const document = 'docs/superpowers/specs/2026-12-22 grüße-design.md';
+  const r = autoProject();
+  r.write(document, '# Grüße\n');
+  r.commit('another spec');
+  const fake = fakeClaude({ review: {}, lastMessage: 'Done.\n\n```\n{line}\nWritten.\n```\n' });
+  const { runReviewer } = require(path.join(SKILL_DIR, 'scripts/lib/harness.cjs'));
+  const result = await runReviewer(path.join(r.dir, 'docs'),
+    { cli: 'codex', phase: 'spec', document, commit: r.head() }, { skillDir: SKILL_DIR, env: fake.env });
+  assertClean(result);
+  assert.equal(fake.cwd(1), r.dir);
+  assert.equal(fake.argv(1)[1], `/superpowers:external-review review spec ${document} ${r.head()} skill=${ownSkill}`);
+});
+
+test('claude: two rounds through the harness', async () => {
+  const r = autoProject();
+  const fake = fakeClaude({ review: { verdict: 'changes-required', findings: [P2] } }, { review: {} });
+  const first = await run(r, fake, { cli: 'codex' });
+  assertClean(first);
+  assert.equal(first.round, 1);
+  answer(r, specReviewPath(1), [{ finding: 1, decision: 'fixed' }]);
+  const answered = readReview(r);
+
+  const second = await run(r, fake, { cli: 'codex' });
+  assertClean(second);
+  assert.deepEqual([second.round, second.reviewFile], [2, specReviewPath(2)]);
+  // The command is the argument after -p.
+  assert.ok(fake.argv(2)[1].includes(` ${r.head()} skill=`));
+  assert.equal(readReview(r), answered);
+  assert.equal(askSpec(r, { cli: 'codex' }).review.verdict, 'approved');
+});
+
+test('claude: start-failed without claude on the PATH', async () => {
+  const r = autoProject();
+  const fake = fakeCodex({ review: {} });
+  assertStartFailed(r, fake, await run(r, fake, { cli: 'codex' }), 'claude', 'ENOENT');
 });

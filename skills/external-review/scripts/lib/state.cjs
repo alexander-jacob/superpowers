@@ -40,7 +40,6 @@ const {
   reviewPath, isSpecialFile, readAt, specOfPlan, sourcesOfSpec, hasOptOut, plansOfSpec,
 } = require('./documents.cjs');
 const { RequestError, outside, relativeTo, openRequest } = require('./request.cjs');
-const { canStart } = require('./reviewers.cjs');
 const { liveLock } = require('./lock.cjs');
 const { changedInputs, uncommittedInputs, missingInputs } = require('./inputs.cjs');
 const {
@@ -191,19 +190,6 @@ function describePhase(config, request, phase) {
 }
 
 const isDue = ({ mode, approved }) => mode !== 'off' && !approved;
-
-// The author starts the reviewer itself in automatic mode. Where it cannot, the
-// phase is handled by hand, and says why.
-function fallBack(config, request, phases) {
-  if (request.role !== 'author' || request.cli === undefined) return;
-  const { cli } = reviewerFor(config, request.cli);
-  if (canStart(cli)) return;
-  for (const info of Object.values(phases)) {
-    if (info.mode !== 'auto') continue;
-    info.mode = 'manual';
-    info.fallback = `automatic mode is not available with ${cli} as the reviewer`;
-  }
-}
 
 // Whose turn it is in the phase under review. Without a document, as for the
 // plan after a request for the spec, only the phase itself is known.
@@ -418,7 +404,6 @@ function fillState({ roots, file, state, report, pending }, request) {
     commitBeforeExecution: state.phases.implementation.mode !== 'off',
   };
   if (documents.optOut) return;
-  fallBack(config, request, state.phases);
 
   // Rounds and approval of each phase.
   const reviews = featureReviews(top, documents);

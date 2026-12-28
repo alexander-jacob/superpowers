@@ -1,7 +1,7 @@
 'use strict';
-// A stand-in for the reviewer CLI: an executable `codex` in a folder of its own, which is
-// the whole PATH of `env`. Each call does what the next behavior of the list says. It is told
-// nothing about the round when the test is set up: like a real reviewer it reads the
+// A stand-in for the reviewer CLI: an executable `codex` or `claude` in a folder of its own,
+// which is the whole PATH of `env`. Each call does what the next behavior of the list says. It
+// is told nothing about the round when the test is set up: like a real reviewer it reads the
 // command it is called with and asks the state script.
 
 const { execFileSync, spawn } = require('node:child_process');
@@ -101,7 +101,22 @@ function replaceTool(tool, dir) {
   `, { mode: 0o755 });
 }
 
-function fakeCodex(...behaviors) {
+// The arguments the harness calls claude with, written out here and not taken from it.
+const CLAUDE_SETTINGS = '{"sandbox":{"enabled":true,"allowUnsandboxedCommands":false,"failIfUnavailable":true}}';
+const claudeArgs = (prompt, ...settings) => ['-p', prompt, '--setting-sources', 'user', '--settings', CLAUDE_SETTINGS,
+  '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash', 'Read', 'Glob', 'Grep',
+  '--no-session-persistence', '--output-format', 'stream-json', '--verbose', ...settings];
+
+const fakeCodex = (...behaviors) => fake('codex', behaviors);
+
+// As fakeCodex, for the CLI that prints its last message as result lines. `cwd(n)` is the
+// working folder of call n, which is all that tells this CLI where the project is.
+function fakeClaude(...behaviors) {
+  const made = fake('claude', behaviors);
+  return { ...made, cwd: (n) => fs.readFileSync(path.join(made.dir, `cwd-${n}`), 'utf8') };
+}
+
+function fake(name, behaviors) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fake-codex-')));
   folders.add(dir);
   checkForPath(dir);
@@ -113,7 +128,7 @@ function fakeCodex(...behaviors) {
   }
   fs.writeFileSync(path.join(dir, BEHAVIORS), JSON.stringify(behaviors));
   // The first line as in replaceTool: it finds Node through the link above.
-  fs.writeFileSync(path.join(dir, 'codex'),
+  fs.writeFileSync(path.join(dir, name),
     `#!/usr/bin/env node\nrequire(${JSON.stringify(__filename)}).standIn();\n`, { mode: 0o755 });
 
   const numbersIn = (pattern) => fs.readdirSync(dir).filter((name) => pattern.test(name))
@@ -160,12 +175,19 @@ function writeAll(fd, bytes) {
 const waitForRelease = (file, maxMs) =>
   waitForFile(file, maxMs).catch((error) => stop(98, error.message));
 
+// Where each CLI is told the project and the command. Claude Code has no option for the
+// folder: it works where it is started.
+const CALLS = {
+  codex: (after, argv) => ({ top: after('--cd'), prefix: '$', command: argv.at(-1) }),
+  claude: (after) => ({ top: process.cwd(), prefix: '/', command: after('-p') }),
+};
+
 // What the arguments ask for, with the round and the review file from the state script.
-function readRequest(argv) {
+function readRequest(kind, argv) {
   const after = (name) => argv[argv.indexOf(name) + 1];
-  const top = after('--cd');
-  const [, phase, document, commits, skill] =
-    /^\$superpowers:external-review review (\S+) (.+) (\S+) skill=(\S+)$/.exec(argv.at(-1));
+  const { top, prefix, command } = CALLS[kind](after, argv);
+  if (!command.startsWith(`${prefix}superpowers:external-review review `)) stop(97, `not a review command: ${command}`);
+  const [, phase, document, commits, skill] = /^.superpowers:external-review review (\S+) (.+) (\S+) skill=(\S+)$/.exec(command);
   const [base, commit] = commits.includes('..') ? commits.split('..') : [undefined, commits];
   const named = base === undefined ? ['--commit', commit] : ['--base', base, '--head', commit];
   const state = JSON.parse(execFileSync(process.execPath, [
@@ -220,7 +242,23 @@ function startChild({ delayMs, edit, detached = false }, top, pidFile) {
   child.unref();
 }
 
+// The result lines of a call as claude: those the behavior names, or one with the last
+// message, or none.
+function resultLines({ results, lastMessage }, line) {
+  const named = results ?? (lastMessage === null ? [] : [{ text: lastMessage }]);
+  return named.map(({ text, isError }) => ({
+    type: 'result',
+    subtype: isError ? 'error_during_execution' : 'success',
+    is_error: Boolean(isError),
+    ...(text === undefined ? {} : { result: text.replaceAll('{line}', () => line) }),
+  }));
+}
+
+const printEvent = (event) => writeAll(1, Buffer.from(`${JSON.stringify(event)}\n`));
+
 async function standIn() {
+  // The name it was called by says which CLI it stands in for.
+  const kind = path.basename(process.argv[1]);
   const argv = process.argv.slice(2);
   const own = (name) => path.join(process.env.FAKE_CODEX_DIR, name);
   const call = readNumber(own(COUNTER)) + 1;
@@ -230,8 +268,10 @@ async function standIn() {
   const behavior = JSON.parse(fs.readFileSync(own(BEHAVIORS), 'utf8'))[call - 1];
   if (behavior === undefined) stop(99, 'no behavior left');
 
-  const request = readRequest(argv);
+  if (kind === 'claude') writeWhole(own(`cwd-${call}`), process.cwd());
+  const request = readRequest(kind, argv);
   const { top, lastMessageFile } = request;
+  if (kind === 'claude') printEvent({ type: 'system', subtype: 'init' });
   const git = (...args) => execFileSync('git', args, { cwd: top, stdio: ['ignore', 'ignore', 'inherit'] });
   let line = null;
 
@@ -259,15 +299,18 @@ async function standIn() {
     fs.rmSync(behavior.breakFile);
     fs.symlinkSync('nowhere', behavior.breakFile);
   }
-  if (behavior.lastMessageFolder) fs.mkdirSync(lastMessageFile);
-  if (behavior.removeLogFolder) fs.rmSync(path.dirname(lastMessageFile), { recursive: true });
+  // These two are about the file with the last message, which only codex writes.
+  if (kind === 'codex' && behavior.lastMessageFolder) fs.mkdirSync(lastMessageFile);
+  if (kind === 'codex' && behavior.removeLogFolder) fs.rmSync(path.dirname(lastMessageFile), { recursive: true });
   if (behavior.child) startChild(behavior.child, top, own(`child-${call}`));
   if (behavior.waitFor) await waitForRelease(behavior.waitFor, behavior.maxMs);
   if (behavior.sleepMs) await sleep(behavior.sleepMs);
 
   // JSON has no undefined, so a behavior without the key is one that leaves the default.
   const { lastMessage = line && `{line}\nWritten to ${request.reviewFile}.` } = behavior;
-  if (lastMessage !== null && !behavior.removeLogFolder) {
+  if (kind === 'claude') {
+    resultLines({ ...behavior, lastMessage }, line).forEach(printEvent);
+  } else if (lastMessage !== null && !behavior.removeLogFolder) {
     fs.writeFileSync(lastMessageFile, lastMessage.replaceAll('{line}', () => line));
   }
   if (behavior.stderr) writeAll(2, Buffer.from(behavior.stderr));
@@ -278,4 +321,4 @@ async function standIn() {
   process.exit(behavior.exit ?? 0);
 }
 
-module.exports = { TOOLS, linkTool, fakeCodex, waitForFile, standIn };
+module.exports = { TOOLS, linkTool, fakeCodex, fakeClaude, claudeArgs, waitForFile, standIn };

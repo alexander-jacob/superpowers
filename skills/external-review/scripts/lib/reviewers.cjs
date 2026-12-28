@@ -1,9 +1,16 @@
 'use strict';
-// The reviewer CLIs the harness can start: for each, its command prefix and its
-// arguments. In every function `cli` is the reviewer's CLI, never the author's.
+// The reviewer CLIs the harness can start: for each, its command prefix, its arguments and
+// where it leaves its last message. In every function `cli` is the reviewer's CLI, never the
+// author's.
+
+const { readWhole, readResultLines } = require('./last-message.cjs');
 
 // A setting goes to the CLI as it stands, also an empty string.
 const option = (name, value) => (value === undefined ? [] : [name, value]);
+
+// Claude Code as the reviewer runs its commands in its own sandbox and cannot leave it, and
+// it does not start when the sandbox is missing.
+const CLAUDE_SETTINGS = '{"sandbox":{"enabled":true,"allowUnsandboxedCommands":false,"failIfUnavailable":true}}';
 
 const REVIEWERS = {
   codex: {
@@ -13,13 +20,27 @@ const REVIEWERS = {
       ...option('--model', model), ...option('--effort', effort),
       '--json', '--output-last-message', lastMessageFile, prompt,
     ],
+    // It writes the file itself, and says nothing more about how the run went.
+    lastMessage: (logs) => ({ text: readWhole(logs.lastMessage), error: null }),
+  },
+  claude: {
+    prefix: '/',
+    // Only the user's settings: those of the project could start hooks and servers of the
+    // project, which run outside the sandbox. It works in the folder it is started in.
+    args: ({ model, effort, prompt }) => [
+      '-p', prompt, '--setting-sources', 'user', '--settings', CLAUDE_SETTINGS,
+      '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash', 'Read', 'Glob', 'Grep',
+      '--no-session-persistence', '--output-format', 'stream-json', '--verbose',
+      ...option('--model', model), ...option('--effort', effort),
+    ],
+    // It prints events. A run can have several result lines: the last one has the last
+    // message, and each of them can report an error.
+    lastMessage: (logs) => readResultLines(logs.events),
   },
 };
 
-const canStart = (cli) => Object.hasOwn(REVIEWERS, cli);
-
 function reviewerOf(cli) {
-  if (!canStart(cli)) throw new Error(`no way to start ${cli} as the reviewer`);
+  if (!Object.hasOwn(REVIEWERS, cli)) throw new Error(`no way to start ${cli} as the reviewer`);
   return REVIEWERS[cli];
 }
 
@@ -30,4 +51,9 @@ function reviewerCommand(cli, run) {
   return { file: cli, args: args(run), prefix };
 }
 
-module.exports = { canStart, reviewerCommand, prefixOf };
+// The reviewer's last message as `text`, null when it left none, and as `error` what it
+// reported itself about a failure, or null. `logs` is what logsIn() of reviewer-process.cjs
+// returns.
+const lastMessageOf = (cli, logs) => reviewerOf(cli).lastMessage(logs);
+
+module.exports = { reviewerCommand, prefixOf, lastMessageOf };

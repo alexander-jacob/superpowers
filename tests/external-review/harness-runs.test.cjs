@@ -10,7 +10,7 @@ const { reviewText, SKILL_DIR } = require('./helpers/repo.cjs');
 const {
   PLAN, autoProject, ask, askSpec, codes, specReviewPath, run,
 } = require('./helpers/auto-project.cjs');
-const { fakeCodex } = require('./helpers/fake-codex.cjs');
+const { fakeCodex, fakeClaude } = require('./helpers/fake-codex.cjs');
 const { liveLock } = require(path.join(SKILL_DIR, 'scripts/lib/lock.cjs'));
 
 const REVIEW = specReviewPath(1);
@@ -479,4 +479,49 @@ test('a first implementation review of a shorter range is not clean', async () =
     reviewText({ phase: 'implementation', round: 1, commit: head, base: later, verdict: 'approved' }));
   const state = ask(r, 'implementation', PLAN, range);
   assert.deepEqual([state.turn, state.round, codes(state)], ['reviewer', 1, []]);
+});
+
+// --- Claude Code as the reviewer ---
+// With Codex as the author's CLI the reviewer is claude, whose last message is the result
+// of its last result line.
+
+const SANDBOX_ERROR = 'Error: sandbox required but unavailable: bubblewrap (bwrap) not installed\n';
+
+test('claude: runs that are not clean', async () => {
+  const cases = {
+    'a result line with is_error': [{ results: [{ text: '{line}', isError: true }] }, ['reviewer-error']],
+    'no result line': [{ lastMessage: null }, ['no-last-message']],
+    'a result without the closing line': [{ lastMessage: 'Done.' }, ['no-closing-line']],
+    'a sandbox that is missing': [{ results: [{ isError: true }], stderr: SANDBOX_ERROR, exit: 1 },
+      ['reviewer-error', 'exit-code', 'no-last-message']],
+    'an error first and the closing line last': [{ results: [{ text: 'API Error: 400', isError: true }, { text: '{line}' }] },
+      ['reviewer-error']],
+    'the closing line first and a follow-up last': [{ results: [{ text: '{line}' }, { text: 'The background command has ended.' }] },
+      ['no-closing-line']],
+  };
+  for (const [name, [behavior, reasons]] of Object.entries(cases)) {
+    const r = autoProject();
+    const fake = fakeClaude({ review: {}, ...behavior });
+    const result = await run(r, fake, { cli: 'codex' });
+    assertNotClean(r, result, reasons, name);
+    assertMoved(r, result, goodReview(r), name);
+  }
+});
+
+test('claude: the reasons say what the reviewer reported', async () => {
+  const r = autoProject();
+  const result = await run(r, fakeClaude({ review: {}, results: [{ isError: true }], stderr: SANDBOX_ERROR, exit: 1 }), { cli: 'codex' });
+  assert.equal(messageOf(result, 'reviewer-error'), 'result line 1 of 1 reports an error (error_during_execution)');
+  assert.equal(result.errorOutput, SANDBOX_ERROR);
+  assert.deepEqual(result.exit, { code: 1, signal: null });
+  assert.equal(result.lastMessage, null);
+});
+
+test('claude: a progress message first and the closing line last is clean', async () => {
+  const r = autoProject();
+  const fake = fakeClaude({ review: {}, results: [{ text: 'The tests run in the background.' }, { text: '{line}' }] });
+  const result = await run(r, fake, { cli: 'codex' });
+  assert.deepEqual([result.outcome, result.clean, result.reasons, result.moved], ['ended', true, [], null]);
+  assert.equal(result.lastMessage, GOOD);
+  assert.ok(isThere(inProject(r, REVIEW)));
 });

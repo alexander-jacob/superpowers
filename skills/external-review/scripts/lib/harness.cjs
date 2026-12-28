@@ -14,8 +14,9 @@ const { computeState } = require('./state.cjs');
 const { readAt } = require('./documents.cjs');
 const { addedBy, isInIndex, lookAt, changesSince } = require('./project-changes.cjs');
 const {
-  KILL_LASTS_MS, startReviewer, listenForSignals, waitForEnd, logsIn, readLog, readEndOfLog,
+  KILL_LASTS_MS, startReviewer, listenForSignals, waitForEnd, logsIn, readEndOfLog,
 } = require('./reviewer-process.cjs');
+const { lastMessageOf } = require('./reviewers.cjs');
 const { statOf, moveReview, reasonList, judge } = require('./judgment.cjs');
 
 const ERROR_OUTPUT_LENGTH = 4000;
@@ -127,7 +128,7 @@ async function runLocked(top, request, askState, { timeoutMs, pollMs, ...start }
 }
 
 // The result of a run that was started. Nothing that fails here may throw.
-function conclude(top, due, before, { cut, exit, isGone }, { child, logFolder }, askState) {
+function conclude(top, due, before, { cut, exit, isGone }, { child, logFolder, cli }, askState) {
   const { phase, round, reviewFile } = due;
   const logs = logsIn(logFolder);
   const { reasons, report, attempt } = reasonList();
@@ -136,7 +137,10 @@ function conclude(top, due, before, { cut, exit, isGone }, { child, logFolder },
     report('group-not-ended', `the process group ${child.pid} is still there ${KILL_LASTS_MS / 1000} s after SIGKILL`);
   }
 
-  const lastMessage = attempt(() => ({ text: readLog(logs.lastMessage) }));
+  // Each reviewer leaves its last message in its own way, and some say there that the run
+  // failed. That counts whatever the last message is.
+  const lastMessage = attempt(() => lastMessageOf(cli, logs));
+  if (lastMessage?.error) report('reviewer-error', lastMessage.error);
   const errorOutput = attempt(() => readEndOfLog(logs.errors, ERROR_OUTPUT_LENGTH)) ?? '';
   const after = attempt(() => lookAt(top));
   const changed = after && attempt(() => changesSince(top, before, after, reviewFile));

@@ -52,7 +52,7 @@ function closeQuietly(file) {
 }
 
 // Starts the reviewer as the leader of a process group of its own. Throws unless it has a
-// process id. `exited` is a promise of its exit code and signal.
+// process id. `exited` is a promise of its exit code and signal, `cli` the reviewer's CLI.
 async function startReviewer(top, round, state, { env, tmpdir, platform }) {
   if (platform === 'win32') throw new Error('the reviewer cannot be started on Windows, which has no process groups');
   const { cli, model, effort } = state.reviewer;
@@ -68,7 +68,7 @@ async function startReviewer(top, round, state, { env, tmpdir, platform }) {
     const failed = new Promise((resolve) => child.on('error', resolve));
     const exited = new Promise((resolve) => child.on('exit', (code, signal) => resolve({ code, signal })));
     if (child.pid === undefined) throw await failed;
-    return { child, exited, logFolder };
+    return { child, exited, logFolder, cli };
   } finally {
     for (const output of outputs) closeQuietly(output);
   }
@@ -142,16 +142,6 @@ async function waitForEnd({ child, exited }, { told, timeoutMs, timeoutMinutes, 
   }
 }
 
-// The text of a log, or null when the reviewer has left none.
-function readLog(file) {
-  try {
-    return fs.readFileSync(file, 'utf8');
-  } catch (error) {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  }
-}
-
 // The last characters of a log, without reading the rest of it.
 function readEndOfLog(file, length) {
   if (!fs.existsSync(file)) return '';
@@ -167,5 +157,5 @@ function readEndOfLog(file, length) {
 }
 
 module.exports = {
-  KILL_LASTS_MS, startReviewer, listenForSignals, waitForEnd, logsIn, readLog, readEndOfLog,
+  KILL_LASTS_MS, startReviewer, listenForSignals, waitForEnd, logsIn, readEndOfLog,
 };
