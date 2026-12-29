@@ -26,7 +26,7 @@ Stage 4 gives each document a folder of its own for its reviews. The specs and p
 
 ## Non-goals
 
-- Reading the old names. The switch is hard: no project other than this one has reviews, so nothing needs both.
+- Reviews under the old names. The switch is hard: no project other than this one has reviews, so nothing needs both. A file under an old name in the working tree or in `HEAD` is not a round. The old names are read in one place only, in the history of a review that was moved (see [A moved review keeps its history](#a-moved-review-keeps-its-history)).
 - A setting for where reviews go.
 - Any change to where specs and plans themselves are written, or to the upstream skills that write them.
 
@@ -46,36 +46,84 @@ The first half of approach 2 is done: commit `340e9ea` moved the 77 reviews of s
 
 ## What gets built
 
-**The names.** `reviewPath` in `skills/external-review/scripts/lib/documents.cjs` builds the names of the table above. `listReviews` looks in the document's folder instead of beside the document, and counts a file as a round only when its whole name is the phase's name with a number. A missing folder means no rounds. The pattern that keeps a review from being taken for a plan (`REVIEW_FILE`) matches the new names.
+### The names
 
-**A document that does not end in `.md`.** Its folder would have the document's own name. The request is refused with an error that says so *(my call)*.
+`reviewPath` in `skills/external-review/scripts/lib/documents.cjs` builds the names of the table above. `listReviews` looks in the document's folder instead of beside the document, and counts a file as a round only when its whole name is the phase's name with a number. As today, it counts what is in the working tree and what is in `HEAD` together: a document has no rounds only when its folder is missing in both. The pattern that keeps a review from being taken for a plan (`REVIEW_FILE`) matches the new names.
 
-**The first round.** The folder does not exist before a document's first review. The reviewer creates it by writing the file. `reviewer.md` says so in one clause, if a test session shows that a reviewer stumbles without it *(my call)*.
+### A moved review keeps its history
 
-**A review that is moved away.** After a run that was not clean, the harness moves the untracked review into the run's log folder. When that leaves the document's folder empty, the harness removes the folder, so that a failed first round leaves nothing behind *(my call)*.
+The scripts date a review by the commit that added its file, and a record by the commit that wrote its line (`firstCommit` and `commitOfLine` in `state-checks.cjs`). After a move, both would name the commit that moved the file. An approval whose response fixed a P3 would then count as invalid, and an edit to the spec made in the moving commit would count as approved.
 
-**The skill's text.** `author.md` names the files in three places (`<plan>.plan-review-N.md`, `<plan>.implementation-review-N.md`). They get the new names. The pattern in `reviewer.md` that finds reopened phases (`'*review-*.md'`) matches the new names as it is.
+So both look through a move. They do it by a fixed rule and not by Git's rename detection, which loses a file when the move changed many of its links: it does not trace 10 of the 77 files of `340e9ea`. *(my call)*
 
-**Stage 4's own reviews.** Its spec and plan are reviewed before the scripts change, so those reviews are written under the old names. The commit that switches the scripts also runs `review/scripts/move-reviews.cjs`, which moves them and fixes their links. That keeps the anti-goal out: no commit has the new scripts and the old names. The implementation review is then the first one written to the new place by a reviewer. The move script is deleted in the last commit of the stage *(my call)*.
+- A commit **moved** a review when it added the file under the new name, and removed the file under that review's old name, `<document without .md>.<file name>`, which its parent had.
+- The commit that added a moved review is the one that added the old name, looked for from that parent on.
+- A record line that Git blames on the moving commit is blamed again in the parent, in the old file, at the same line number.
+
+`review/scripts/move-reviews.cjs` rewrites links inside lines, so line numbers stay. It checks that every file it moved has as many lines as before, and stops when one has not.
+
+### A folder that cannot be used
+
+The folder's name is the document's file name without `.md`. The state script reports the new problem `review-folder-blocked`, for author and reviewer alike, when
+
+- the document's name does not end in `.md`, or nothing but `.` or `..` is left without it, or
+- something that is not a folder is at the folder's path in the working tree: a file, a link (also a link to a folder), or anything else.
+
+With a problem the reviewer gets no turn and the harness starts no run, as for every other problem. `author.md` gets one row for the code in section 12: say what the message says, ask your human partner to rename the document or to move away what is in the way, and never do either yourself. The reviewer needs no new row, because its table has one for any other problem. *(my call)*
+
+### The first round
+
+The folder does not exist before a document's first review. The reviewer creates it by writing the file.
+
+`reviewer.md` tells the reviewer to compare `git status --porcelain` before and after its work. For a new folder that prints one line, `?? <folder>/`, whatever is in the folder, so the reviewer could not see a second file there. Both places in `reviewer.md` get `git status --porcelain --untracked-files=all`, which lists each file, as the harness already does (`statusRecords` in `project-changes.cjs`).
+
+### After a run that was not clean
+
+Today the harness moves the untracked review into the run's log folder. In addition it notes before it starts the reviewer whether the document's folder exists. After a run that was not clean, and after the attempt to move the review, it removes the folder when the folder did not exist before the run and is empty now, also when there was no file to move. A folder that existed before the run, or that holds anything, stays. *(my call)*
+
+### The skill's text
+
+- `author.md` names the files in three places (`<plan>.plan-review-N.md`, `<plan>.implementation-review-N.md`). They get the new names.
+- `author.md` gets the row for `review-folder-blocked`.
+- `reviewer.md` gets the two status commands above. Its pattern that finds reopened phases (`'*review-*.md'`) matches the new names as it is.
+
+### Stage 4's own reviews
+
+Its spec and plan are reviewed before the scripts change, so those reviews are written under the old names. One commit, the switch, changes the scripts, runs `review/scripts/move-reviews.cjs` for those reviews, and deletes that script. No commit has the new scripts and the old names, which keeps the anti-goal out, and the script is gone before the first review of the implementation: a deletion after the approval would be a change to an approved implementation. *(my call)*
+
+### Before the first request after the switch
+
+The switch changes the scripts only in the checkout it is committed in. Claude Code reads the fork in place, from the checkout its plugin points to, and Codex works from a copy (`review/docs/install.md`). Two copies that are both behind have the same fingerprint, agree with each other, and would both look for stage 4's reviews under the old names: the spec would count as not reviewed.
+
+So stage 4 is implemented in the checkout that Claude Code reads the plugin from, on the branch `review`, as stages 1 to 3 were, and not in a linked worktree *(my call)*. After the switch commit and before the implementation review is asked for:
+
+1. Alex refreshes Codex's copy, and `diff -rq` shows it equal to `skills/external-review` in the checkout.
+2. The author's state script, run for the implementation, reports the spec and the plan as approved, with as many used rounds as each has review files, and names `plans/<plan>/implementation-review-1.md` as the review file.
+
+When either is not so, the author stops and says what differs. It asks for no review.
 
 ## Tests
 
 - `reviewPath` and `listReviews` for all three phases; a folder with rounds of both plan phases; a missing folder; a file under the old name beside the document, which is not a round.
+- A document whose only answered review is committed, with the folder deleted in the working tree: the round still counts and `earlier-review-dirty` is reported, also when the deletion is staged.
+- A moved review, in a repository built for the test: an approval whose response fixed a P3 stays approved after the move; a record keeps its commit; an edit to the spec in the moving commit is reported as `unrecorded-change`. One of the moved files has so many changed links that `git log --follow` does not trace it.
+- The real files: each of the 77 reviews moved in `340e9ea` is dated to an earlier commit. Spec and plan of the four closed documents are approved with the rounds that the old scripts counted at `3c4ddfa`, the last commit before the move: 7 and 6 for stage 1, 10 and 6 for the fingerprint, 10 and 9 for stage 2, 3 and 3 for stage 3.
+- `review-folder-blocked`: a document without `.md`; a file at the folder's path; a link to another folder at the folder's path. In each case the reviewer gets no turn, the harness starts nothing, and what is at the path is untouched.
+- The harness, first round, run not clean: a folder that the run created is gone afterwards, when the review was moved out and when no review was written. A folder that was there before the run stays, empty or with earlier rounds.
 - The other tests keep what they test and get the new names in their fixtures. The two that hide reviews with a Git exclude pattern get a pattern for the new names.
-- One harness test for a first round: the folder is created with the review, and is gone again after a run that was not clean.
-- A document that does not end in `.md` is refused.
-- The two test scenarios that name a review file get the new names. One manual round and one automatic round are run in each direction and recorded in `review/docs/stage-4-trial.md`.
+- The two test scenarios that name a review file get the new names. One test session checks that a reviewer whose first review opens a new folder reports a second file in that folder. One manual round and one automatic round are run in each direction and recorded in `review/docs/stage-4-trial.md`.
 
 ## Left to the builder
 
 - How `REVIEW_FILE` tells a review from a plan that happens to be called `review-1.md`.
-- Whether the empty folder is removed in `moveReview` or by its caller.
-- The wording of the new error.
+- Where in the harness the folder is noted and removed.
+- The wording of the new problem's message and of its row in `author.md`.
 
 ## My calls
 
-- A document that does not end in `.md` is refused.
-- The reviewer's text changes only if a test session shows the need.
-- An empty folder is removed after a failed first round.
-- The move script is deleted at the end of the stage.
+- A moved review is dated through the move by a fixed rule on the old name, not by Git's rename detection.
+- A document that does not end in `.md`, and a folder path that is taken, are reported as the one problem `review-folder-blocked`.
+- A folder that a run created is removed after a run that was not clean, when it is empty.
+- The move script is deleted in the switch commit.
+- Stage 4 is implemented in the checkout that Claude Code reads the plugin from, not in a linked worktree.
 - Paths of old reviews that finished plans and trial reports name in plain text keep the old names. They record what was done at the time.
