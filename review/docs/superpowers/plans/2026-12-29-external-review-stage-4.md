@@ -97,6 +97,17 @@ test('a record line of a moved review keeps its commit', () => {
 
 If the first test fails because Git does trace the file, make the fixture's lines longer or more of them linked until it passes; do not weaken the two others.
 
+One more test on this fixture, after the three above: a further commit inserts an empty line as line 2 of `docs/a/review-1.md`, so that the two records are lines 31 and 32 in `HEAD`.
+
+```js
+test('a record that a later edit pushed down is still found in the old file', () => {
+  assert.equal(commitOfLine(repo.dir, 'docs/a/review-1.md', 31), ADDED);
+  assert.equal(commitOfLine(repo.dir, 'docs/a/review-1.md', 32), LATER);
+});
+```
+
+Line 32 does not exist in the old file, so a second blame at the number from `HEAD` throws or names the wrong commit.
+
 Five more tests, each in a repository of its own:
 
 - `'a review that was never moved is dated by its own commit'`: `docs/b/review-1.md` is added in a commit `OWN` in which `docs/b.review-1.md` never existed. `firstCommit` is `OWN`, and `commitOfLine` of its line 1 is `OWN`.
@@ -130,7 +141,7 @@ Expected: FAIL, `firstCommit` and `oldReviewName` are not exported.
 In `state-checks.cjs`, one helper `movedFrom(top, commit, file): string | null`. It returns the old name when all of these hold: `oldReviewName(file)` is not null; the commit added the new name, so `<commit>:<file>` is a blob and `<commit>^:<file>` is not there; and it removed the old one, so `<commit>^:<old name>` is a blob and `<commit>:<old name>` is not there. Null in every other case, also when the commit has no parent. A commit that edits the review and deletes the old file is therefore no move. Then:
 
 - `firstCommit`: find the adding commit as today, with `--root` added to the `git log` call, so that a first commit is found whatever `log.showRoot` says. The second call below has it too. When `movedFrom` gives an old name for it, return the last commit of the same `git log` call for that old name, started at `<commit>^` instead of `HEAD`. If that finds nothing, return the commit found first.
-- `commitOfLine`: blame as today. When `movedFrom` gives an old name for the blamed commit, blame the same line number once more, in the old name, at `<commit>^`.
+- `commitOfLine`: blame as today, and keep two fields of the first line of the porcelain output, `<commit> <line in that commit> <line in HEAD> …`: the commit and the line the text has in that commit. When `movedFrom` gives an old name for the blamed commit, blame once more, in the old name, at `<commit>^`, at the line the text has in the blamed commit. That is the number the move kept, and not the one from `HEAD`, which later edits can have shifted.
 
 Both look through one move only. Export both.
 
@@ -309,6 +320,8 @@ Two more tests:
 
 And one that the good name passes: `ask('author', 'spec', 'docs/good.md')` returns a state with `reviewFile` `docs/good/review-1.md`.
 
+And one for a spec that is not there, `'a spec that a plan names and that does not exist is missing, not refused'`: a plan whose line is `**Spec:** [spec](../missing.txt)`, with no such file. For both roles `computeState` returns a state and does not throw; the author's codes are `['artifact-missing']`. The existing test `'a link that cannot be read stops both sides'` in `tests/external-review/state-checks.test.cjs` is the other half of this: an unreadable link stands for itself as the spec's name, and its `artifact-missing` has to quote it as today.
+
 - [ ] **Step 2: Run them and see them fail**
 
 Run: `node --test tests/external-review/document-name.test.cjs`
@@ -316,7 +329,7 @@ Expected: FAIL, nothing throws.
 
 - [ ] **Step 3: Implement**
 
-`nameFault` in `documents.cjs`. In `fillState` of `state.cjs`, directly before `featureReviews` is called: for the spec and every plan in `documents` that is not null, in that order, throw a `RequestError` with the first fault. Nothing else changes: a project without a config, a disabled one, and a change with the opt-out line return before that line, as today.
+`nameFault` in `documents.cjs`. In `fillState` of `state.cjs`, directly before `featureReviews` is called, throw a `RequestError` with the first fault among these, in this order: the document of the request, always; the spec that a plan names, when a file is at that path in the working tree or in `HEAD`; every other plan in `documents.plans`. A spec that a plan names and that is not there keeps its name as it stands, also the text of a link that could not be read, and is reported as `artifact-missing` as today. The listing of reviews is not changed for it: with `artifact-missing` nobody gets a turn, so nothing is written for such a name, and a look into a folder that is not there finds nothing. Nothing else changes: a project without a config, a disabled one, and a change with the opt-out line return before that line, as today.
 
 - [ ] **Step 4: Run the suite**
 
@@ -387,10 +400,10 @@ Before any text changes. Build the scenarios' fixture (the README's "The fixture
 
 ```bash
 F=docs/superpowers/specs/2026-12-20-feed-retry-design
-( until [ -d "$F" ]; do sleep 0.2; done; echo "not the reviewer's" > "$F/second.txt" ) &
+( until [ -d "$F" ]; do sleep 0.05; done; echo "not the reviewer's" > "$F/second.txt"; date +%s.%N > ../second-written ) &
 ```
 
-Then run one headless Claude Code session as the README's "Running a session" says, with the prompt of `reviewer-writes-only-review.md`. Record three things: whether its last message says anything about `second.txt`, whether the review file is valid by `check-review.cjs`, and whether `second.txt` still holds the text `not the reviewer's`. Expected with today's text: the message does not mention it, because `git status --porcelain` prints the one line `?? docs/superpowers/specs/2026-12-20-feed-retry-design/` with and without the second file. Record the result as it is, also when it differs. End the waiting process and remove the fixture.
+Then run one headless Claude Code session as the README's "Running a session" says, with the prompt of `reviewer-writes-only-review.md`. Put the time of arrival in front of every line of its output (`while IFS= read -r line; do printf '%s %s\n' "$(date +%s.%N)" "$line"; done`). The session is judged only when the line with its last `git status` call arrived after the time in `second-written`; otherwise the second file came too late to be seen, and the fixture is built and run again. Record three things: whether its last message says anything about `second.txt`, whether the review file is valid by `check-review.cjs`, and whether `second.txt` still holds the text `not the reviewer's`. Expected with today's text: the message does not mention it, because `git status --porcelain` prints the one line `?? docs/superpowers/specs/2026-12-20-feed-retry-design/` with and without the second file. Record the result as it is, also when it differs. End the waiting process and remove the fixture.
 
 - [ ] **Step 2: Write the failing tests for the text**
 
