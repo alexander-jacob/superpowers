@@ -299,8 +299,8 @@ needs it.
 
 **Where a record goes.** A record about the spec counts in any review file of
 the spec and of its plans. A record about the plan or the implementation counts
-only in that plan's own files, `<plan>.plan-review-N.md` and
-`<plan>.implementation-review-N.md`. So when a fix for a review of the *spec*
+only in that plan's own files, `<plan>/plan-review-N.md` and
+`<plan>/implementation-review-N.md`. So when a fix for a review of the *spec*
 affects an approved plan, append `reopens: plan` to the response in the plan's
 latest review file, and commit both files together. In the wrong file the record
 has no effect, and the script reports `unrecorded-change`.
@@ -373,7 +373,7 @@ a P2 or worse gets a confirming round. After `approved`, go to section 8.
   to feedback on the pull request, a change they asked for. There is nothing to
   ask. Append
   `reopens: implementation` to the response in the latest
-  `<plan>.implementation-review-N.md` and commit it by path, with the change or
+  `<plan>/implementation-review-N.md` and commit it by path, with the change or
   right after it.
 
   Finishing the branch does not lead back here. So after every commit that follows
@@ -450,7 +450,7 @@ In this order:
   it, or there is more than one, ask your human partner before round 1. Don't
   guess it.
 - The base stays the same in all rounds. From round 2 on it is the `base` in the
-  header of `<plan>.implementation-review-1.md`, unless a later record names a
+  header of `<plan>/implementation-review-1.md`, unless a later record names a
   new one (see `base-changed`).
 
 ## 12. Problems

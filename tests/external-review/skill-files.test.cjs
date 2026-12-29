@@ -304,3 +304,17 @@ test('only the last section of author.md names plugin commands, as the human par
   assert.match(words, /human partner/);
   assert.match(words, /never run/i);
 });
+
+test('reviewer.md compares a status that lists every file', () => {
+  const text = read('reviewer.md');
+  assert.equal(text.split('`git status --porcelain --untracked-files=all`').length - 1, 2);
+  assert.doesNotMatch(text, /git status --porcelain`/);
+});
+
+test('author.md names the review files in the plan\'s folder', () => {
+  const text = read('author.md');
+  for (const name of ['`<plan>/plan-review-N.md`', '`<plan>/implementation-review-N.md`', '`<plan>/implementation-review-1.md`']) {
+    assert.ok(text.includes(name), name);
+  }
+  assert.doesNotMatch(text, /<plan>\.(plan|implementation)-review/);
+});

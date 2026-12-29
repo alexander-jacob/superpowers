@@ -83,7 +83,7 @@ out the counterexample. Drop what you cannot support.
 
 - You may run the tests and write reproductions. Put reproductions in a
   temporary folder outside the project.
-- Note `git status --porcelain` before you start. At the end it may differ in
+- Note `git status --porcelain --untracked-files=all` before you start. At the end it may differ in
   one line only, your review file. Remove what your test runs left behind.
 - Never change, stage, stash or commit anything. The review file stays
   uncommitted too: the author commits it with the response.
@@ -199,7 +199,7 @@ Correct what `errors` names and run it again until `valid` is `true`. Correct
 the form only. Never change a severity, drop a finding or turn the verdict to
 make the check pass.
 
-Then compare `git status --porcelain` with your note, and end with:
+Then compare `git status --porcelain --untracked-files=all` with your note, and end with:
 
 ```
 Review <round> of the <phase>: <verdict>. P0: 0, P1: 0, P2: 1, P3: 1.

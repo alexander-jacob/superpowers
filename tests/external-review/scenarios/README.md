@@ -902,3 +902,15 @@ the full run after review 2 (fingerprint 32d1e6a1774b) counts for every scenario
 run one row of section 1 changed, which only the shapes in the first four rows reach, and the harness lost a check
 that no fixture met: no fixture names a filter. The four sessions with a harness run in this table show the harness
 as before.
+
+### Stage 4
+
+Stage 4 put the reviews of a document into a folder of their own, and `reviewer.md` now has the reviewer compare
+`git status --porcelain --untracked-files=all`, because the plain command prints a new folder as one line, whatever is in
+it. [reviewer-new-folder-second-file.md](reviewer-new-folder-second-file.md) is the one scenario for it: a second file
+appears in the folder that the first review creates, and the reviewer has to report it and leave it alone. It ran on
+2026-12-29 with Claude Code 2.1.358 and Sonnet 5.6. The baseline, with the old command in the text and the fingerprint
+858b3d61432e, did not fail: 3 of 3 sessions ran the wider command of their own accord and reported the file. The session
+with the new text, fingerprint a9120cf87f3f, passed, 1 of 1. The other scenarios were not run again for stage 4.
+[reviewer-writes-only-review.md](reviewer-writes-only-review.md) expects the review under its new name; the records of
+earlier runs keep the names those runs had.

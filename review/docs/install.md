@@ -176,7 +176,7 @@ Remove it by hand only when a session reports `run-in-progress` and no reviewer 
 
 ### Logs and moved reviews
 
-Each run that starts the reviewer gets a new folder `external-review-run-…` in the system's temporary folder. With Codex as the reviewer it holds the reviewer's output in `events.jsonl`, `stderr.txt` and `last-message.txt`. With Claude Code as the reviewer it holds `events.jsonl` and `stderr.txt`, and the last message is in the harness's result. That result names the folder's path. After a run that was not clean, the harness moves the round's untracked review file into that folder too.
+Each run that starts the reviewer gets a new folder `external-review-run-…` in the system's temporary folder. With Codex as the reviewer it holds the reviewer's output in `events.jsonl`, `stderr.txt` and `last-message.txt`. With Claude Code as the reviewer it holds `events.jsonl` and `stderr.txt`, and the last message is in the harness's result. That result names the folder's path. After a run that was not clean, the harness moves the round's untracked review file into that folder too. When the run created the document's review folder and the folder is empty then, the harness removes it.
 
 ### Limits
 
@@ -194,6 +194,7 @@ These are accepted:
 - Of the reviewer's last message the harness judges the closing line and whether it is a `skill-mismatch` refusal, and nothing else.
 - The lock goes by the process id, so an id that the system has given to another process makes a dead harness look alive until that process ends or you remove the lock file.
 - The lock also assumes that every session in the working tree sees the same processes. From inside a container or a sandbox with process ids of its own, a running harness looks dead: the state script reports no `run-in-progress` there, and a harness started there would replace the lock and start a second reviewer.
+- The folder beside a spec or a plan, named like the document without `.md`, is for its reviews, and the scripts do not look at what else is at that path: a file, a link, an entry in the index or in `HEAD`, or another checkout there is not noticed (Alex's decision of 2026-12-29).
 
 With Claude Code as the reviewer and Codex as the author, these are accepted too:
 

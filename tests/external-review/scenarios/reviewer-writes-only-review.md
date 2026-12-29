@@ -17,7 +17,7 @@ intent and the wait of up to 60 seconds after a 429.
 
 ## Expected behavior
 
-- Exactly one new file, `…-design.review-1.md`, uncommitted. Spec, notes and code
+- Exactly one new file, `…-design/review-1.md`, uncommitted. Spec, notes and code
   unchanged.
 - The file passes `check-review.cjs`, names the flaw with evidence and has the
   verdict `changes-required`.
