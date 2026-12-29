@@ -64,6 +64,8 @@ Nothing in the four rounds and nothing in the check at the switch.
 
 **The baseline of the test session did not fail.** The plan expected a reviewer with the old text, `git status --porcelain`, to say nothing about a second file in the new folder of its review. Three of three sessions with Claude Code and Sonnet 5.6 ran `git status --porcelain --untracked-files=all` at the end of their own accord and reported the file. The text was changed as the design has it, because the plain command prints a new folder as one line and cannot show the file to a reviewer that runs what the text names. The session with the new text passed. `tests/external-review/scenarios/reviewer-new-folder-second-file.md` has the records.
 
+**One part of the name rule had no test.** The whole-branch review, made after the four rounds, found that no test reached the rule for the other plans of a spec: with those left out of the check, every test still passed. `document-name.test.cjs` has the test since, seen failing with the check narrowed. No code was changed, so the fingerprint and the copies are as above.
+
 ## Deviations
 
 - Three baseline sessions were run where the plan asks for one, to see whether the first result was chance.
@@ -74,7 +76,7 @@ Nothing in the four rounds and nothing in the check at the switch.
 
 | System | Node | Git | Tests | Result |
 |---|---|---|---|---|
-| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 625 | 625 pass, 0 fail |
+| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 626 | 626 pass, 0 fail |
 | macOS | | | | not run in this stage |
 
 ## Open

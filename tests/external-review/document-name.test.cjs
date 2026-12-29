@@ -79,6 +79,23 @@ test('the rule holds for the spec that a plan names, there or not', (t) => {
   assertNotListed(listed, ['docs/.git', '.git']);
 });
 
+// A project of its own: a plan with such a name makes every request for its spec fail.
+test('the rule holds for every other plan of the spec', (t) => {
+  const other = makeRepo();
+  other.write('.superpowers.review.json', '{}');
+  other.write('docs/good.md', '# A document\n');
+  other.write('docs/plans/.git.md', '# Plan\n\n**Spec:** `docs/good.md`\n');
+  other.commit('documents');
+  const listed = listedFolders(t);
+  for (const role of ['author', 'reviewer']) {
+    assert.throws(() => computeState(other.dir, { ...request(role, 'spec', 'docs/good.md'), commit: other.head() }),
+      /the document docs\/plans\/\.git\.md can have no reviews/, role);
+  }
+  for (const folder of ['docs/plans/.git', 'docs/good']) {
+    assert.ok(!listed.includes(path.join(other.dir, folder)), `${folder} was listed`);
+  }
+});
+
 test('the command line prints one line and exits with 2', () => {
   const result = spawnSync(process.execPath, [path.join(SKILL_DIR, 'scripts/state.cjs'),
     '--role', 'author', '--phase', 'spec', '--document', 'docs/.git.md', '-C', r.dir], { encoding: 'utf8' });
