@@ -49,7 +49,7 @@ The first half of approach 2 is done: commit `340e9ea` moved the 77 reviews of s
 
 ### The names
 
-`reviewPath` in `skills/external-review/scripts/lib/documents.cjs` builds the names of the table above. `listReviews` looks in the document's folder instead of beside the document, and counts a file as a round only when its whole name is the phase's name with a number. As today, it counts what is in the working tree and what is in `HEAD` together: a document has no rounds only when its folder is missing in both. The pattern that keeps a review from being taken for a plan (`REVIEW_FILE`) matches the new names.
+`reviewPath` in `skills/external-review/scripts/lib/documents.cjs` builds the names of the table above. `listReviews` looks in the document's folder instead of beside the document, and counts a file as a round only when its whole name is the phase's name with a number. As today, each phase counts the files with its name that are in the working tree or in `HEAD`. A phase has no rounds when neither holds such a file, whether the folder is there or not: it can be there empty, or with the rounds of the plan when the first review of the implementation is due. The pattern that keeps a review from being taken for a plan (`REVIEW_FILE`) matches the new names.
 
 ### A moved review keeps its history
 
@@ -65,13 +65,13 @@ So both look through a move. They do it by a fixed rule and not by Git's rename 
 
 ### The document's name
 
-The folder's name is the document's file name without `.md`. So the state script refuses, for author and reviewer alike, a document whose file name does not end in `.md` or starts with a dot. It is an error of the request, like a request that names no document: one line and exit code 2, with no new problem code and no new text in the skill. The rule keeps out the names that leave no folder name of their own, such as `.md` and `..md`, and `.git.md`, whose folder would be Git's.
+The folder's name is the document's file name without `.md`. So the state script refuses, for author and reviewer alike, a document whose file name does not end in `.md` or starts with a dot. It is an error of the request, like a request that names no document: one line and exit code 2, with no new problem code and no new text in the skill. The rule keeps out the names that leave no folder name of their own, such as `.md` and `..md`, and `.git.md`, whose folder would be Git's. It holds for every document whose reviews the script lists, so also for the spec that a plan names on its `**Spec:**` line.
 
 Nothing else about the folder's path is checked (see [Non-goals](#non-goals)). `review/docs/install.md` gets one sentence under "Limits": the folder beside a document is for its reviews, and the scripts do not look at what else is there.
 
 ### The first round
 
-The folder does not exist before a document's first review. The reviewer creates it by writing the file.
+The reviewer creates the folder when it is missing, by writing the file. It is missing before a document's first review.
 
 `reviewer.md` tells the reviewer to compare `git status --porcelain` before and after its work. For a new folder that prints one line, `?? <folder>/`, whatever is in the folder, so the reviewer could not see a second file there. Both places in `reviewer.md` get `git status --porcelain --untracked-files=all`, which lists each file, as the harness already does (`statusRecords` in `project-changes.cjs`).
 
@@ -104,7 +104,7 @@ When either is not so, the author stops and says what differs. It asks for no re
 - `reviewPath` and `listReviews` for all three phases; a folder with rounds of both plan phases; a missing folder; a file under the old name beside the document, which is not a round.
 - A document whose only answered review is committed, with the folder deleted in the working tree: the round still counts and `earlier-review-dirty` is reported, also when the deletion is staged.
 - A moved review, in a repository built for the test: an approval whose response fixed a P3 stays approved after the move; a record keeps its commit; an edit to the spec in the moving commit is reported as `unrecorded-change`. One of the moved files has so many changed links that `git log --follow` does not trace it.
-- The document's name: a request for a document without `.md`, for `.md`, `..md` and `.git.md` is refused with the error, for both roles, and nothing is written or listed.
+- The document's name: a request for a document without `.md`, for `.md`, `..md` and `.git.md` is refused with the error, for both roles, and nothing is written or listed. So is a request for a plan whose `**Spec:**` line names a spec `.git.md`.
 - The harness, first round, run not clean: a folder that the run created is gone afterwards, when the review was moved out and when no review was written. A folder that was there before the run stays, empty or with earlier rounds.
 - The other tests keep what they test and get the new names in their fixtures. The two that hide reviews with a Git exclude pattern get a pattern for the new names.
 - The two test scenarios that name a review file get the new names. One test session checks that a reviewer whose first review opens a new folder reports a second file in that folder. One manual round and one automatic round are run in each direction and recorded in `review/docs/stage-4-trial.md`.
