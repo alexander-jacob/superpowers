@@ -568,7 +568,7 @@ test('upheld stays strict where the decision is clear', () => {
 test('real files have no response errors', () => {
   for (const folder of ['specs', 'plans']) {
     const dir = path.join(root, 'review/docs/superpowers', folder);
-    const files = fs.readdirSync(dir).filter((name) => /review-\d+\.md$/.test(name));
+    const files = fs.readdirSync(dir, { recursive: true }).filter((name) => /review-\d+\.md$/.test(name));
     assert.ok(files.length > 0, folder);
     for (const name of files) {
       assert.deepEqual(parseReview(fs.readFileSync(path.join(dir, name), 'utf8')).responseErrors, [], name);
@@ -578,7 +578,7 @@ test('real files have no response errors', () => {
 
 const SPECS = path.join(root, 'review/docs/superpowers/specs');
 const realReview = (n) => parseReview(
-  fs.readFileSync(path.join(SPECS, `2026-12-22-external-review-design.review-${n}.md`), 'utf8'));
+  fs.readFileSync(path.join(SPECS, '2026-12-22-external-review-design', `review-${n}.md`), 'utf8'));
 const validateReal = (n) => {
   const parsed = realReview(n);
   const { commit } = parsed.header;
