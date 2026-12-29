@@ -6,7 +6,9 @@
 // A file is moved only when <document>.md is tracked too. Relative links that the
 // move would break are rewritten, in the moved files and in the files that link to
 // them. Afterwards every link that named a tracked file before must name the same
-// file at its new place. Paths in plain text or backticks are left as they are.
+// file at its new place, and every moved file must have as many lines as before:
+// the scripts find a moved review's records by their line numbers. Paths in plain
+// text or backticks are left as they are.
 // usage: node move-reviews.cjs [--dry-run]     (anywhere in the working tree)
 
 const fs = require('node:fs');
@@ -76,6 +78,8 @@ function main() {
   console.log(`${moves.size} files to move, ${changedLinks} links to rewrite in ${rewritten.size} files`);
   if (dryRun || (moves.size === 0 && rewritten.size === 0)) return;
 
+  const lineCount = (file) => fs.readFileSync(path.join(top, file), 'utf8').split('\n').length;
+  const linesBefore = new Map([...moves].map(([from, to]) => [to, lineCount(from)]));
   for (const [from, to] of moves) {
     fs.mkdirSync(path.join(top, path.posix.dirname(to)), { recursive: true });
     git(top, 'mv', '--', from, to);
@@ -93,6 +97,11 @@ function main() {
   if (faults.length > 0) {
     console.error(faults.join('\n'));
     throw new Error(`${faults.length} files have links that name another file than before`);
+  }
+  const longer = [...linesBefore].filter(([file, count]) => lineCount(file) !== count).map(([file]) => file);
+  if (longer.length > 0) {
+    console.error(longer.join('\n'));
+    throw new Error(`${longer.length} moved files have another number of lines than before`);
   }
   const links = [...expected.values()].reduce((sum, targets) => sum + targets.length, 0);
   console.log(`moved; all ${links} links to tracked files name the same file as before`);
