@@ -159,7 +159,7 @@ test('paths with a space and a non-ASCII character', async () => {
   const fake = fakeCodex({ review: {} });
   const result = await run(r, fake, { document });
   assertClean(result);
-  assert.equal(result.reviewFile, 'docs/superpowers/specs/2026-12-22 grüße-design.review-1.md');
+  assert.equal(result.reviewFile, 'docs/superpowers/specs/2026-12-22 grüße-design/review-1.md');
   assert.ok(fake.argv(1).at(-1).includes(` review spec ${document} ${r.head()} `));
 });
 
@@ -209,7 +209,7 @@ test('a run that misses a condition is not clean', async () => {
 
 test('a review that git status does not list is not clean', async () => {
   const r = autoProject();
-  fs.appendFileSync(inProject(r, '.git/info/exclude'), '*.review-*.md\n');
+  fs.appendFileSync(inProject(r, '.git/info/exclude'), 'review-*.md\n');
   const result = await run(r, fakeCodex({ review: {} }));
   assert.deepEqual([result.outcome, result.clean], ['ended', false]);
   assert.deepEqual(result.changed, UNCHANGED);

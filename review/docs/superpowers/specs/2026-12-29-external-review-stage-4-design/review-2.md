@@ -8,7 +8,7 @@ upheld: []
 ---
 # External review, stage 4 – Second review of the spec
 
-I reviewed [the stage 4 design](2026-12-29-external-review-stage-4-design.md) at `73f2818` against its intent, the four designs it keeps in force, the scripts and the tests. It lists no additional sources. The proposed history rule preserved all 77 original additions and all 21 record commits in my reproduction. The folder check still permits a review whose addition displaces staged work, and paths that belong to Git or another repository.
+I reviewed [the stage 4 design](../2026-12-29-external-review-stage-4-design.md) at `73f2818` against its intent, the four designs it keeps in force, the scripts and the tests. It lists no additional sources. The proposed history rule preserved all 77 original additions and all 21 record commits in my reproduction. The folder check still permits a review whose addition displaces staged work, and paths that belong to Git or another repository.
 
 ## Recheck of review 1
 
@@ -29,7 +29,7 @@ I reviewed [the stage 4 design](2026-12-29-external-review-stage-4-design.md) at
 
 Lines 67–72 check the working tree alone. With a committed `specs/a.md`, I staged a new, unrelated file `specs/a` and removed only its working copy. Git showed `AD specs/a`. The modeled reviewer got round 1 and the harness reported a clean run. The author's state accepted the review.
 
-`git add -- specs/a/review-1.md` then removed `specs/a` from the index. Its only staged copy was gone and the diff showed just the added review. With a tracked file locally deleted instead, even `git commit --only -- specs/a/review-1.md` after that add included deletion of `specs/a`. This breaks [stage 1's response commit rule](2026-12-22-external-review-design.md#stale-reviews).
+`git add -- specs/a/review-1.md` then removed `specs/a` from the index. Its only staged copy was gone and the diff showed just the added review. With a tracked file locally deleted instead, even `git commit --only -- specs/a/review-1.md` after that add included deletion of `specs/a`. This breaks [stage 1's response commit rule](../2026-12-22-external-review-design.md#stale-reviews).
 
 Require `review-folder-blocked` when the exact folder path is a non-tree entry in `HEAD` or a file, link, gitlink or conflicted entry in the index. Check exact names so tracked children of an ordinary directory still work. Test both cases above for both roles and the harness, with the index unchanged.
 
@@ -55,7 +55,7 @@ Block a review folder that is itself another checkout before reading rounds ther
 
 Line 110 depends on the current history. I rebased the stage 3 commits and their successors onto an empty commit and made a fresh single-branch clone. The tree ID was identical, both round counts were still three, and both stage 3 approvals were `approval-unverifiable`. Neither `340e9ea` nor `3c4ddfa` existed there.
 
-[The rebase guide](../../rebase.md#afterwards) runs the full suite afterwards and explicitly allows old IDs to disappear. Mark line 110 as a one-time check to record at the switch. Keep the fixture in line 109 as the repeatable regression test.
+[The rebase guide](../../../rebase.md#afterwards) runs the full suite afterwards and explicitly allows old IDs to disappear. Mark line 110 as a one-time check to record at the switch. Keep the fixture in line 109 as the repeatable regression test.
 
 ### 5. P3 · Keep links to moving reviews out of the approved stage 4 plan
 

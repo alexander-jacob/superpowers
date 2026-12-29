@@ -101,9 +101,9 @@ test('implementation: a code commit counts', (t) => {
 
 test('implementation: the review files of the feature do not count', (t) => {
   const { repo, from } = featureRepo(t);
-  repo.write('docs/specs/a-design.review-1.md', 'Review.\n');
-  repo.write('docs/plans/a.plan-review-2.md', 'Review.\n');
-  repo.write('docs/plans/a.implementation-review-10.md', 'Review.\n');
+  repo.write('docs/specs/a-design/review-1.md', 'Review.\n');
+  repo.write('docs/plans/a/plan-review-2.md', 'Review.\n');
+  repo.write('docs/plans/a/implementation-review-10.md', 'Review.\n');
   const to = repo.commit('reviews');
   assert.deepEqual(changedInputs(repo.dir, 'implementation', DOCS, from, to), []);
 });
@@ -111,9 +111,10 @@ test('implementation: the review files of the feature do not count', (t) => {
 test('implementation: files that only look like review files count', (t) => {
   const { repo, from } = featureRepo(t);
   const others = [
-    'docs/plans/a.implementation-review-0.md',
-    'docs/plans/a.review-1.md',
-    'docs/plans/b.plan-review-1.md',
+    'docs/plans/a.plan-review-2.md',
+    'docs/plans/a/implementation-review-0.md',
+    'docs/plans/a/review-1.md',
+    'docs/plans/b/plan-review-1.md',
   ];
   for (const file of others) repo.write(file, 'Text.\n');
   const to = repo.commit('others');

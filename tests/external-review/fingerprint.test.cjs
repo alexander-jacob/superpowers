@@ -9,6 +9,7 @@ const path = require('node:path');
 
 const { makeRepo, reviewText, ownSkill, SKILL_DIR } = require('./helpers/repo.cjs');
 const { fingerprint, scriptsInPlace } = require('../../skills/external-review/scripts/lib/fingerprint.cjs');
+const { reviewPath } = require('../../skills/external-review/scripts/lib/documents.cjs');
 
 const UNREADABLE = 'the skill folder cannot be read: ';
 const FILES = { 'SKILL.md': '# Skill\n', 'author.md': 'one\ntwo\n', 'scripts/lib/state.cjs': 'code\n' };
@@ -215,7 +216,7 @@ test('two installed copies: a value that is cut, empty or missing', (t) => {
 
 // The checker, on a review that is valid for the copy under test.
 function checkWith(copy, r, { node = [] } = {}) {
-  const file = SPEC.replace(/\.md$/, '.review-1.md');
+  const file = reviewPath('spec', SPEC, 1);
   r.write(file, reviewText({ phase: 'spec', round: 1, commit: r.head(), verdict: 'approved' }));
   return execFileSync(process.execPath, [
     ...node, path.join(copy, 'scripts/check-review.cjs'), file, '--phase', 'spec', '--round', '1', '--commit', r.head(), '-C', r.dir,
@@ -401,7 +402,7 @@ test('computeState after the scripts were replaced', (t) => {
 // A spec with an approval that the parser refuses: the recheck table has a broken separator.
 function projectWithBrokenApproval() {
   const r = project();
-  const review = (round) => SPEC.replace(/\.md$/, `.review-${round}.md`);
+  const review = (round) => reviewPath('spec', SPEC, round);
   r.write(review(1), reviewText({
     phase: 'spec', round: 1, commit: r.head(), verdict: 'changes-required',
     findings: [{ severity: 'P2', title: 'wrong' }], response: { rows: [{ finding: 1, decision: 'fixed' }] },

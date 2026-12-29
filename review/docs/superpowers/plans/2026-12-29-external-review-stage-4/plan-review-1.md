@@ -8,7 +8,7 @@ upheld: []
 ---
 # External review, stage 4 – First review of the plan
 
-I reviewed [the plan](2026-12-29-external-review-stage-4.md) at `92023dd` against [the stage 4 design](../specs/2026-12-29-external-review-stage-4-design.md) and the scripts and tests at that commit. The proposed lookup preserved the dates of all 77 moved reviews and 21 records. It can also silently discard a later reopening. The directory listing, test fixtures and second-file scenario need changes before implementation.
+I reviewed [the plan](../2026-12-29-external-review-stage-4.md) at `92023dd` against [the stage 4 design](../../specs/2026-12-29-external-review-stage-4-design.md) and the scripts and tests at that commit. The proposed lookup preserved the dates of all 77 moved reviews and 21 records. It can also silently discard a later reopening. The directory listing, test fixtures and second-file scenario need changes before implementation.
 
 ## Before the implementation
 

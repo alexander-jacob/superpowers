@@ -237,7 +237,7 @@ test('changes to the project make the run not clean and are listed', async () =>
     } else {
       assertNotMoved(r, result, name);
       assert.equal(fs.readFileSync(inProject(r, REVIEW), 'utf8'), text, name);
-      assert.equal(r.git('status', '--porcelain'), stays, name);
+      assert.equal(r.git('status', '--porcelain', '--untracked-files=all'), stays, name);
     }
   }
 });
@@ -357,7 +357,7 @@ test('a review path that an ignore rule covers', async () => {
   };
   for (const [name, { behavior, reasons, tracked }] of Object.entries(cases)) {
     const r = autoProject();
-    fs.appendFileSync(inProject(r, '.git/info/exclude'), '*.review-*.md\n');
+    fs.appendFileSync(inProject(r, '.git/info/exclude'), 'review-*.md\n');
     const text = goodReview(r);
     const result = await run(r, fakeCodex({ review: {}, ...behavior }));
     assertNotClean(r, result, reasons, name);
@@ -382,7 +382,7 @@ test('a review that Git takes for a committed file with other case is not clean 
   const cases = [[{}, ['review-not-listed']], [{ exit: 7 }, ['exit-code', 'review-not-listed']]];
   for (const [behavior, reasons] of cases) {
     const r = autoProject();
-    const other = REVIEW.replace('.review-', '.Review-');
+    const other = REVIEW.replace('/review-', '/Review-');
     r.write(other, 'other\n');
     r.commit('a file with other case');
     r.git('config', 'core.ignoreCase', 'true');

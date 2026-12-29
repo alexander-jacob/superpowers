@@ -134,3 +134,99 @@ test('the old name of a review', () => {
     assert.equal(oldReviewName(file), null, file);
   }
 });
+
+// --- The state of a document whose review was moved ---
+
+const { reviewText } = require('./helpers/repo.cjs');
+const { computeState } = require(path.join(SKILL_DIR, 'scripts/lib/state.cjs'));
+const { reviewPath } = require(path.join(SKILL_DIR, 'scripts/lib/documents.cjs'));
+
+const SPEC = 'docs/superpowers/specs/2026-12-22-foo-design.md';
+const OLD_REVIEW = 'docs/superpowers/specs/2026-12-22-foo-design.review-1.md';
+const NEW_REVIEW = reviewPath('spec', SPEC, 1);
+const specText = (limit) => `# Foo\n\nThe limit is ${limit}.\n`;
+const codes = (state) => state.problems.map((problem) => problem.code);
+const askSpec = (r, extra = {}) => computeState(r.dir, { role: 'author', phase: 'spec', document: SPEC, ...extra });
+
+function project() {
+  const r = makeRepo();
+  r.write('.superpowers.review.json', '{}');
+  r.write(SPEC, specText('5 MiB'));
+  r.commit('documents');
+  return r;
+}
+
+// An approval under the old name whose response fixed a P3, a later edit of the spec with
+// its record, and the move, which rewrites 25 links. `alsoInMove` runs before that commit.
+function movedApproval(alsoInMove = () => {}) {
+  const r = project();
+  const evidence = Array.from({ length: 25 }, (_, index) =>
+    `Evidence ${index + 1}: see [the design](2026-12-22-foo-design.md) and what it says here.`);
+  const review = reviewText({
+    phase: 'spec', round: 1, commit: r.head(), verdict: 'approved', findings: [{ severity: 'P3', title: 'wording' }],
+    response: { rows: [{ finding: 1, decision: 'fixed' }] },
+  }).replace('Evidence.', evidence.join('\n'));
+  r.write(OLD_REVIEW, review);
+  r.write(SPEC, specText('5 MiB at most'));
+  r.commit('response to review 1');
+  r.write(SPEC, specText('5 MiB at the most'));
+  fs.appendFileSync(path.join(r.dir, OLD_REVIEW), '\nkeeps: spec (wording)\n');
+  r.commit('wording');
+
+  fs.mkdirSync(path.join(r.dir, path.dirname(NEW_REVIEW)));
+  r.git('mv', OLD_REVIEW, NEW_REVIEW);
+  r.write(NEW_REVIEW, fs.readFileSync(path.join(r.dir, NEW_REVIEW), 'utf8')
+    .replaceAll('](2026-12-22-foo-design.md)', '](../2026-12-22-foo-design.md)'));
+  alsoInMove(r);
+  const moved = commitAll(r, 'moved');
+  const followed = r.git('log', '--follow', '--diff-filter=A', '--format=%H', 'HEAD', '--', NEW_REVIEW);
+  assert.equal(followed.split('\n').at(-1), moved, 'the fixture is not the hard case');
+  return r;
+}
+
+test('an approval with a fixed P3 and a later record survives the move', () => {
+  const s = askSpec(movedApproval());
+  assert.equal(s.phases.spec.approved, true);
+  assert.equal(s.phases.spec.used, 1);
+  assert.deepEqual(codes(s), ['wrong-phase']);
+});
+
+test('an edit of the spec in the moving commit is not approved', () => {
+  const s = askSpec(movedApproval((r) => r.write(SPEC, specText('50 MiB'))));
+  assert.ok(codes(s).includes('unrecorded-change'), codes(s).join());
+  assert.equal(s.phases.spec.approved, false);
+});
+
+const approval = (r) => reviewText({ phase: 'spec', round: 1, commit: r.head(), verdict: 'approved', response: true });
+
+test('a reopening whose commit deletes an old file still asks for round 2', () => {
+  const r = project();
+  r.write(OLD_REVIEW, text(lines(20)));
+  r.commit('old text');
+  r.write(NEW_REVIEW, approval(r));
+  r.commit('approved');
+  assert.equal(askSpec(r).phases.spec.approved, true);
+  fs.appendFileSync(path.join(r.dir, NEW_REVIEW), '\nreopens: spec\n');
+  r.git('rm', '-q', '--', OLD_REVIEW);
+  r.commit('reopened');
+  const s = askSpec(r, { commit: r.head() });
+  assert.deepEqual([s.round, s.turn], [2, 'reviewer']);
+  assert.equal(s.phases.spec.reopened, true);
+  assert.equal(s.phases.spec.approved, false);
+});
+
+test('the folder of the only answered review is deleted in the working tree', () => {
+  const r = project();
+  r.write(NEW_REVIEW, approval(r));
+  r.commit('approved');
+  const folder = path.dirname(NEW_REVIEW);
+  const check = (name) => {
+    const s = askSpec(r);
+    assert.equal(s.phases.spec.used, 1, name);
+    assert.ok(codes(s).includes('earlier-review-dirty'), `${name}: ${codes(s).join()}`);
+  };
+  fs.rmSync(path.join(r.dir, folder), { recursive: true });
+  check('deleted');
+  r.git('rm', '-r', '-q', '--', folder);
+  check('deletion staged');
+});

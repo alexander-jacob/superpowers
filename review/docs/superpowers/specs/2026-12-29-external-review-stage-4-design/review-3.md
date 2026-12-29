@@ -8,7 +8,7 @@ upheld: []
 ---
 # External review, stage 4 – Third review of the spec
 
-I reviewed [the stage 4 design](2026-12-29-external-review-stage-4-design.md) at `919169e` against its intent, the four designs it keeps in force, the scripts and the tests. It lists no additional sources. The proposed lookup preserved all four pairs of spec and plan approvals in my reproduction. The two rulings settle the folder conflicts, and the remaining suggestions concern test coverage and wording.
+I reviewed [the stage 4 design](../2026-12-29-external-review-stage-4-design.md) at `919169e` against its intent, the four designs it keeps in force, the scripts and the tests. It lists no additional sources. The proposed lookup preserved all four pairs of spec and plan approvals in my reproduction. The two rulings settle the folder conflicts, and the remaining suggestions concern test coverage and wording.
 
 ## Recheck of review 2
 

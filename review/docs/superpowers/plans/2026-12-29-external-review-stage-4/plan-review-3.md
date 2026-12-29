@@ -8,7 +8,7 @@ upheld: []
 ---
 # External review, stage 4 – Third review of the plan
 
-I reviewed [the plan](2026-12-29-external-review-stage-4.md) at `edd8f57` against [the stage 4 design](../specs/2026-12-29-external-review-stage-4-design.md) and the scripts and tests at that commit. The revised history lookup preserved all 77 review dates and 21 record dates in a temporary model. Task 3 still lets an unresolved reference select a review folder, and its new test expects the wrong diagnostic for a request with a commit.
+I reviewed [the plan](../2026-12-29-external-review-stage-4.md) at `edd8f57` against [the stage 4 design](../../specs/2026-12-29-external-review-stage-4-design.md) and the scripts and tests at that commit. The revised history lookup preserved all 77 review dates and 21 record dates in a temporary model. Task 3 still lets an unresolved reference select a review folder, and its new test expects the wrong diagnostic for a request with a commit.
 
 ## Recheck of review 2
 

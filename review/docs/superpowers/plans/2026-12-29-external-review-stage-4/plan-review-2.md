@@ -8,7 +8,7 @@ upheld: []
 ---
 # External review, stage 4 – Second review of the plan
 
-I reviewed [the plan](2026-12-29-external-review-stage-4.md) at `881bdcc` against [the stage 4 design](../specs/2026-12-29-external-review-stage-4-design.md) and the scripts and tests at that commit. The revisions address all eight earlier findings. Two cases still need a decision before implementation. A later edit can send the second blame past the end of a moved review, and the filename check breaks the existing handling of an unreadable spec link.
+I reviewed [the plan](../2026-12-29-external-review-stage-4.md) at `881bdcc` against [the stage 4 design](../../specs/2026-12-29-external-review-stage-4-design.md) and the scripts and tests at that commit. The revisions address all eight earlier findings. Two cases still need a decision before implementation. A later edit can send the second blame past the end of a moved review, and the filename check breaks the existing handling of an unreadable spec link.
 
 ## Recheck of review 1
 

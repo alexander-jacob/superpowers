@@ -595,7 +595,7 @@ test('real files: review 2 predates the recheck table', () => {
   oneError(validateReal(2), /recheck.*missing/i);
 });
 
-const FILE = 'docs/spec.review-1.md';
+const FILE = 'docs/spec/review-1.md';
 
 function check(args) {
   const result = spawnSync(process.execPath, [path.join(scripts, 'check-review.cjs'), ...args],
@@ -712,7 +712,7 @@ test('command line, earlier response edited locally', () => {
   repo.write(FILE, first);
   repo.commit('round 1');
 
-  const file = 'docs/spec.review-2.md';
+  const file = 'docs/spec/review-2.md';
   const round2 = (upheld) => {
     repo.write(file, second({
       commit, verdict: 'changes-required', findings: [f('P2')], recheck: [row('1.1', 'open: 1')], upheld,
@@ -735,7 +735,7 @@ test('command line, an uncommitted previous review is not read', () => {
   const repo = makeRepo();
   const commit = repo.head();
   repo.write(FILE, text({ commit, response: true }));
-  const file = 'docs/spec.review-2.md';
+  const file = 'docs/spec/review-2.md';
   repo.write(file, second({ commit, recheck: [] }));
   const result = check(checkArgs(repo, commit, { file, round: 2 }));
   assert.equal(result.status, 1);

@@ -167,7 +167,7 @@ test('commands that do not run the script', (t) => {
     'D=/tmp/feed; ls "$D"',
     'git show HEAD:docs/spec.md | head -50 2>/dev/null',
     "grep -n 'a; b' docs/spec.md; echo \"exit $?\"",
-    `node ${COPY}/scripts/check-review.cjs docs/spec.review-1.md --round 1`,
+    `node ${COPY}/scripts/check-review.cjs docs/spec/review-1.md --round 1`,
   ]) {
     assertSecond(t, [bash('m2', 'b1', command), stateDone('b1'), ...READ, state('m4', 's2'), stateDone('s2')], 0,
       WAS_READ, COVERED);

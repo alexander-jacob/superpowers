@@ -8,7 +8,7 @@ upheld: []
 ---
 # External review, stage 4 – Fourth review of the plan
 
-I reviewed [the plan](2026-12-29-external-review-stage-4.md) at `906c523` against [the stage 4 design](../specs/2026-12-29-external-review-stage-4-design.md) and the scripts and tests at that commit. Both findings from round 3 are resolved. The simulated switch preserved the approvals and round counts, and the implementation request returned the expected first review path with no problems. One optional clarification concerns the path shown to an author when a malformed link happens to resolve to an existing file.
+I reviewed [the plan](../2026-12-29-external-review-stage-4.md) at `906c523` against [the stage 4 design](../../specs/2026-12-29-external-review-stage-4-design.md) and the scripts and tests at that commit. Both findings from round 3 are resolved. The simulated switch preserved the approvals and round counts, and the implementation request returned the expected first review path with no problems. One optional clarification concerns the path shown to an author when a malformed link happens to resolve to an existing file.
 
 ## Recheck of review 3
 

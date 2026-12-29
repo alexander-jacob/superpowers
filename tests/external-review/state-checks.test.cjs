@@ -622,6 +622,7 @@ test('approval of a document that the reviewed commit does not have under this n
   const renamed = 'docs/superpowers/specs/2026-12-22-renamed-design.md';
   const renamedReview = reviewPath('spec', renamed, 1);
   r.git('mv', SPEC, renamed);
+  fs.mkdirSync(path.join(r.dir, path.dirname(renamedReview)));
   r.git('mv', file, renamedReview);
   r.write(renamed, specText('500 MiB'));
   r.commit('renamed');

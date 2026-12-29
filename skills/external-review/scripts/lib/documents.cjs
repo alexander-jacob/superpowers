@@ -11,8 +11,9 @@ const OPT_OUT_LINE = 'External review: off for this change. <!-- external-review
 
 const SPEC_PREFIX = '**Spec:**';
 const SOURCES_PREFIX = '**Sources:**';
-const REVIEW_INFIX = { spec: 'review', plan: 'plan-review', implementation: 'implementation-review' };
-const REVIEW_FILE = /\.(?:plan-|implementation-)?review-[1-9]\d*\.md$/;
+const REVIEW_NAME = { spec: 'review', plan: 'plan-review', implementation: 'implementation-review' };
+// The file name of a review of any phase.
+const REVIEW_FILE_NAME = /^(?:plan-|implementation-)?review-[1-9]\d*\.md$/;
 // Inline links as in CommonMark. A bracket that is escaped or in backticks is
 // ordinary text, so those are parts of their own.
 const LABEL_PART = /\\.|(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|[[\]]/g;
@@ -20,8 +21,11 @@ const ANGLED_TARGET = /^<((?:\\.|[^<>\\])*)>/;
 const LINK_END = /^(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?\s*\)/;
 const ESCAPED = /\\([!-/:-@[-`{-~])/g;
 
-// The document's path without ".md", followed by the phase's infix.
-const reviewStem = (phase, document) => `${document.replace(/\.md$/, '')}.${REVIEW_INFIX[phase]}-`;
+// The folder of a document's reviews: the document's path without ".md".
+const reviewFolder = (document) => document.replace(/\.md$/, '');
+
+// The start of the paths of a phase's reviews, up to the number of the round.
+const reviewStem = (phase, document) => `${reviewFolder(document)}/${REVIEW_NAME[phase]}-`;
 
 const reviewPath = (phase, document, round) => `${reviewStem(phase, document)}${round}.md`;
 
@@ -30,7 +34,7 @@ const reviewPath = (phase, document, round) => `${reviewStem(phase, document)}${
 function oldReviewName(file) {
   const folder = path.posix.dirname(file);
   const name = path.posix.basename(file);
-  if (folder === '.' || !/^(?:plan-|implementation-)?review-[1-9]\d*\.md$/.test(name)) return null;
+  if (folder === '.' || !REVIEW_FILE_NAME.test(name)) return null;
   return `${folder}.${name}`;
 }
 
@@ -75,9 +79,13 @@ function filesInFolder(top, folder) {
   } catch (error) {
     if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
   }
-  const args = ['--literal-pathspecs', 'ls-tree', '-z', '--name-only', 'HEAD'];
+  // An entry is "<mode> <type> <object>", a tab and the path. Folders are left out here too.
+  const args = ['--literal-pathspecs', 'ls-tree', '-z', 'HEAD'];
   if (folder !== '.') args.push('--', `${folder}/`);
-  const committed = (tryGit(top, args) ?? '').split('\0').filter(Boolean);
+  const committed = (tryGit(top, args) ?? '').split('\0').filter(Boolean)
+    .map((entry) => [entry.slice(0, entry.indexOf('\t')).split(' ')[1], entry.slice(entry.indexOf('\t') + 1)])
+    .filter(([type]) => type === 'blob')
+    .map(([, file]) => file);
   return { present, committed };
 }
 
@@ -91,7 +99,7 @@ function differsFromHead(top, file) {
 
 function listReviews(top, phase, document) {
   const stem = reviewStem(phase, document);
-  const { present, committed } = filesInFolder(top, path.posix.dirname(document));
+  const { present, committed } = filesInFolder(top, reviewFolder(document));
   const reviews = [];
   for (const file of new Set([...present, ...committed])) {
     const match = file.startsWith(stem) && /^([1-9]\d*)\.md$/.exec(file.slice(stem.length));
@@ -215,6 +223,14 @@ function sourcesOfSpec(specText, specPath) {
 const hasOptOut = (specText) =>
   outsideFences(specText).lines.some((l) => l.text.replace(/^ {1,3}/, '').trimEnd() === OPT_OUT_LINE);
 
+// Whether the file is a review: it has the name of one, and the document whose folder it
+// is in is in HEAD. A plan may be called like a review where no document has that folder.
+function isReview(top, file) {
+  const folder = path.posix.dirname(file);
+  return folder !== '.' && REVIEW_FILE_NAME.test(path.posix.basename(file))
+    && tryGit(top, ['cat-file', '-t', `HEAD:${folder}.md`]) === 'blob';
+}
+
 function plansOfSpec(top, spec) {
   let found;
   try {
@@ -227,10 +243,10 @@ function plansOfSpec(top, spec) {
   return found.split('\0')
     .filter(Boolean)
     .map((entry) => entry.slice('HEAD:'.length))
-    .filter((file) => !REVIEW_FILE.test(file) && specOfPlan(readAt(top, 'HEAD', file), file) === spec)
+    .filter((file) => !isReview(top, file) && specOfPlan(readAt(top, 'HEAD', file), file) === spec)
     .sort();
 }
 
 module.exports = {
-  reviewPath, oldReviewName, listReviews, isSpecialFile, readAt, specOfPlan, sourcesOfSpec, OPT_OUT_LINE, hasOptOut, plansOfSpec,
+  reviewFolder, reviewPath, oldReviewName, listReviews, isReview, isSpecialFile, readAt, specOfPlan, sourcesOfSpec, OPT_OUT_LINE, hasOptOut, plansOfSpec,
 };

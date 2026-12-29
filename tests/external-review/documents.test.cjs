@@ -12,6 +12,8 @@ const {
 const SPEC = 'docs/superpowers/specs/2026-12-22-foo-design.md';
 const PLAN = 'docs/superpowers/plans/2026-12-23-foo.md';
 const SPEC_LINK = '**Spec:** [x](../specs/2026-12-22-foo-design.md)';
+// The same from any folder: a path from the top.
+const SPEC_QUOTED = `**Spec:** \`${SPEC}\``;
 
 const review = (round, extra = {}) =>
   reviewText({ phase: 'spec', round, commit: 'abc1234', verdict: 'approved', ...extra });
@@ -26,10 +28,10 @@ function answeredReview() {
 }
 
 test('review paths', () => {
-  assert.equal(reviewPath('spec', SPEC, 2), 'docs/superpowers/specs/2026-12-22-foo-design.review-2.md');
-  assert.equal(reviewPath('plan', PLAN, 1), 'docs/superpowers/plans/2026-12-23-foo.plan-review-1.md');
-  assert.equal(reviewPath('implementation', PLAN, 1),
-    'docs/superpowers/plans/2026-12-23-foo.implementation-review-1.md');
+  assert.equal(reviewPath('spec', SPEC, 2), 'docs/superpowers/specs/2026-12-22-foo-design/review-2.md');
+  assert.equal(reviewPath('plan', PLAN, 1), 'docs/superpowers/plans/2026-12-23-foo/plan-review-1.md');
+  assert.equal(reviewPath('implementation', PLAN, 1), 'docs/superpowers/plans/2026-12-23-foo/implementation-review-1.md');
+  assert.equal(reviewPath('spec', 'design.md', 1), 'design/review-1.md');
 });
 
 test('spec of a plan, link form', () => {
@@ -172,10 +174,22 @@ test('plans of a spec', () => {
   repo.write(PLAN, `${SPEC_LINK}\n`);
   repo.write(second, `**Spec:** \`${SPEC}\`\n`);
   repo.write('docs/superpowers/plans/2026-12-23-bar.md', '**Spec:** [y](../specs/bar-design.md)\n');
-  repo.write(reviewPath('plan', PLAN, 1), `${SPEC_LINK}\n`);
+  repo.write(reviewPath('plan', PLAN, 1), `${SPEC_QUOTED}\n`);
   repo.commit('documents');
   repo.write('docs/superpowers/plans/uncommitted.md', `${SPEC_LINK}\n`);
   assert.deepEqual(plansOfSpec(repo.dir, SPEC), [second, PLAN]);
+});
+
+test('a review is no plan, and a plan may be called like one', () => {
+  const repo = makeRepo();
+  const ofPlan = reviewPath('plan', PLAN, 1);
+  const calledLikeOne = 'docs/superpowers/plans/review-1.md';
+  for (const file of [ofPlan, calledLikeOne]) assert.equal(specOfPlan(`${SPEC_QUOTED}\n`, file), SPEC);
+  repo.write(PLAN, `${SPEC_LINK}\n`);
+  repo.write(ofPlan, `${SPEC_QUOTED}\n`);
+  repo.write(calledLikeOne, `${SPEC_QUOTED}\n`);
+  repo.commit('documents');
+  assert.deepEqual(plansOfSpec(repo.dir, SPEC), [PLAN, calledLikeOne]);
 });
 
 test('plans of a spec, none', () => {
@@ -273,11 +287,48 @@ test('listReviews ignores other phases', () => {
   assert.equal(listReviews(repo.dir, 'plan', PLAN).length, 1);
 });
 
+const rounds = (repo, phase, document) => listReviews(repo.dir, phase, document).map((r) => r.round);
+
+test("a plan's folder holds the rounds of both phases", () => {
+  const repo = makeRepo();
+  for (const round of [1, 2]) repo.write(reviewPath('plan', PLAN, round), review(round));
+  repo.write(reviewPath('implementation', PLAN, 1), review(1));
+  repo.commit('reviews');
+  assert.deepEqual(rounds(repo, 'plan', PLAN), [1, 2]);
+  assert.deepEqual(rounds(repo, 'implementation', PLAN), [1]);
+});
+
+test('a file under an old name is no round', () => {
+  const repo = makeRepo();
+  repo.write('docs/superpowers/specs/2026-12-22-foo-design.review-1.md', review(1));
+  repo.commit('old name');
+  assert.deepEqual(rounds(repo, 'spec', SPEC), []);
+});
+
+test('only whole names in the folder are rounds', () => {
+  const repo = makeRepo();
+  const folder = 'docs/superpowers/specs/2026-12-22-foo-design';
+  for (const name of ['notes.md', 'review-1.md.bak', 'review-01.md', 'plan-review-1.md', 'review-2.md/inside.txt']) {
+    repo.write(`${folder}/${name}`, review(1));
+  }
+  repo.commit('other things');
+  assert.deepEqual(rounds(repo, 'spec', SPEC), []);
+});
+
+test('a document in the top folder', () => {
+  const repo = makeRepo();
+  repo.write('design/review-1.md', review(1));
+  repo.commit('review');
+  repo.write('design/review-2.md', review(2));
+  assert.deepEqual(listReviews(repo.dir, 'spec', 'design.md').map((r) => [r.round, r.path, r.inHead]),
+    [[1, 'design/review-1.md', true], [2, 'design/review-2.md', false]]);
+});
+
 test('a path with a space', () => {
   const repo = makeRepo();
   const spec = 'docs/my specs/a-design.md';
   const file = reviewPath('spec', spec, 1);
-  assert.equal(file, 'docs/my specs/a-design.review-1.md');
+  assert.equal(file, 'docs/my specs/a-design/review-1.md');
   repo.write(file, review(1));
   repo.commit('review');
   assert.deepEqual(listReviews(repo.dir, 'spec', spec),
@@ -289,9 +340,9 @@ test('a name with pattern characters is taken literally', () => {
   const repo = makeRepo();
   const spec = 'docs/[a]-design.md';
   repo.write(reviewPath('spec', spec, 1), review(1));
-  repo.write('docs/a-design.review-1.md', review(1));
+  repo.write('docs/a-design/review-1.md', review(1));
   repo.commit('reviews');
-  repo.write('docs/a-design.review-1.md', 'changed\n');
+  repo.write('docs/a-design/review-1.md', 'changed\n');
   assert.equal(listReviews(repo.dir, 'spec', spec)[0].dirty, false);
 });
 

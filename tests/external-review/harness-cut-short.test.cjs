@@ -581,6 +581,8 @@ test('a review file that cannot be read', { ...LIMITED, skip: AS_ROOT }, async (
 // Nothing ever writes to the pipe, so a harness that opens it is killed by command().
 test('a named pipe at the review path does not hold up the result', { ...LIMITED, skip: NO_PIPES }, (t) => {
   const r = autoProject();
+  // A review's folder is not there before its first round, and mkfifo makes none.
+  fs.mkdirSync(path.dirname(inProject(r, REVIEW)), { recursive: true });
   const fake = standIn(t, { git: [shell(`mkfifo ${REVIEW}`)], lastMessage: 'Done.', exit: 7 });
   const result = resultOf(command(r, fake));
   assert.deepEqual([result.outcome, result.clean, result.exit.code], ['ended', false, 7]);

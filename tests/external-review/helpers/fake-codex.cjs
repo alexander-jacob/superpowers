@@ -289,7 +289,11 @@ async function standIn() {
     writeIn(top, review);
     line = closingLineOf(review.text);
   }
-  if (behavior.link) fs.symlinkSync(behavior.link.target, path.join(top, behavior.link.path));
+  if (behavior.link) {
+    // A review's folder is not there before its first round.
+    fs.mkdirSync(path.dirname(path.join(top, behavior.link.path)), { recursive: true });
+    fs.symlinkSync(behavior.link.target, path.join(top, behavior.link.path));
+  }
   if (behavior.edit) writeIn(top, behavior.edit);
   if (behavior.remove) fs.rmSync(path.join(top, behavior.remove), { recursive: true });
   if (behavior.stage) git('add', '--', ...behavior.stage);

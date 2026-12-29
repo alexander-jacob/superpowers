@@ -8,13 +8,13 @@ upheld: []
 ---
 # External review, stage 4 – First review of the spec
 
-I reviewed [the stage 4 design](2026-12-29-external-review-stage-4-design.md) at `9eba267` against its intent, the four designs it keeps in force, the scripts and the tests. It lists no additional sources. The proposed names kept the three phases separate in both harness directions. Moving the reviews can invalidate a legitimate approval or silently approve a later edit.
+I reviewed [the stage 4 design](../2026-12-29-external-review-stage-4-design.md) at `9eba267` against its intent, the four designs it keeps in force, the scripts and the tests. It lists no additional sources. The proposed names kept the three phases separate in both harness directions. Moving the reviews can invalidate a legitimate approval or silently approve a later edit.
 
 ## Before the plan
 
 ### 1. P1 · Moving a review changes which commit counts as its response
 
-Lines 24 and 59 require approvals to survive the switch. In `skills/external-review/scripts/lib/state-checks.cjs:36–39,168–178,190–205`, `firstCommit` uses `git log --no-follow --diff-filter=A`. For [stage 3's approving spec review](2026-12-28-external-review-stage-3-design/review-3.md) that gives the move `340e9ea` instead of the response `a48ee7e`. The check now compares the reviewed text with the parent of the move, after the author fixed two P3s.
+Lines 24 and 59 require approvals to survive the switch. In `skills/external-review/scripts/lib/state-checks.cjs:36–39,168–178,190–205`, `firstCommit` uses `git log --no-follow --diff-filter=A`. For [stage 3's approving spec review](../2026-12-28-external-review-stage-3-design/review-3.md) that gives the move `340e9ea` instead of the response `a48ee7e`. The check now compares the reviewed text with the parent of the move, after the author fixed two P3s.
 
 I reproduced this with the stage 4 sequence. A P3 fix in either approving response, or a later recorded `keeps` edit, changed the result from implementation due to `approval-invalid`. Conversely, with unchanged responses, an unrecorded spec edit **in the move commit** passed both approvals. The move itself became the approved state.
 
@@ -22,13 +22,13 @@ Require the switch to preserve the original response commits for approval and re
 
 ### 2. P2 · Two matching installations can both use the old paths
 
-Line 59 assumes that changing the scripts in the execution worktree changes the scripts both CLIs run. [The install guide](../../install.md) lines 25 and 85–101 describe a fixed checkout and a cached copy. In a linked worktree after the move, two copies at `f76e623d6b8d` agreed on spec round 1 at `specs/a.review-1.md`, with zero rounds used and no problem. The same tree with the new lookup was due for implementation.
+Line 59 assumes that changing the scripts in the execution worktree changes the scripts both CLIs run. [The install guide](../../../install.md) lines 25 and 85–101 describe a fixed checkout and a cached copy. In a linked worktree after the move, two copies at `f76e623d6b8d` agreed on spec round 1 at `specs/a.review-1.md`, with zero rounds used and no problem. The same tree with the new lookup was due for implementation.
 
 Before the first post-switch request, compare both installed copies with the switched checkout. Require the author state to show the expected spec and plan counts, both approvals and the new implementation path. Matching each other alone misses this case.
 
 ### 3. P2 · Deleting the move script at stage end can undo implementation approval
 
-Lines 59 and 80 put deletion in the last commit. Deleting only `review/scripts/move-reviews.cjs` after the approving response produced `unrecorded-change` and cleared implementation approval. Including an unrelated deletion in that response also conflicts with [stage 1](2026-12-22-external-review-design.md) lines 298–300. Delete the helper after running it in the switch commit, or explicitly before the first implementation review.
+Lines 59 and 80 put deletion in the last commit. Deleting only `review/scripts/move-reviews.cjs` after the approving response produced `unrecorded-change` and cleared implementation approval. Including an unrelated deletion in that response also conflicts with [stage 1](../2026-12-22-external-review-design.md) lines 298–300. Delete the helper after running it in the switch commit, or explicitly before the first implementation review.
 
 ### 4. P2 · An occupied folder path can redirect or prevent the first review
 

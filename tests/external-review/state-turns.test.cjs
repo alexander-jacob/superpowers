@@ -687,7 +687,7 @@ test('path with a space', () => {
   r.commit('spec');
   const file = writeReview(r, 'spec', spec, 1);
   const s = ask(r, 'spec', spec, { commit: r.head() });
-  assert.equal(file, 'docs/my specs/foo design.review-1.md');
+  assert.equal(file, 'docs/my specs/foo design/review-1.md');
   assert.equal(s.reviewFile, file);
   assert.equal(s.turn, 'author');
 });
@@ -916,9 +916,12 @@ function around(t, name, file, { before = () => {}, after = () => {}, times = 1 
   return () => calls;
 }
 
-// The folder of the spec is listed once each time the state is read.
+// The folder of the spec's reviews is listed once each time the state is read.
 const aroundListing = (t, r, actions) =>
-  around(t, 'readdirSync', path.join(r.dir, path.dirname(SPEC)), actions);
+  around(t, 'readdirSync', path.join(r.dir, path.dirname(REVIEW)), actions);
+// The folder is there from the first round on. A test that puts something else than a
+// review at the review's path, or acts after the listing, makes it first.
+const makeReviewFolder = (r) => fs.mkdirSync(path.join(r.dir, path.dirname(REVIEW)), { recursive: true });
 const aroundReview = (t, r, actions) => around(t, 'readFileSync', path.join(r.dir, REVIEW), actions);
 
 function assertNoReview(state) {
@@ -1001,6 +1004,7 @@ test('run-in-progress: a run that ends while the state is read leaves no review 
 test('run-in-progress: the review of a run that ends well while the state is read is found', (t) => {
   const pid = livePid(t);
   const r = project();
+  makeReviewFolder(r);
   writeLock(r, pid);
   const listings = aroundListing(t, r, {
     after() {
@@ -1142,6 +1146,7 @@ test('a review file that is there and has no text is invalid at the first attemp
   const empty = project();
   empty.write(REVIEW, '');
   const dangling = project();
+  makeReviewFolder(dangling);
   fs.symlinkSync('nowhere.md', path.join(dangling.dir, REVIEW));
   for (const r of [empty, dangling]) {
     const listings = aroundListing(t, r, {});
@@ -1172,6 +1177,7 @@ test('a named pipe at the review path is not opened and may not be replaced', {
   for (const [name, place] of Object.entries(cases)) {
     const r = project();
     const file = path.join(r.dir, REVIEW);
+    makeReviewFolder(r);
     place(r, file);
     for (const [role, [code, extra]] of Object.entries(roles)) {
       const { status, stdout, stderr } = spawnSync(process.execPath, [path.join(scripts, 'state.cjs'), '--role', role,
@@ -1189,6 +1195,7 @@ test('a named pipe at the review path is not opened and may not be replaced', {
 
 test('a path that leads through a file is one without a file', () => {
   const r = project();
+  makeReviewFolder(r);
   fs.symlinkSync(path.join(r.dir, SPEC, 'review.md'), path.join(r.dir, REVIEW));
   const s = askSpec(r);
   assert.deepEqual(codes(s), ['review-invalid']);
