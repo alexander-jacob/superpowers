@@ -8,12 +8,13 @@ const os = require('node:os');
 const path = require('node:path');
 const { reviewText, SKILL_DIR } = require('./helpers/repo.cjs');
 const {
-  PLAN, autoProject, ask, askSpec, codes, specReviewPath, run,
+  PLAN, autoProject, ask, askSpec, codes, specReviewPath, answer, run,
 } = require('./helpers/auto-project.cjs');
 const { fakeCodex, fakeClaude } = require('./helpers/fake-codex.cjs');
 const { liveLock } = require(path.join(SKILL_DIR, 'scripts/lib/lock.cjs'));
 
 const REVIEW = specReviewPath(1);
+const FOLDER = path.dirname(REVIEW);
 const GOOD = 'Review 1 of the spec: approved. P0: 0, P1: 0, P2: 0, P3: 0.';
 const REFUSAL = 'skill-mismatch: this CLI runs external-review 81c2d07e55aa, the command expects 3f9a2c1b04de.';
 const P2 = { severity: 'P2', title: 'wrong' };
@@ -102,9 +103,49 @@ test('a run that is not clean names every reason, and its review is moved to the
       assert.equal(result.moved, null, name);
       assert.equal(isThere(inProject(r, REVIEW)), false, name);
     }
+    assert.equal(isThere(inProject(r, FOLDER)), false, name);
     assert.equal(r.git('status', '--porcelain'), '', name);
     assertRoundOneIsDue(r, name);
   }
+});
+
+// --- The folder of the reviews ---
+
+test('a folder that a failed run created without a review is removed', async () => {
+  const r = autoProject();
+  // The stand-in's PATH has Node and no mkdir.
+  const makeFolder = shell(`node -e "require('node:fs').mkdirSync('${FOLDER}', { recursive: true })"`);
+  const result = await run(r, fakeCodex({ review: false, lastMessage: GOOD, git: [makeFolder] }));
+  assertNotClean(r, result, ['no-valid-review']);
+  assert.equal(result.moved, null);
+  assert.equal(isThere(inProject(r, FOLDER)), false);
+});
+
+test('a folder that was there before the run stays', async () => {
+  const empty = autoProject();
+  fs.mkdirSync(inProject(empty, FOLDER), { recursive: true });
+  const first = await run(empty, fakeCodex({ review: {}, exit: 7 }));
+  assertNotClean(empty, first, ['exit-code']);
+  assertMoved(empty, first, goodReview(empty));
+  assert.deepEqual(fs.readdirSync(inProject(empty, FOLDER)), []);
+
+  const r = autoProject();
+  const one = await run(r, fakeCodex({ review: { verdict: 'changes-required', findings: [P2] } }));
+  assert.equal(one.clean, true);
+  answer(r, REVIEW, [{ finding: 1, decision: 'fixed' }]);
+  const second = await run(r, fakeCodex({ review: {}, exit: 7 }));
+  assertNotClean(r, second, ['exit-code']);
+  assert.deepEqual([second.round, second.moved], [2, path.join(second.logFolder, path.basename(specReviewPath(2)))]);
+  assert.deepEqual(fs.readdirSync(inProject(r, FOLDER)), [path.basename(REVIEW)]);
+});
+
+test('a second file in a new folder stays, with the folder', async () => {
+  const r = autoProject();
+  const second = `${FOLDER}/second.txt`;
+  const result = await run(r, fakeCodex({ review: {}, exit: 7, edit: { path: second, text: 'x\n' } }));
+  assertNotClean(r, result, ['exit-code', 'project-changed']);
+  assertMoved(r, result, goodReview(r));
+  assert.equal(fs.readFileSync(inProject(r, second), 'utf8'), 'x\n');
 });
 
 test('changes to the project make the run not clean and are listed', async () => {

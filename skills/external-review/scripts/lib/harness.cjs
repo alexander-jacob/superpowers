@@ -17,7 +17,7 @@ const {
   KILL_LASTS_MS, startReviewer, listenForSignals, waitForEnd, logsIn, readEndOfLog,
 } = require('./reviewer-process.cjs');
 const { lastMessageOf } = require('./reviewers.cjs');
-const { statOf, moveReview, reasonList, judge } = require('./judgment.cjs');
+const { statOf, moveReview, dropEmptyFolder, reasonList, judge } = require('./judgment.cjs');
 
 const ERROR_OUTPUT_LENGTH = 4000;
 const CUT_WARNING = 'a process outside the reviewer\'s process group may still be running and may still change files';
@@ -120,7 +120,13 @@ async function runLocked(top, request, askState, { timeoutMs, pollMs, ...start }
   if (inTheWay) return { outcome: 'not-started', reason: 'no-round-due', state, ...inTheWay };
 
   const { round, reviewFile, documents, config: { timeoutMinutes } } = state;
-  const due = { phase, round, reviewFile, document: phase === 'spec' ? documents.spec : documents.plan };
+  const due = {
+    phase,
+    round,
+    reviewFile,
+    document: phase === 'spec' ? documents.spec : documents.plan,
+    folderIsNew: nothingAt(top, path.posix.dirname(reviewFile)),
+  };
   const before = lookAt(top);
   // From before the start until the result is there: a signal that comes while the run is
   // judged changes nothing any more, and must not cost the result.
@@ -138,6 +144,15 @@ async function runLocked(top, request, askState, { timeoutMs, pollMs, ...start }
     return end.cut?.outcome === 'timed-out' ? { ...result, timeoutMinutes } : result;
   } finally {
     signals.stop();
+  }
+}
+
+// Whether nothing is at the path. A path that cannot be looked at counts as taken.
+function nothingAt(top, file) {
+  try {
+    return statOf(top, file) === undefined;
+  } catch {
+    return false;
   }
 }
 
@@ -170,6 +185,9 @@ function conclude(top, due, before, { cut, exit, isGone }, { child, logFolder, c
     } catch (error) {
       report('move-failed', `${reviewFile} stays in the project, it could not be moved to ${logFolder}: ${error.message}`);
     }
+    // The first round of a document makes the folder of its reviews. Without a review in it,
+    // the run leaves none behind. A folder that was there before the run is not touched.
+    if (due.folderIsNew) attempt(() => dropEmptyFolder(top, path.posix.dirname(reviewFile)));
   }
   return {
     outcome: cut?.outcome ?? 'ended',

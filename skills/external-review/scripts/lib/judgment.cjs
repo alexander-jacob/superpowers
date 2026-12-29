@@ -39,6 +39,16 @@ function moveReview(top, reviewFile, logFolder, changed) {
   return to;
 }
 
+// Removes the folder when it is an empty folder. One that is missing, not empty or not a
+// folder stays as it is.
+function dropEmptyFolder(top, folder) {
+  try {
+    fs.rmdirSync(path.join(top, folder));
+  } catch (error) {
+    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST', 'ENOTDIR'].includes(error.code)) throw error;
+  }
+}
+
 // --- The judgment ---
 
 // The reasons why a run is not clean. attempt() returns what the look returns; a look that
@@ -133,4 +143,4 @@ function judge(top, due, { exit, lastMessage, text, state, after, changed }, { r
   if (!isUnchanged(changed)) report('project-changed', `the project changed during the run: ${describeChanges(changed)}`);
 }
 
-module.exports = { statOf, moveReview, reasonList, judge };
+module.exports = { statOf, moveReview, dropEmptyFolder, reasonList, judge };
