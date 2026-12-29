@@ -37,7 +37,7 @@ const { resolveCommit } = require('./git.cjs');
 const { PHASES, loadConfig, effectiveMode, reviewerFor, configEdits } = require('./config.cjs');
 const { isAnswered, parseReview, validateReview } = require('./review-file.cjs');
 const {
-  reviewPath, isSpecialFile, readAt, specOfPlan, sourcesOfSpec, hasOptOut, plansOfSpec,
+  reviewPath, nameFault, isSpecialFile, readAt, specOfPlan, unreadSpecLink, sourcesOfSpec, hasOptOut, plansOfSpec,
 } = require('./documents.cjs');
 const { RequestError, outside, relativeTo, openRequest } = require('./request.cjs');
 const { liveLock } = require('./lock.cjs');
@@ -62,9 +62,12 @@ function findDocuments({ top, mainTop }, phase, file) {
 
   let spec = file;
   let specText = requested;
+  // The spec of a plan can be the text of a link that cannot be read, which is no path.
+  let specIsPath = true;
   if (phase !== 'spec') {
     const planText = requested ?? readWorking(mainTop, file);
     spec = planText === null ? null : specOfPlan(planText, file);
+    specIsPath = planText === null || !unreadSpecLink(planText);
     specText = spec === null ? null : readWorking(top, spec);
     if (requested === null) {
       if (spec !== null) specText ??= readWorking(mainTop, spec);
@@ -85,6 +88,7 @@ function findDocuments({ top, mainTop }, phase, file) {
   const committedSpec = optOut ? readAt(top, 'HEAD', spec) : null;
   return {
     missing,
+    specIsPath,
     documents: {
       spec,
       plan,
@@ -400,7 +404,7 @@ function fillState({ roots, file, state, report, pending }, request) {
   if (PHASES.every((phase) => state.phases[phase].mode === 'off')) return;
 
   // Documents.
-  const { documents, missing } = findDocuments(roots, request.phase, file);
+  const { documents, missing, specIsPath } = findDocuments(roots, request.phase, file);
   if (documents.optOut) {
     for (const phase of PHASES) state.phases[phase].mode = 'off';
   }
@@ -410,8 +414,16 @@ function fillState({ roots, file, state, report, pending }, request) {
   };
   if (documents.optOut) return;
 
+  // Names. Every document whose reviews are listed has to leave a folder name of its own.
+  // The text of a link that cannot be read is no document: it is reported as missing below,
+  // and nothing is listed for it.
+  const listed = specIsPath ? documents : { ...documents, spec: null };
+  const badName = [file, listed.spec, ...listed.plans].filter((document) => document !== null)
+    .map(nameFault).find((found) => found !== null);
+  if (badName) throw new RequestError(badName);
+
   // Rounds and approval of each phase.
-  const reviews = featureReviews(top, documents);
+  const reviews = featureReviews(top, listed);
   const approvals = assessApprovals(top, documents, reviews);
   const rounds = {};
   for (const phase of PHASES) {

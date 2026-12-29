@@ -29,6 +29,15 @@ const reviewStem = (phase, document) => `${reviewFolder(document)}/${REVIEW_NAME
 
 const reviewPath = (phase, document, round) => `${reviewStem(phase, document)}${round}.md`;
 
+// Why the document can have no folder for its reviews, or null. Without ".md" the folder
+// would be the document itself, and a name that starts with a dot leaves none of its own:
+// ".md" gives the folder of the document, ".git.md" that of Git.
+function nameFault(document) {
+  const name = path.posix.basename(document);
+  if (name.endsWith('.md') && !name.startsWith('.')) return null;
+  return `the document ${document} can have no reviews: its file name must end in ".md" and must not start with a dot`;
+}
+
 // The name that a review in the folder of its document had before reviews got folders:
 // "x/review-2.md" was "x.review-2.md". Null for a file that is no review in a folder.
 function oldReviewName(file) {
@@ -201,15 +210,25 @@ function resolveLink(from, { target, raw }) {
   return path.posix.join(path.posix.dirname(from), decoded);
 }
 
-function specOfPlan(planText, planPath) {
+// What the Spec line of a plan names: a link, or a path as text. Null without the line.
+function specReference(planText) {
   const rest = lineAfter(planText, SPEC_PREFIX);
   if (!rest) return null;
   // Whichever comes first: a link (its text may be in backticks) or backticks.
   const [link] = linksIn(rest).links;
   const quoted = /`([^`]+)`/.exec(rest);
-  if (link && !(quoted?.index < link.index)) return resolveLink(planPath, link);
-  return path.posix.normalize(quoted ? quoted[1] : rest);
+  if (link && !(quoted?.index < link.index)) return { link };
+  return { text: quoted ? quoted[1] : rest };
 }
+
+function specOfPlan(planText, planPath) {
+  const named = specReference(planText);
+  if (named === null) return null;
+  return named.link ? resolveLink(planPath, named.link) : path.posix.normalize(named.text);
+}
+
+// Whether specOfPlan gives the text of a link that cannot be read, and not a path.
+const unreadSpecLink = (planText) => specReference(planText)?.link?.target === null;
 
 // What cannot be read as a link is listed as it stands, like a link without a
 // readable target. Text and backticks without a link are no source.
@@ -248,5 +267,6 @@ function plansOfSpec(top, spec) {
 }
 
 module.exports = {
-  reviewFolder, reviewPath, oldReviewName, listReviews, isReview, isSpecialFile, readAt, specOfPlan, sourcesOfSpec, OPT_OUT_LINE, hasOptOut, plansOfSpec,
+  reviewFolder, reviewPath, nameFault, oldReviewName, listReviews, isReview, isSpecialFile, readAt,
+  specOfPlan, unreadSpecLink, sourcesOfSpec, OPT_OUT_LINE, hasOptOut, plansOfSpec,
 };
