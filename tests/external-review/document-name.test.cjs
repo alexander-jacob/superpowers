@@ -99,20 +99,38 @@ test('the refusal for the spec of a plan says which plan named it', () => {
 });
 
 // A project of its own: a plan with such a name makes every request for its spec fail.
+const other = makeRepo();
+other.write('.superpowers.review.json', '{}');
+other.write('docs/good.md', '# A document\n');
+other.write('docs/plans/.git.md', '# Plan\n\n**Spec:** `docs/good.md`\n');
+other.write('docs/plans/ok.md', '# Plan\n\n**Spec:** `docs/good.md`\n');
+other.write('docs/plans/unread.md', `# Plan\n\n**Spec:** ${BROKEN_LINK}\n`);
+other.write('docs/plans/.unread.md', `# Plan\n\n**Spec:** ${BROKEN_LINK}\n`);
+other.commit('documents');
+const askOther = (role, phase, document) =>
+  computeState(other.dir, { ...request(role, phase, document), commit: other.head() });
+
 test('the rule holds for every other plan of the spec', (t) => {
-  const other = makeRepo();
-  other.write('.superpowers.review.json', '{}');
-  other.write('docs/good.md', '# A document\n');
-  other.write('docs/plans/.git.md', '# Plan\n\n**Spec:** `docs/good.md`\n');
-  other.commit('documents');
   const listed = listedFolders(t);
   for (const role of ['author', 'reviewer']) {
-    assert.throws(() => computeState(other.dir, { ...request(role, 'spec', 'docs/good.md'), commit: other.head() }),
-      /the document docs\/plans\/\.git\.md can have no reviews/, role);
+    assert.throws(() => askOther(role, 'spec', 'docs/good.md'),
+      /the plan docs\/plans\/\.git\.md, [^\n]* can have no reviews/, role);
   }
   for (const folder of ['docs/plans/.git', 'docs/good']) {
     assert.ok(!listed.includes(path.join(other.dir, folder)), `${folder} was listed`);
   }
+});
+
+test('the refusal for another plan of the spec says which spec it belongs to', () => {
+  const rule = 'can have no reviews: its file name must end in ".md" and must not start with a dot';
+  const ofSpec = `the plan docs/plans/.git.md, of the spec docs/good.md, ${rule}`;
+  for (const role of ['author', 'reviewer']) {
+    assert.throws(() => askOther(role, 'spec', 'docs/good.md'), { message: ofSpec }, `${role} spec`);
+    assert.throws(() => askOther(role, 'plan', 'docs/plans/ok.md'), { message: ofSpec }, `${role} plan`);
+  }
+  // Two plans with the same link that cannot be read have no spec to name.
+  assert.throws(() => askOther('author', 'plan', 'docs/plans/unread.md'),
+    { message: `the document docs/plans/.unread.md ${rule}` });
 });
 
 test('the command line prints one line and exits with 2', () => {

@@ -268,6 +268,6 @@ function plansOfSpec(top, spec) {
 }
 
 module.exports = {
-  reviewFolder, reviewPath, nameFault, oldReviewName, listReviews, isReview, isSpecialFile, readAt,
+  reviewPath, nameFault, oldReviewName, listReviews, isSpecialFile, readAt,
   specOfPlan, unreadSpecLink, sourcesOfSpec, OPT_OUT_LINE, hasOptOut, plansOfSpec,
 };

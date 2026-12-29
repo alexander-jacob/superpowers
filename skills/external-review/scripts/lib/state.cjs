@@ -418,8 +418,14 @@ function fillState({ roots, file, state, report, pending }, request) {
   // The text of a link that cannot be read is no document: it is reported as missing below,
   // and nothing is listed for it.
   const listed = specIsPath ? documents : { ...documents, spec: null };
-  const named = (document) => (document === listed.spec && document !== file
-    ? `the spec ${document}, named by the plan ${file},` : undefined);
+  // How a document got here that the request did not name: as the spec of the plan, or as
+  // another plan of the spec. Without a spec that is a path there is nothing to name.
+  const named = (document) => {
+    if (document === file || listed.spec === null) return undefined;
+    return document === listed.spec
+      ? `the spec ${document}, named by the plan ${file},`
+      : `the plan ${document}, of the spec ${listed.spec},`;
+  };
   const badName = [file, listed.spec, ...listed.plans].filter((document) => document !== null)
     .map((document) => nameFault(document, named(document))).find((found) => found !== null);
   if (badName) throw new RequestError(badName);

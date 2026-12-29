@@ -68,6 +68,8 @@ Nothing in the four rounds and nothing in the check at the switch.
 
 **The refusal for the spec of a plan did not say who named it.** A plan whose `**Spec:**` line names no `.md` file, such as "none, this is a small fix", was refused with "the document none, this is a small fix can have no reviews". The whole-branch review noted it, and it was changed after review 2 of the implementation had approved, on Alex's word: the message now reads "the spec …, named by the plan …, can have no reviews". That changed the scripts, so the fingerprint is `f94853fea309` from then on, Codex's copy needed another refresh, and the implementation got a further round.
 
+**Three small points of the whole-branch review were closed after review 3,** on Alex's word of 2026-12-29. The refusal for a badly named plan that the request did not name now reads "the plan …, of the spec …, can have no reviews", with a test. `documents.cjs` no longer exports `reviewFolder` and `isReview`, which nothing outside it used. Two lines of `reviewer.md` that ran past the width of the file were wrapped, with no word changed. The fingerprint is `8d216256fb0f` from then on, Codex's copy needed a refresh again, and the implementation got a further round.
+
 ## Deviations
 
 - Three baseline sessions were run where the plan asks for one, to see whether the first result was chance.
@@ -78,7 +80,7 @@ Nothing in the four rounds and nothing in the check at the switch.
 
 | System | Node | Git | Tests | Result |
 |---|---|---|---|---|
-| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 627 | 627 pass, 0 fail |
+| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 628 | 628 pass, 0 fail |
 | macOS | | | | not run in this stage |
 
 ## Open
@@ -89,3 +91,4 @@ Nothing in the four rounds and nothing in the check at the switch.
 - **An unclosed link on a plan's `**Spec:**` line that ends in the name of a real file** is read as that file's text, as before stage 4 (review 4 of the plan, finding 1, declined). No review is listed or written for it.
 - **The second-file scenario with Codex as the reviewer** was not run. The three baselines and the final session were Claude Code sessions.
 - **A second round, a failed run and a moved review** were not reached by the four real rounds. The script tests cover them.
+- **A move made by hand that also adds a line.** When a commit moves a review from its old name and adds a line below the old file's end, `commitOfLine` asks the old file for a line it does not have and throws. Noted by the whole-branch review. Alex's decision of 2026-12-29: it stays, because no review under an old name is tracked here or in another project of his, and the move script is deleted.
