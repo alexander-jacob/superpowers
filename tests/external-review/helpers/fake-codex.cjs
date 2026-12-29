@@ -15,7 +15,10 @@ const { parseReview } = require(path.join(SKILL_DIR, 'scripts/lib/review-file.cj
 
 const POLL_MS = 20;
 const DEFAULT_MAX_MS = 30000;
-// For the calls the stand-in makes itself: a Git or a state script that hangs ends the run.
+// For the calls the stand-in makes itself: a Git or a state script that hangs is ended, and the
+// stand-in fails. Only the process that was called is ended. What a Git has started through a
+// shell stays in the stand-in's group, and the harness waits for it until its own timeout: a
+// test with such a command sets that one, through the options of `run` in auto-project.cjs.
 const DEADLINE = { timeout: DEFAULT_MAX_MS, killSignal: 'SIGKILL' };
 
 const BEHAVIORS = 'behaviors.json';

@@ -98,10 +98,11 @@ Every change here moves the fingerprint, and the scenario records then name an o
 
 Only new sessions close these.
 
-- The `auto-*` scenarios ran again in stage 3, in one variant and one session each. Their
-  files name `3ebf4297ebb7` as the newest run; three later rounds of "the 18 `auto-*`
-  scenarios, one variant each" stand in the README only. Thirteen other variants last ran
-  on `f73ca8de00b0` or `b64a6a0026e7`.
+- Stage 3 ran one variant of each of the 18 active `auto-*` scenarios again, some of them
+  more than once: the [README](../../tests/external-review/scenarios/README.md) has the
+  repetitions. The scenarios' files name `3ebf4297ebb7` as the newest run; three later
+  rounds stand in the README only. Thirteen other variants last ran on `f73ca8de00b0` or
+  `b64a6a0026e7`.
 - `small-change-asks-once`, the answer no and its later sessions, last ran on
   `f73ca8de00b0`. The answer yes and `small-change-run-in-progress` have runs through
   `32d1e6a1774b`.
