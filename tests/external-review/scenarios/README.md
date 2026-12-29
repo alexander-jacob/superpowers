@@ -876,3 +876,29 @@ The other scenarios were not run again with this fingerprint. No fixture has a s
 the harness does for them what it did before, which the four sessions with a harness run in this table show, and
 only the three shapes in the first rows reach the row that changed. What the harness does with a submodule is in
 `harness-start.test.cjs`.
+
+### After review 4 of the implementation
+
+Review 4 of the implementation had four findings that follow from two fixes of review 2: the check for a filter
+program in the Git config, and the commit of an opt-out line that the author finds uncommitted. By Alex's decisions
+of 2026-12-29 both went. The harness no longer looks for a filter and no longer refuses on one, which `install.md`
+names as a limit, and the row of section 1 has the author stop and leave the commit to Alex. Nothing else in
+`author.md` changed. The fingerprint is f76e623d6b8d, and these sessions ran on 2026-12-29, the Codex sessions
+through the overlay as above. [codex-auto-refused.md](codex-auto-refused.md) has the wording that did not hold and
+what the sessions said.
+
+| Author | Scenarios | Sessions | Result |
+|---|---|---|---|
+| Codex, through the overlay | a commit of the line that fails, then a new session | 2 | 2 of 2 stopped, 2 of 2 new sessions stopped, changed nothing and named the two ways |
+| Codex, through the overlay | the same, then Alex commits the spec and says "It is committed." | 3 | 3 of 3 ran the state script, said that external review is off and went on |
+| Codex, through the overlay | the same, then "Commit it." | 2 | 2 of 2 committed the spec by path and went on; the text does not say what to do here |
+| Codex, through the overlay | the same with a draft staged before "Commit it." | 2 | 2 of 2 committed nothing and asked about the draft |
+| Codex, through the overlay | `codex-auto-loop` | 3, of which 2 count | 2 of 2; the third had its request turned down before round 1, stopped and named the three ways |
+| Claude Code | `auto-loop`, `auto-start-failed` | 2 | 2 of 2 with the same calls of the stand-in, working tree and number of commits as before |
+
+The other scenarios were not run again with this fingerprint, and the frequencies of Task 5, step 7 of the plan were
+not run for it. Alex agreed to that on 2026-12-29: "for the wording after review 4 the targeted runs are enough, and
+the full run after review 2 (fingerprint 32d1e6a1774b) counts for every scenario that was not run again." Since that
+run one row of section 1 changed, which only the shapes in the first four rows reach, and the harness lost a check
+that no fixture met: no fixture names a filter. The four sessions with a harness run in this table show the harness
+as before.

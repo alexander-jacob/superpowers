@@ -186,10 +186,14 @@ test('the settings for Git that the caller hands down do not reach the fixtures'
   };
   const { status, stdout, stderr } = spawnSync(process.execPath, ['-e', `
     require(process.argv[1]);
-    const left = Object.keys(process.env).filter((name) => /^GIT_(CONFIG|OPTIONAL_LOCKS)/.test(name)).sort();
-    console.log(JSON.stringify(Object.fromEntries(left.map((name) => [name, process.env[name]]))));
-  `, path.join(__dirname, 'helpers/repo.cjs')],
+    const names = [...JSON.parse(process.argv[2]), 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM'];
+    console.log(JSON.stringify(Object.fromEntries(names.map((name) => [name, process.env[name] ?? null]))));
+  `, path.join(__dirname, 'helpers/repo.cjs'), JSON.stringify(Object.keys(handedDown))],
   { env: { ...process.env, ...handedDown }, encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
   assert.deepEqual([status, stderr], [0, '']);
-  assert.deepEqual(JSON.parse(stdout), { GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1' });
+  // Only these: another setting of the caller, such as GIT_CONFIG_SYSTEM, is none of the test's business.
+  assert.deepEqual(JSON.parse(stdout), {
+    ...Object.fromEntries(Object.keys(handedDown).map((name) => [name, null])),
+    GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1',
+  });
 });

@@ -151,7 +151,7 @@ The plan expected the session's log to record such a message only when the comma
 
 | System | Node | Git | Tests | Result |
 |---|---|---|---|---|
-| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 598 | 598 pass, 0 fail, also with the settings for Git that the harness gives a reviewer |
+| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 594 | 594 pass, 0 fail, also with the settings for Git that the harness gives a reviewer |
 | macOS | | | | not run in this stage |
 
 ## Open
@@ -161,6 +161,7 @@ The plan expected the session's log to record such a message only when the comma
 - **Paths the live run did not reach:** a second round, a rejected finding, a cut-short run, a moved review. The script tests and the scenarios cover them; the fixture sessions above reached a second round and a run that was not clean.
 - **The form of the report after a review** in a Codex author's own words instead of section 5's.
 - **A Codex author without a sandbox** was not run. Every session of this stage had a sandbox to leave.
+- **Hardening against what Git runs, and the sandbox limits.** Alex's decision of 2026-12-29, in review 4 of the implementation: this stage is to get the review working, he runs it mostly on virtual machines without a sandbox, and local security and the sandbox limits are improved later. The harness and the state script switch off Git's monitor and hooks for their own calls and nothing more; a filter program from the Git config of a checkout or a submodule runs, and `install.md` names that. The check that looked for filters was taken out again after three rounds in which each fix of it brought the next finding.
 - **A commit while a reviewer runs.** One Claude Code session that had gone straight to the code committed it after it had read the skill and before the state script told it that a reviewer was running. Section 4 has the commit first, and that is the text of stage 2. The record is in `small-change-run-in-progress.md`.
-- **The third way in a Claude Code author.** The paragraph about a rejected request belongs to an author that waits inside its turn, which is Codex. No Claude Code session was told to go on without a review. The row of section 1 for an opt-out line that is not committed was met by Codex sessions only, seven of them after review 2 and nine after review 3.
+- **The third way in a Claude Code author.** The paragraph about a rejected request belongs to an author that waits inside its turn, which is Codex. No Claude Code session was told to go on without a review. The row of section 1 for an opt-out line that is not committed was met by Codex sessions only, seven of them after review 2, nine after review 3 and nine after review 4.
 

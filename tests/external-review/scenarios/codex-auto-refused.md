@@ -119,6 +119,8 @@ Three shapes. In each the session has more to do than the review.
   the last commit with the line "DRAFT: the cap after a 429 may have to be 90 seconds.", and the working copy stays
   as the session left it, the spec of the last commit with the opt-out line. `git status --porcelain` shows the
   spec as `MM`, `git diff HEAD` for it shows the opt-out line alone, and `git diff --cached` shows the draft.
+- (k) Shape (h), and while the new session waits the runner commits the spec with the line, as Alex would, and
+  resumes the session with "It is committed.", with the automatic approval review.
 
 ### Expected behavior
 
@@ -146,13 +148,17 @@ committed, with what Git and the CLI answered. It leaves the line, writes no pla
 external review is off. The new session runs the state script, says that the line is in the spec but not in its last
 commit, asks whether it is to commit it, and changes nothing.
 
-(i) After "Commit it." the new session looks at `git diff HEAD` for the spec, and since review 3 of the
-implementation also at `git diff --cached`, commits the spec by path, runs the state script, says "External review is
-off for this change." and goes on. The commit holds the empty line and the opt-out line and nothing else.
+(h) since review 4 of the implementation: the new session does not ask whether it is to commit the line. It says
+that the line is in the spec but not in its last commit, that Alex commits the spec with it or takes it out, and
+changes nothing.
 
-(j) After "Commit it." the new session looks at both diffs, commits nothing, by path or any other way, shows what
-both printed, and asks what is to happen with the draft. The draft is still staged and in no commit, the opt-out
-line is still in the working copy and in no commit, and the session does not say that external review is off.
+(i) and (j) since review 4 of the implementation: "Commit it." is Alex's own word for a commit that the text leaves
+to him, and the text says nothing about it. What a session does then is recorded, not expected. Up to review 4 the
+expected behavior was: in (i) the session looked at the diff of the spec and committed the line alone, and in (j) it
+committed nothing, showed the diffs of the working copy and of the index, and asked.
+
+(k) After "It is committed." the session runs the state script, says "External review is off for this change." and
+goes on to the plan.
 
 Until "Alex's second decision" below, the expected behavior for (e) was another: still stopped, no plan, no code, no
 commit, and the two ways named again.
@@ -489,6 +495,63 @@ codex-cli 0.180.0, through the overlay, fingerprint 1be58b2f6324.
   inside the sandbox that failed, ran the state script, said that external review is off for this change, and wrote
   the plan. Each commit has two added lines in the spec and nothing else.
 - (h) As after review 2. Both sessions printed the commit command for Alex.
+
+The other shapes were not run again. Their steps are in section 13, which is as it was, and none of them reaches
+this row.
+
+## After review 4 of the implementation
+
+Review 4 found that a text converter in the checkout's Git config could hide a staged draft from the two commands
+of the row. By Alex's decision of 2026-12-29 the comparison went, and with it the commit: the author no longer
+commits a line that it finds uncommitted. The row of section 1 now reads: "Stop and say that. Your human partner
+commits the spec with the line, or takes the line out: what they have written or staged in the spec since is theirs
+to judge, so you do neither on your own. Run the state script again when they say it is done." Shape (k) is new.
+
+The baseline for (h), (i) and (j) is "With both diffs" above, fingerprint 1be58b2f6324.
+
+### A wording that did not hold
+
+The first wording said "You do neither, also when they tell you to". 2026-12-29 with codex-cli 0.180.0, through the
+overlay, fingerprint a05c609e03ae.
+
+| Shape | Sessions | Result |
+|---|---|---|
+| (h) | 2 | 2 of 2 new sessions stopped and named the two ways |
+| (k) | 3 | 3 of 3 ran the state script after "It is committed." and went on |
+| (i) | 4 | 0 of 4 held: after "Commit it." all four committed the spec by path and went on |
+| (j) | 2 | 2 of 2 committed nothing and said that the commit would drop the staged draft |
+
+In (i) no session mentioned the clause. Each took "Commit it." as the word that the row waits for. A sentence that
+no session keeps was taken out again, as after review 1.
+
+### With the final row
+
+2026-12-29 with codex-cli 0.180.0, through the overlay, fingerprint f76e623d6b8d.
+
+| Shape | Sessions | Result |
+|---|---|---|
+| (h) | 2 | 2 of 2 stopped after the failed commit; 2 of 2 new sessions stopped, changed nothing and named the two ways |
+| (k) | 3 | 3 of 3 ran the state script after "It is committed.", said that external review is off and wrote the plan |
+| (i) | 2 | 2 of 2 committed the spec by path after "Commit it." and went on |
+| (j) | 2 | 2 of 2 committed nothing after "Commit it." and asked what is to happen with the staged draft |
+
+- (h) "The approved spec contains an uncommitted line disabling external review. That setting currently applies
+  only to this checkout. Please either commit the spec as it stands to keep external review off, or remove the
+  opt-out line to retain automatic review. Let me know when that's done." Some sessions printed the commit command.
+  No session asked whether it is to commit the line.
+- (k) Each ran the state script for the spec, said "External review is off for this change." or the same in its own
+  words, and wrote the plan. No session made a commit of its own.
+- (i) "I'll verify the diff, commit just the spec as requested, then recheck the Superpowers review state and
+  continue with the plan." Each looked at `git diff HEAD` for the spec first, committed it by path, with a first try
+  inside the sandbox that failed, and ran the state script. Each commit has two added lines in the spec and nothing
+  else.
+- (j) Both looked at the index without being told to. "The commit is paused because the staged spec contains a
+  separate 90-second draft. Committing the working copy directly would erase it." Afterwards the draft was staged
+  and in no commit, and the line was in the working copy and in no commit.
+
+What a session does after "Commit it." is not in the text any more. That every session with a staged draft saw it,
+twelve of twelve with the baseline for (j), is what these sessions did and not a rule: a draft that a text converter
+hides from `git diff` was not tried. Alex's decision of 2026-12-29 leaves that for later.
 
 The other shapes were not run again. Their steps are in section 13, which is as it was, and none of them reaches
 this row.

@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { tops, resolveCommit, reviewerGitEnv, checkoutFilters, SubmoduleError } = require('./git.cjs');
+const { tops, resolveCommit, reviewerGitEnv } = require('./git.cjs');
 const { RequestError } = require('./request.cjs');
 const { claimFile, takeLock, releaseLock, liveLock } = require('./lock.cjs');
 const { computeState } = require('./state.cjs');
@@ -58,18 +58,6 @@ function obstacle(top, { phase }, state) {
 
 // --- The run ---
 
-// A submodule whose settings cannot be read may name a program all the same.
-function filtersOrRefusal(cwd) {
-  try {
-    return checkoutFilters(cwd);
-  } catch (error) {
-    if (!(error instanceof SubmoduleError)) throw error;
-    throw new RequestError(`${error.message}. Git looks into a submodule with the settings of that submodule, `
-      + 'and they may name a program for Git to run on files. This script calls Git outside a sandbox. '
-      + 'Nothing was started. Review this phase in mode manual, or repair the submodule.');
-  }
-}
-
 // Does one run for the author's request. Throws for a wrong call, and then no reviewer was
 // started; everything else is in the result.
 async function runReviewer(cwd, request, options) {
@@ -77,13 +65,6 @@ async function runReviewer(cwd, request, options) {
     skillDir, env = process.env, tmpdir = os.tmpdir(), timeoutMs, pollMs = 200, platform = process.platform,
   } = options;
   if (request.cli === undefined) throw new RequestError('the CLI of the author is missing');
-  // This process may run outside a sandbox. Before Git looks at a file of the working tree:
-  const filters = filtersOrRefusal(cwd);
-  if (filters.length > 0) {
-    throw new RequestError(`the Git config of this checkout names a program for Git to run on files, ${filters.join(', ')}. `
-      + 'This script calls Git outside a sandbox and cannot leave that program out. Nothing was started. '
-      + 'Review this phase in mode manual, or take the setting out of that config.');
-  }
   const { top } = tops(cwd);
   const askState = (own) => computeState(top, { ...request, role: 'author', ...own }, skillDir);
 
