@@ -6,7 +6,7 @@
 const { PHASES } = require('./config.cjs');
 const { git, tryGit, resolveCommit } = require('./git.cjs');
 const { parseReview, validateReview } = require('./review-file.cjs');
-const { reviewPath, listReviews, readAt } = require('./documents.cjs');
+const { reviewPath, oldReviewName, listReviews, readAt } = require('./documents.cjs');
 const { changedInputs, missingInputs } = require('./inputs.cjs');
 
 // --- Commits ---
@@ -31,19 +31,51 @@ function ownRangeFault(top, { base, commit }) {
   return isAncestor(top, start, end) ? null : `its base ${base} is not an ancestor of its commit ${commit}`;
 }
 
-// The commit that first added the file, or null. The options keep the user's
-// log settings out.
-function firstCommit(top, file) {
-  const log = git(top, ['--literal-pathspecs', 'log', '--no-follow', '--no-show-signature',
-    '--diff-filter=A', '--format=%H', 'HEAD', '--', file]);
+// The old name of a review, when this commit moved it from there into the folder of its
+// document: it added the file and removed the one under the old name, which its parent
+// had. Otherwise null. The rule is fixed and does not ask Git, whose rename detection
+// loses a file when the move changed many of its lines.
+function movedFrom(top, commit, file) {
+  const old = oldReviewName(file);
+  if (old === null) return null;
+  const typeAt = (rev, name) => tryGit(top, ['cat-file', '-t', `${rev}:${name}`]);
+  const parent = `${commit}^`;
+  const added = typeAt(commit, file) === 'blob' && typeAt(parent, file) === null;
+  const removed = typeAt(parent, old) === 'blob' && typeAt(commit, old) === null;
+  return added && removed ? old : null;
+}
+
+// The commit that first added the file as seen from `from`, or null. The options keep
+// the user's log settings out.
+function addedIn(top, from, file) {
+  const log = git(top, ['--literal-pathspecs', 'log', '--no-follow', '--no-show-signature', '--root',
+    '--diff-filter=A', '--format=%H', from, '--', file]);
   return log.split('\n').at(-1) || null;
 }
 
-function commitOfLine(top, file, line) {
+// The commit that first added the file, or null. For a review that was moved, the one
+// that added it under its old name.
+function firstCommit(top, file) {
+  const added = addedIn(top, 'HEAD', file);
+  const old = added && movedFrom(top, added, file);
+  return (old && addedIn(top, `${added}^`, old)) || added;
+}
+
+// The commit that a line is blamed on, and the number the line has there.
+function blamed(top, from, file, line) {
   // Without --no-textconv, Git starts the text converter that its config names for the file.
   const blame = git(top, ['-c', 'blame.ignoreRevsFile=', 'blame', '--no-textconv', '--porcelain',
-    '-L', `${line},${line}`, 'HEAD', '--', file]);
-  return blame.slice(0, blame.indexOf(' '));
+    '-L', `${line},${line}`, from, '--', file]);
+  const [commit, lineThere] = blame.split(' ');
+  return { commit, line: Number(lineThere) };
+}
+
+// The commit that wrote the line. A move kept the line numbers, so for a line that is
+// blamed on the move the old file is asked, at the number the line had in that commit.
+function commitOfLine(top, file, line) {
+  const here = blamed(top, 'HEAD', file, line);
+  const old = movedFrom(top, here.commit, file);
+  return old === null ? here.commit : blamed(top, `${here.commit}^`, old, here.line).commit;
 }
 
 // --- Review files and their records ---
@@ -314,4 +346,5 @@ function requestFault(top, asked, ids, documents, fixedBase, review) {
 
 module.exports = {
   namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, requestFault,
+  firstCommit, commitOfLine,
 };

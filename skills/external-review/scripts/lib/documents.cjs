@@ -25,6 +25,15 @@ const reviewStem = (phase, document) => `${document.replace(/\.md$/, '')}.${REVI
 
 const reviewPath = (phase, document, round) => `${reviewStem(phase, document)}${round}.md`;
 
+// The name that a review in the folder of its document had before reviews got folders:
+// "x/review-2.md" was "x.review-2.md". Null for a file that is no review in a folder.
+function oldReviewName(file) {
+  const folder = path.posix.dirname(file);
+  const name = path.posix.basename(file);
+  if (folder === '.' || !/^(?:plan-|implementation-)?review-[1-9]\d*\.md$/.test(name)) return null;
+  return `${folder}.${name}`;
+}
+
 // Without the newline handling of git(), which drops a final newline.
 function readCommitted(top, commit, file) {
   const object = `${commit}:${file}`;
@@ -223,5 +232,5 @@ function plansOfSpec(top, spec) {
 }
 
 module.exports = {
-  reviewPath, listReviews, isSpecialFile, readAt, specOfPlan, sourcesOfSpec, OPT_OUT_LINE, hasOptOut, plansOfSpec,
+  reviewPath, oldReviewName, listReviews, isSpecialFile, readAt, specOfPlan, sourcesOfSpec, OPT_OUT_LINE, hasOptOut, plansOfSpec,
 };
