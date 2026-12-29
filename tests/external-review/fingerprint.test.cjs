@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { makeRepo, reviewText, ownSkill, SKILL_DIR } = require('./helpers/repo.cjs');
+const { checkForPath, makeRepo, reviewText, ownSkill, runTool, SKILL_DIR } = require('./helpers/repo.cjs');
 const { fingerprint, scriptsInPlace } = require('../../skills/external-review/scripts/lib/fingerprint.cjs');
 const { reviewPath } = require('../../skills/external-review/scripts/lib/documents.cjs');
 
@@ -506,9 +506,14 @@ const CHANGED = 'state.cjs: the skill folder cannot be used: the skill changed w
 
 // A Git that first moves `next` to `file`, when the top folder is asked for. That is after
 // the fingerprint was taken and before the parser is loaded.
+// Call it outside an assertion that expects a failure: such a one would take an error of
+// this setup, a missing tool or a folder that cannot stand in PATH, for the failure it expects.
 function gitThatMoves(t, next, file) {
   const bin = tempFolder(t);
-  const git = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  checkForPath(bin); // it becomes a part of PATH below
+  const found = runTool('sh', ['-c', 'command -v git']);
+  assert.equal(found.status, 0, found.stderr);
+  const git = found.stdout.trim();
   // Node is found through this link: its own path in the first line would not do for a
   // path with a space.
   fs.symlinkSync(process.execPath, path.join(bin, 'node'));
@@ -564,7 +569,8 @@ for (const linked of [false, true]) {
     else fs.copyFileSync(other, next);
 
     const line = `state.cjs: ${linkedOut(file, other)}`;
-    assertFails(() => reviewPlan(a, r, gitThatMoves(t, next, file)), linked ? line : CHANGED);
+    const moving = gitThatMoves(t, next, file);
+    assertFails(() => reviewPlan(a, r, moving), linked ? line : CHANGED);
     assert.equal(fs.existsSync(next), false);
     // A new call finds the copy as it is now.
     if (linked) assertFails(() => reviewPlan(a, r), line);
@@ -578,9 +584,11 @@ test('the state module cannot be loaded because it changed while the state comma
   const [linked, other, broken] = [a, b, c].map((copy) => path.join(copy, LIB, 'state.cjs'));
   const next = path.join(tempFolder(t), 'next');
   fs.symlinkSync(other, next);
-  assertFails(() => reviewPlan(a, r, gitThatMoves(t, next, linked)), `state.cjs: ${linkedOut(linked, other)}`);
+  const toLink = gitThatMoves(t, next, linked);
+  assertFails(() => reviewPlan(a, r, toLink), `state.cjs: ${linkedOut(linked, other)}`);
   fs.writeFileSync(next, '(');
-  assertFails(() => reviewPlan(c, r, gitThatMoves(t, next, broken)), CHANGED);
+  const toBroken = gitThatMoves(t, next, broken);
+  assertFails(() => reviewPlan(c, r, toBroken), CHANGED);
 });
 
 test('the link to the skill folder is changed while the state command runs', (t) => {
@@ -590,7 +598,8 @@ test('the link to the skill folder is changed while the state command runs', (t)
   const [skill, next] = ['skill', 'next'].map((name) => path.join(links, name));
   fs.symlinkSync(a, skill);
   fs.symlinkSync(b, next);
-  assertFails(() => reviewPlan(skill, r, gitThatMoves(t, next, skill)), CHANGED);
+  const moving = gitThatMoves(t, next, skill);
+  assertFails(() => reviewPlan(skill, r, moving), CHANGED);
 });
 
 test('a link is there only while the state command loads its modules', (t) => {

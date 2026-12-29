@@ -72,6 +72,8 @@ Nothing in the four rounds and nothing in the check at the switch.
 
 **Six small points that stage 3 had left were closed after review 4,** on Alex's word of 2026-12-29. They are no part of stage 4. They stand here because the scripts changed again, and the implementation review of stage 4 is the one that the state script guards since stage 4. The reason for `reviewer-error` now has the text of its own result line, with tests. A test covers an error without a code while the lock is taken. Two comments, in `judgment.cjs` and in `git.cjs`, say what the code does. `install.md` and the trial report of stage 3 were corrected in one place each; the report lists all six under "Open". The fingerprint is `eb0d5c051067` from then on, Codex's copy needed one more refresh, and the implementation got a further round.
 
+**Fourteen points of the backlog of stage 2 were closed after review 5,** on Alex's word of 2026-12-29, for the same reason under this review. All 58 points of [`stage-2-backlog.md`](stage-2-backlog.md) were first checked against the repository; the file is brought up to date and lists what was closed. Two changes are in the scripts and change no behavior: `openRequest` no longer returns a `report` that nothing used, and `harness.cjs` no longer exports `addedBy`. Ten are in the tests and their helpers, and two are in scenario records. The fingerprint is `931af4b26add` from then on, Codex's copy needed one more refresh, and the implementation got its last round of six.
+
 ## Deviations
 
 - Three baseline sessions were run where the plan asks for one, to see whether the first result was chance.
@@ -82,7 +84,7 @@ Nothing in the four rounds and nothing in the check at the switch.
 
 | System | Node | Git | Tests | Result |
 |---|---|---|---|---|
-| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 630 | 630 pass, 0 fail |
+| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 634 | 634 pass, 0 fail |
 | macOS | | | | not run in this stage |
 
 ## Open

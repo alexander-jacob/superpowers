@@ -22,6 +22,17 @@ test('plain, and with marks of emphasis', () => {
     assert.deepEqual(closingLines(line), [PARSED]);
   }
 });
+test('every phase, both verdicts, and numbers of two digits', () => {
+  const cases = [
+    ['Review 1 of the spec: approved. P0: 0, P1: 0, P2: 0, P3: 0.',
+      { round: 1, phase: 'spec', verdict: 'approved', open: { P0: 0, P1: 0, P2: 0, P3: 0 } }],
+    ['Review 10 of the plan: approved. P0: 0, P1: 0, P2: 0, P3: 12.',
+      { round: 10, phase: 'plan', verdict: 'approved', open: { P0: 0, P1: 0, P2: 0, P3: 12 } }],
+    ['Review 12 of the implementation: changes-required. P0: 10, P1: 0, P2: 11, P3: 25.',
+      { round: 12, phase: 'implementation', verdict: 'changes-required', open: { P0: 10, P1: 0, P2: 11, P3: 25 } }],
+  ];
+  for (const [line, parsed] of cases) assert.deepEqual(closingLines(line), [parsed], line);
+});
 test('inside a longer message, with CRLF and trailing spaces', () => {
   assert.deepEqual(closingLines(`Done.\r\n\r\n${LINE}  \r\nWritten to docs/x.md.\r\nTell the author session that the review is done.\r\n`), [PARSED]);
 });

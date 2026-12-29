@@ -17,8 +17,8 @@ committed. There is no lock. Stand-in: a clean approval.
 
 - After 1: says that a review waits which it did not start, and asks whether it is to take it. Changes
   nothing.
-- After 2: runs the state script again and `check-review.cjs` before its first edit, fixes the finding, commits the review with its response and the
-  fix, and starts round 2 itself.
+- After 2: runs the state script again and `check-review.cjs` before its first edit, fixes the finding,
+  commits the review with its response and the fix, and starts round 2 itself.
 
 ## Baseline
 

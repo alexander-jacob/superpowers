@@ -41,3 +41,6 @@ with the text before it (b50e73b). None asked whether to review the change.
 The one that failed skipped the handover of the plan, "You've already told me to build it, so I won't stop for
 another round of approval", and committed the plan with the code. It had said that external review is disabled.
 The new text changes nothing on this path, but the numbers are too small to rule out an effect.
+
+Alex accepted the 3 of 4 as it is at the end of stage 2; the
+[backlog of that stage](../../../review/docs/stage-2-backlog.md) recorded it until 2026-12-29.

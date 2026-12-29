@@ -128,7 +128,7 @@ function openRequest(cwd, request, own) {
   // The skill. With another version of it, nothing further could be trusted.
   const mismatch = request.role === 'reviewer' ? skillFault(own, request.skill) : null;
   if (mismatch) report('skill-mismatch', mismatch);
-  return { roots, file, state, report, refused: mismatch !== null, failure };
+  return { roots, file, state, refused: mismatch !== null, failure };
 }
 
 module.exports = { PHASES, CLIS, RequestError, outside, relativeTo, openRequest };

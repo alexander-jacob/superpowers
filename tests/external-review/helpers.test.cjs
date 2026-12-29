@@ -7,7 +7,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { checkForPath } = require('./helpers/repo.cjs');
+const { checkForPath, runTool } = require('./helpers/repo.cjs');
 const { fakeCodex, linkTool, TOOLS } = require('./helpers/fake-codex.cjs');
 
 // The process gets a disposable folder as its TMPDIR, which is what a wrong cleanup removes.
@@ -24,7 +24,7 @@ test('the fixture removes its own temporary folder, also when TMPDIR is set back
     console.log(JSON.stringify({ own, wasThere: require('node:fs').existsSync(own) }));
     process.env.TMPDIR = saved;
   `, path.join(__dirname, 'helpers/auto-project.cjs')],
-  { env: { ...process.env, TMPDIR: parent }, encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
+  { env: { ...process.env, TMPDIR: parent, TEMP: parent, TMP: parent }, encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
   assert.deepEqual([status, stderr], [0, '']);
   const { own, wasThere } = JSON.parse(stdout);
   assert.equal(path.dirname(own), parent);
@@ -51,7 +51,7 @@ test('with a space in the temporary path nothing is written beside it', (t) => {
   for (const [file, name] of Object.entries(cases)) {
     const { status, stdout } = spawnSync(process.execPath,
       ['--test-reporter=tap', `--test-name-pattern=${name}`, path.join(__dirname, file)],
-      { env: { ...env, TMPDIR: own }, encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
+      { env: { ...env, TMPDIR: own, TEMP: own, TMP: own }, encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
     assert.deepEqual(fs.readdirSync(beside), [], name);
     assert.equal(status, 0, stdout);
     assert.match(stdout, /^# pass 1$/m, name);
@@ -123,6 +123,19 @@ function setVariable(t, name, value) {
   process.env[name] = value;
 }
 
+test('a tool of the system that is missing is named', { skip: ON_WINDOWS }, () => {
+  assert.throws(() => runTool('no-such-tool-of-the-tests', ['x']),
+    { message: 'the tests need no-such-tool-of-the-tests, and it is not on the PATH' });
+  const found = runTool('sh', ['-c', 'echo out; echo err >&2; exit 3']);
+  assert.deepEqual([found.status, found.stdout, found.stderr], [3, 'out\n', 'err\n']);
+});
+
+test('a system without /usr/bin/env is named before a stand-in is made', { skip: ON_WINDOWS }, (t) => {
+  const { existsSync } = fs;
+  t.mock.method(fs, 'existsSync', (file) => file !== '/usr/bin/env' && existsSync(file));
+  assert.throws(() => fakeCodex(), { message: 'the tests need /usr/bin/env, and it is not there' });
+});
+
 // The other tests get there with a TMPDIR that auto-project.cjs has let pass.
 test('no PATH is made of a folder with the delimiter in its path', { skip: ON_WINDOWS }, (t) => {
   const parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'helpers-')));
@@ -130,8 +143,10 @@ test('no PATH is made of a folder with the delimiter in its path', { skip: ON_WI
   // The part before the delimiter is a folder with a `codex`, which notes that it was called.
   const [before, whole, called] = ['temp', 'temp:files', 'called'].map((name) => path.join(parent, name));
   for (const dir of [before, whole]) fs.mkdirSync(dir);
-  fs.writeFileSync(path.join(before, 'codex'),
-    `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(called)}, ''); process.exit(42);\n`, { mode: 0o755 });
+  // A script for the shell: it needs neither the path of Node in its first line, which a
+  // space would cut, nor a Node on the PATH that the split would leave.
+  const quoted = `'${called.replaceAll("'", "'\\''")}'`;
+  fs.writeFileSync(path.join(before, 'codex'), `#!/bin/sh\n: > ${quoted}\nexit 42\n`, { mode: 0o755 });
   setVariable(t, 'TMPDIR', whole);
   const refused = /temp:files.* contains ":", which separates the folders of PATH/;
   assert.throws(() => fakeCodex(), refused);

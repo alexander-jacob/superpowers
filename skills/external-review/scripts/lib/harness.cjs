@@ -206,4 +206,4 @@ function conclude(top, due, before, { cut, exit, isGone }, { child, logFolder, c
   };
 }
 
-module.exports = { runReviewer, addedBy };
+module.exports = { runReviewer };

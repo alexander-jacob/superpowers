@@ -267,12 +267,25 @@ test('author.md does not carry on from an opt-out line that is not committed', (
   assert.match(rows[at], /\| The line that switches the review off is in the spec but not in the spec's last commit, so the review is off in this folder alone\. Stop and say that\. Your human partner commits the spec with the line, or takes the line out: what they have written or staged in the spec since is theirs to judge, so you do neither on your own\. Run the state script again when they say it is done\. \|$/);
 });
 
+test('author.md has the state script and the stop for a running review before the question about a small change', () => {
+  const section = authorSection(3).replace(/\s+/g, ' ');
+  const steps = [
+    'the state script comes first: before you write the short design',
+    'If `problems` holds `run-in-progress`, either time, report the run and end your turn',
+    'ask exactly once:',
+    '> External review is on for this project. Run it for this small change?',
+  ];
+  const places = steps.map((step) => section.indexOf(step));
+  assert.ok(!places.includes(-1), `section 3 lacks: ${steps.filter((step, index) => places[index] === -1).join(' | ')}`);
+  assert.deepEqual(places, [...places].sort((a, b) => a - b), 'the order of section 3');
+});
+
 test('author.md looks for a response before it takes a review it did not start, and appends no second one', () => {
   const section = authorSection(13).replace(/\s+/g, ' ');
   assert.match(section, /ask whether you are to take it, that and nothing else\./);
   assert.match(section, /after the yes and before your first edit run `check-review\.cjs` [^.]*\(section 6\), again when you ran it before the yes/);
   assert.match(section, /`valid` is not `true`:\*\* [^-]*show what the command printed, and end your turn\. Their yes to taking the review does not allow you to restore a missing file/);
-  assert.match(section, /ask how the response is to be finished, [^.]*, and end your turn\./);
+  assert.match(section, /\*\*`answered` is `true`,\*\* [^-]*ask how the response is to be finished, [^.]*, and end your turn\./);
   assert.match(section, /Never append a second marker or a second table\./);
 });
 

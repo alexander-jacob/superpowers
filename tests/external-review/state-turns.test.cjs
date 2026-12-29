@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeRepo, reviewText, ownSkill } = require('./helpers/repo.cjs');
+const { makeRepo, reviewText, ownSkill, runTool } = require('./helpers/repo.cjs');
 
 const scripts = path.join(__dirname, '../../skills/external-review/scripts');
 const { computeState, RequestError } = require(path.join(scripts, 'lib/state.cjs'));
@@ -127,7 +127,7 @@ test('a named pipe in place of the config is an invalid config and is not opened
   };
   for (const [name, [r, file]] of Object.entries(cases)) {
     fs.rmSync(file, { force: true });
-    assert.equal(spawnSync('mkfifo', [file]).status, 0);
+    assert.equal(runTool('mkfifo', [file]).status, 0);
     if (file === pipe) {
       fs.rmSync(path.join(r.dir, CONFIG));
       fs.symlinkSync(pipe, path.join(r.dir, CONFIG));
@@ -366,6 +366,10 @@ test('disabled', () => {
   assert.equal(s.config.mode.spec, 'auto');
   assert.deepEqual(s.config.edits, { tracked: true, staged: false, unstaged: false });
   assert.equal(s.phase, null);
+  // The timeout goes by the mode that is configured, also when every phase is off.
+  const withTimeout = askSpec(project({ config: { enabled: false, mode: { spec: 'auto' }, timeoutMinutes: 5 } }), { cli: 'claude' });
+  assert.deepEqual(modes(withTimeout), ['off', 'off', 'off']);
+  assert.equal(withTimeout.config.timeoutMinutes, 5);
 });
 
 test('opt-out marker', () => {
@@ -1159,7 +1163,7 @@ test('a review file that is there and has no text is invalid at the first attemp
 test('a named pipe at the review path is not opened and may not be replaced', {
   skip: process.platform === 'win32' && 'Windows has no named pipes in folders',
 }, () => {
-  const mkfifo = (file) => assert.equal(spawnSync('mkfifo', [file]).status, 0);
+  const mkfifo = (file) => assert.equal(runTool('mkfifo', [file]).status, 0);
   const cases = {
     'a pipe': (r, file) => mkfifo(file),
     'a link to a pipe': (r, file) => {

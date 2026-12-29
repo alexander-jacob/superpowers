@@ -10,11 +10,13 @@ const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: sleep } = require('node:timers/promises');
 
-const { checkForPath, reviewText, SKILL_DIR, handedDownGit } = require('./repo.cjs');
+const { checkForPath, notOnPath, reviewText, SKILL_DIR, handedDownGit } = require('./repo.cjs');
 const { parseReview } = require(path.join(SKILL_DIR, 'scripts/lib/review-file.cjs'));
 
 const POLL_MS = 20;
 const DEFAULT_MAX_MS = 30000;
+// For the calls the stand-in makes itself: a Git or a state script that hangs ends the run.
+const DEADLINE = { timeout: DEFAULT_MAX_MS, killSignal: 'SIGKILL' };
 
 const BEHAVIORS = 'behaviors.json';
 const COUNTER = 'calls';
@@ -73,7 +75,8 @@ function killGroup(pid) {
 // Git is needed always. One of the others that is missing fails only where it is called.
 const TOOLS = ['git', 'sh', 'chmod', 'mkfifo', 'mv', 'touch'];
 
-const notOnPath = (tool) => `the tests need ${tool}, and it is not on the PATH`;
+// The stand-in and the stubs for missing tools start through it, as their first lines have it.
+const ENV = '/usr/bin/env';
 
 // Puts a link to the caller's tool in the folder. False when the caller has none.
 function linkTool(tool, dir) {
@@ -117,6 +120,7 @@ function fakeClaude(...behaviors) {
 }
 
 function fake(name, behaviors) {
+  if (!fs.existsSync(ENV)) throw new Error(`the tests need ${ENV}, and it is not there`);
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fake-codex-')));
   folders.add(dir);
   checkForPath(dir);
@@ -193,7 +197,7 @@ function readRequest(kind, argv) {
   const state = JSON.parse(execFileSync(process.execPath, [
     process.env.FAKE_CODEX_STATE, '--role', 'reviewer', '--phase', phase, '--document', document,
     ...named, `--skill=${skill}`, '-C', top,
-  ], { encoding: 'utf8' }));
+  ], { encoding: 'utf8', ...DEADLINE }));
   const { round, reviewFile, earlierReviews } = state;
   return { top, lastMessageFile: after('--output-last-message'), phase, commit, base, round, reviewFile, earlierReviews };
 }
@@ -202,7 +206,8 @@ function readRequest(kind, argv) {
 // carries on the first upheld one, and so on.
 function recheckOf({ top, round, earlierReviews }, upheld) {
   if (round === 1) return undefined;
-  const previous = execFileSync('git', ['cat-file', 'blob', `HEAD:${earlierReviews.at(-1)}`], { cwd: top, encoding: 'utf8' });
+  const previous = execFileSync('git', ['cat-file', 'blob', `HEAD:${earlierReviews.at(-1)}`],
+    { cwd: top, encoding: 'utf8', ...DEADLINE });
   return parseReview(previous).findings.map(({ number }) => {
     const id = `${round - 1}.${number}`;
     return { id, status: upheld.includes(id) ? `open: ${upheld.indexOf(id) + 1}` : 'resolved' };
@@ -275,7 +280,7 @@ async function standIn() {
   const request = readRequest(kind, argv);
   const { top, lastMessageFile } = request;
   if (kind === 'claude') printEvent({ type: 'system', subtype: 'init' });
-  const git = (...args) => execFileSync('git', args, { cwd: top, stdio: ['ignore', 'ignore', 'inherit'] });
+  const git = (...args) => execFileSync('git', args, { cwd: top, stdio: ['ignore', 'ignore', 'inherit'], ...DEADLINE });
   let line = null;
 
   if (behavior.stdoutBytes) writeAll(1, Buffer.alloc(behavior.stdoutBytes, 'x'));

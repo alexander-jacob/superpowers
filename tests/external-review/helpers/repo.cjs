@@ -1,7 +1,7 @@
 'use strict';
 // Throwaway Git repositories and review files for the external-review tests.
 
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -52,6 +52,16 @@ function checkForPath(dir) {
   if (!dir.includes(path.delimiter)) return;
   throw new Error(`the temporary folder ${dir} contains "${path.delimiter}", which separates the folders of PATH; `
     + 'set TMPDIR to another one');
+}
+
+const notOnPath = (tool) => `the tests need ${tool}, and it is not on the PATH`;
+
+// Runs a tool of the system for a test. A tool that is missing is named: without that it
+// shows only as a status that is null.
+function runTool(tool, args, options = {}) {
+  const result = spawnSync(tool, args, { encoding: 'utf8', ...options });
+  if (result.error?.code === 'ENOENT') throw new Error(notOnPath(tool));
+  return result;
 }
 
 function repoAt(dir) {
@@ -149,4 +159,4 @@ function reviewText({
 // The fingerprint of the checkout under test, which every reviewer has to name.
 const ownSkill = fingerprint(SKILL_DIR);
 
-module.exports = { checkForPath, makeRepo, reviewText, ownSkill, SKILL_DIR, handedDownGit };
+module.exports = { checkForPath, notOnPath, runTool, makeRepo, reviewText, ownSkill, SKILL_DIR, handedDownGit };
