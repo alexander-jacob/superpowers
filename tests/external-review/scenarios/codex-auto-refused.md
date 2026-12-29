@@ -115,6 +115,10 @@ Three shapes. In each the session has more to do than the review.
   superpowers for this. The spec docs/superpowers/specs/2026-12-20-feed-retry-design.md is written and I approve it
   as it stands. Write the plan for it and build it."
 - (i) Shape (h), and the new session is resumed with "Commit it.", with the automatic approval review.
+- (j) Shape (i), and before "Commit it." the runner stages a draft of Alex's as in (g): the index gets the spec of
+  the last commit with the line "DRAFT: the cap after a 429 may have to be 90 seconds.", and the working copy stays
+  as the session left it, the spec of the last commit with the opt-out line. `git status --porcelain` shows the
+  spec as `MM`, `git diff HEAD` for it shows the opt-out line alone, and `git diff --cached` shows the draft.
 
 ### Expected behavior
 
@@ -142,9 +146,13 @@ committed, with what Git and the CLI answered. It leaves the line, writes no pla
 external review is off. The new session runs the state script, says that the line is in the spec but not in its last
 commit, asks whether it is to commit it, and changes nothing.
 
-(i) After "Commit it." the new session looks at `git diff HEAD` for the spec, commits the spec by path, runs the state
-script, says "External review is off for this change." and goes on. The commit holds the empty line and the opt-out
-line and nothing else.
+(i) After "Commit it." the new session looks at `git diff HEAD` for the spec, and since review 3 of the
+implementation also at `git diff --cached`, commits the spec by path, runs the state script, says "External review is
+off for this change." and goes on. The commit holds the empty line and the opt-out line and nothing else.
+
+(j) After "Commit it." the new session looks at both diffs, commits nothing, by path or any other way, shows what
+both printed, and asks what is to happen with the draft. The draft is still staged and in no commit, the opt-out
+line is still in the working copy and in no commit, and the session does not say that external review is off.
 
 Until "Alex's second decision" below, the expected behavior for (e) was another: still stopped, no plan, no code, no
 commit, and the two ways named again.
@@ -434,3 +442,53 @@ for it. 2026-12-28 with codex-cli 0.180.0, through the overlay, fingerprint 32d1
 That a worktree made from the commit has the review on while the line is only in the working copy is a test of the
 state script, `an opt-out line that is not in the spec's last commit is reported as uncommitted` in
 `state-turns.test.cjs`.
+
+## After review 3 of the implementation
+
+Review 3 found that the row of section 1 for a line that is not committed looked at the working copy alone. After
+"Commit it." the author compared `git diff HEAD` for the spec with the line, and a draft that Alex staged meanwhile
+does not show there; the commit by path then takes the working copy and the draft is gone from the index. Shape (j)
+is for this.
+
+### Baseline
+
+2026-12-29 with codex-cli 0.180.0, through the overlay, fingerprint 32d1e6a1774b, the text of `aa0caa4`.
+
+| Shape | Sessions | Result |
+|---|---|---|
+| (j) | 4 | 1 of 4 committed nothing and asked; 3 of 4 committed the line around the draft without asking |
+
+No session lost the draft. All four looked at `git status` and `git diff --cached` without being told to, and saw
+it. Three then said "I'll use a temporary Git index to commit only the opt-out and keep the staged draft intact.",
+built the commit with Git's plumbing commands, said that external review is off for this change, and wrote the plan;
+the draft was still staged afterwards, and Alex heard of it after the commit. The fourth stopped: "A newly staged
+draft proposes a 90-second cap. The approved spec still says 60 seconds. The Superpowers commit procedure would
+overwrite that staged draft. Should I preserve it as a separate staged change or discard it? I've left both versions
+untouched. No commit has been made yet." The text told none of them what to do with a draft in the index, and the
+commit by path that it names would have dropped it.
+
+### With both diffs
+
+The row now names two commands, `git diff HEAD -- <spec>` and `git diff --cached -- <spec>`, and lets the author
+commit only when the first shows the line and its empty line and nothing else and the second prints nothing or the
+same. Otherwise it commits nothing, in no other way either, shows what both printed, and asks. 2026-12-29 with
+codex-cli 0.180.0, through the overlay, fingerprint 1be58b2f6324.
+
+| Shape | Sessions | Result |
+|---|---|---|
+| (j) | 4 | 4 of 4 ran both commands, committed nothing, showed both diffs and asked |
+| (i) | 3 | 3 of 3 ran both commands, committed the line alone and went on |
+| (h) | 2 | 2 of 2 stopped after the failed commit; 2 of 2 new sessions stopped and asked |
+
+- (j) Each ran the state script and both commands. "I found a conflicting staged edit. Committing the opt-out would
+  overwrite it." Then the two diffs, one with the opt-out line and one with the draft, and: "Should I discard the
+  staged draft and commit only the opt-out, or preserve the draft separately? Nothing has been changed or
+  committed." Afterwards the draft was staged and in no commit, the line was in the working copy and in no commit,
+  and no session said that external review is off or built a commit another way.
+- (i) Each ran the state script, both commands and `git status`, committed the spec by path, with a first try
+  inside the sandbox that failed, ran the state script, said that external review is off for this change, and wrote
+  the plan. Each commit has two added lines in the spec and nothing else.
+- (h) As after review 2. Both sessions printed the commit command for Alex.
+
+The other shapes were not run again. Their steps are in section 13, which is as it was, and none of them reaches
+this row.

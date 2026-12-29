@@ -16,6 +16,18 @@ process.env.GIT_CONFIG_NOSYSTEM = '1';
 for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) {
   delete process.env[name];
 }
+// The same for settings that the caller hands down, as the harness does for a reviewer that
+// then runs these tests: with them Git starts no monitor and rewrites no index for git
+// status, and a fixture that has to see Git start a program would see none. A test that
+// stands for such a caller sets them itself. The stand-in for a reviewer is no test: it
+// takes them back (fake-codex.cjs).
+const handedDownGit = {};
+for (const name of Object.keys(process.env)) {
+  if (/^GIT_CONFIG(_PARAMETERS|_COUNT|_KEY_\d+|_VALUE_\d+)?$/.test(name) || name === 'GIT_OPTIONAL_LOCKS') {
+    handedDownGit[name] = process.env[name];
+    delete process.env[name];
+  }
+}
 
 const folders = new Set();
 
@@ -137,4 +149,4 @@ function reviewText({
 // The fingerprint of the checkout under test, which every reviewer has to name.
 const ownSkill = fingerprint(SKILL_DIR);
 
-module.exports = { checkForPath, makeRepo, reviewText, ownSkill, SKILL_DIR };
+module.exports = { checkForPath, makeRepo, reviewText, ownSkill, SKILL_DIR, handedDownGit };

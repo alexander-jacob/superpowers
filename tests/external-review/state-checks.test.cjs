@@ -442,9 +442,17 @@ test('reopened phase with no rounds left', () => {
 // The scripts only read, and a session may call them outside a sandbox. Git starts a monitor
 // whenever it reads the index, and a hook when git diff rewrites the index for a file whose
 // time has changed, as the reviewer's call of the state script does.
-test('the state script starts neither a monitor nor a hook that the Git config names', () => {
-  const r = project();
+// A folder outside the project for programs that Git may start. It goes when the test ends,
+// however it ends.
+function outsideFolder(t) {
   const folder = fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'outside-')));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  return folder;
+}
+
+test('the state script starts neither a monitor nor a hook that the Git config names', (t) => {
+  const r = project();
+  const folder = outsideFolder(t);
   const marker = path.join(folder, 'ran');
   const hooks = path.join(folder, 'hooks');
   fs.mkdirSync(hooks);
@@ -483,7 +491,7 @@ test('the state script starts neither a monitor nor a hook that the Git config n
 // git blame shows a file as its text converter gives it, and the Git config names that program.
 test('a text converter in the Git config is not started when a record is looked up', (t) => {
   const r = project({ plans: [PLAN] });
-  const folder = fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'outside-')));
+  const folder = outsideFolder(t);
   const marker = path.join(folder, 'ran');
   const program = path.join(folder, 'convert.sh');
   fs.writeFileSync(program, '#!/bin/sh\necho ran >> "$TRACE_MARKER"\ncat "$1"\n', { mode: 0o755 });

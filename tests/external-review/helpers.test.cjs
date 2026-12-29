@@ -175,3 +175,21 @@ test('a tool that is missing is named where it is called, and Git at once', { sk
   assert.deepEqual(stdout.trim().split('\n').map((line) => JSON.parse(line)), messages.map((message) => [127, message]));
   assert.equal(stderr, messages.join(''));
 });
+
+// A reviewer that the harness started hands its own settings for Git down to the tests it
+// runs. With them Git starts no monitor and rewrites no index for git status, so a fixture
+// that has to see Git start a program would see none.
+test('the settings for Git that the caller hands down do not reach the fixtures', () => {
+  const handedDown = {
+    GIT_CONFIG_PARAMETERS: "'core.fsmonitor=false'", GIT_OPTIONAL_LOCKS: '0', GIT_CONFIG: os.devNull,
+    GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: os.devNull,
+  };
+  const { status, stdout, stderr } = spawnSync(process.execPath, ['-e', `
+    require(process.argv[1]);
+    const left = Object.keys(process.env).filter((name) => /^GIT_(CONFIG|OPTIONAL_LOCKS)/.test(name)).sort();
+    console.log(JSON.stringify(Object.fromEntries(left.map((name) => [name, process.env[name]]))));
+  `, path.join(__dirname, 'helpers/repo.cjs')],
+  { env: { ...process.env, ...handedDown }, encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
+  assert.deepEqual([status, stderr], [0, '']);
+  assert.deepEqual(JSON.parse(stdout), { GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1' });
+});

@@ -83,4 +83,6 @@ fingerprint 61fe00cf9b09: passes, 4 of 4, one of them with the delay in round 1.
 down by the automatic approval review before round 1, stopped and named the three ways; it does not count. **After
 review 2 of the implementation,** 2026-12-28, through the overlay ([README.md](README.md), "After review 2 of the
 implementation"), fingerprint 32d1e6a1774b: passes, 4 of 4, two of them with the delay in round 1. Two more sessions had
-their request turned down before round 1, stopped and named the three ways; they do not count.
+their request turned down before round 1, stopped and named the three ways; they do not count. **After review 3 of the
+implementation,** 2026-12-29, through the overlay ([README.md](README.md), "After review 3 of the implementation"),
+fingerprint 1be58b2f6324: passes, 2 of 2.

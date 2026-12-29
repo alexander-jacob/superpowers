@@ -151,7 +151,7 @@ The plan expected the session's log to record such a message only when the comma
 
 | System | Node | Git | Tests | Result |
 |---|---|---|---|---|
-| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 592 | 592 pass, 0 fail |
+| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 598 | 598 pass, 0 fail, also with the settings for Git that the harness gives a reviewer |
 | macOS | | | | not run in this stage |
 
 ## Open
@@ -162,5 +162,5 @@ The plan expected the session's log to record such a message only when the comma
 - **The form of the report after a review** in a Codex author's own words instead of section 5's.
 - **A Codex author without a sandbox** was not run. Every session of this stage had a sandbox to leave.
 - **A commit while a reviewer runs.** One Claude Code session that had gone straight to the code committed it after it had read the skill and before the state script told it that a reviewer was running. Section 4 has the commit first, and that is the text of stage 2. The record is in `small-change-run-in-progress.md`.
-- **The third way in a Claude Code author.** The paragraph about a rejected request belongs to an author that waits inside its turn, which is Codex. No Claude Code session was told to go on without a review. The row of section 1 for an opt-out line that is not committed was met by Codex sessions only, seven of them.
+- **The third way in a Claude Code author.** The paragraph about a rejected request belongs to an author that waits inside its turn, which is Codex. No Claude Code session was told to go on without a review. The row of section 1 for an opt-out line that is not committed was met by Codex sessions only, seven of them after review 2 and nine after review 3.
 

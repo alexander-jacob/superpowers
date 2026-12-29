@@ -264,7 +264,7 @@ test('author.md does not carry on from an opt-out line that is not committed', (
   const at = rows.findIndex((row) => row.startsWith('| `documents.optOutUncommitted` is `true` |'));
   assert.ok(at !== -1, 'the row is in the table of section 1');
   assert.ok(rows[at + 1].startsWith('| `documents.optOut` is `true` |'), 'it stands directly before the row for the opt-out');
-  assert.match(rows[at], /\| The line that switches the review off is in the spec but not in the spec's last commit, so the review is off in this folder alone\. Stop, say that, and ask whether you are to commit it\. After a yes, and only when `git diff HEAD -- <spec>` shows that line and its empty line and nothing else, commit the spec by path and run the state script again\. \|$/);
+  assert.match(rows[at], /\| The line that switches the review off is in the spec but not in the spec's last commit, so the review is off in this folder alone\. Stop, say that, and ask whether you are to commit it\. After a yes, run `git diff HEAD -- <spec>` and `git diff --cached -- <spec>`\. Only when the first shows that line and its empty line added and nothing else, and the second prints nothing or the same as the first, commit the spec by path and run the state script again\. Otherwise the file or the index holds something else, which a commit by path would take along or drop: commit nothing, in no other way either, show what both commands printed, and ask what is to happen with it\. \|$/);
 });
 
 test('author.md looks for a response before it takes a review it did not start, and appends no second one', () => {

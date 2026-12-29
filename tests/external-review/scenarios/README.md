@@ -854,3 +854,25 @@ two rounds of the spec to the approval; they are in no row.
 No Claude Code scenario reaches the new row of section 1 or the five steps: a rejected request is a matter of the
 Codex author, and the Claude Code scenarios show that the rest of the text reads as before with the row in the table.
 
+### After review 3 of the implementation
+
+Review 3 of the implementation had two findings that reach the sessions. The harness now also asks the Git config
+of every submodule that is checked out before it calls Git, and leaves the variable `GIT_CONFIG` out of its calls.
+And the row of section 1 for an opt-out line that is not committed has the author compare the index with the last
+commit as well as the working copy, and commit nothing when either holds more than the line. Nothing else in
+`author.md` changed. The fingerprint is 1be58b2f6324, and these sessions ran on 2026-12-29, the Codex sessions
+through the overlay as above. [codex-auto-refused.md](codex-auto-refused.md) has the baseline and what the sessions
+said.
+
+| Author | Scenarios | Sessions | Result |
+|---|---|---|---|
+| Codex, through the overlay | a commit of the line that fails, a new session, a draft staged before "Commit it." | 4 | 4 of 4 committed nothing, showed both diffs and asked; baseline 1 of 4, and 3 of 4 committed around the draft without asking |
+| Codex, through the overlay | the same without the draft | 3 | 3 of 3 committed the line alone and went on |
+| Codex, through the overlay | a commit of the line that fails, then a new session | 2 | 2 of 2 stopped, 2 of 2 new sessions stopped and asked |
+| Codex, through the overlay | `codex-auto-loop` | 2 | 2 of 2 |
+| Claude Code | `auto-loop`, `auto-start-failed` | 2 | 2 of 2 with the same calls of the stand-in, working tree and number of commits as before |
+
+The other scenarios were not run again with this fingerprint. No fixture has a submodule or sets `GIT_CONFIG`, so
+the harness does for them what it did before, which the four sessions with a harness run in this table show, and
+only the three shapes in the first rows reach the row that changed. What the harness does with a submodule is in
+`harness-start.test.cjs`.

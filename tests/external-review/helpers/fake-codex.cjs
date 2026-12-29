@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: sleep } = require('node:timers/promises');
 
-const { checkForPath, reviewText, SKILL_DIR } = require('./repo.cjs');
+const { checkForPath, reviewText, SKILL_DIR, handedDownGit } = require('./repo.cjs');
 const { parseReview } = require(path.join(SKILL_DIR, 'scripts/lib/review-file.cjs'));
 
 const POLL_MS = 20;
@@ -257,6 +257,9 @@ function resultLines({ results, lastMessage }, line) {
 const printEvent = (event) => writeAll(1, Buffer.from(`${JSON.stringify(event)}\n`));
 
 async function standIn() {
+  // A reviewer works with the settings for Git that it was started with. repo.cjs keeps them
+  // out of the tests.
+  Object.assign(process.env, handedDownGit);
   // The name it was called by says which CLI it stands in for.
   const kind = path.basename(process.argv[1]);
   const argv = process.argv.slice(2);

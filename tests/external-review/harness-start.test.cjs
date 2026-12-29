@@ -3,11 +3,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn, spawnSync } = require('node:child_process');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { reviewText, ownSkill, SKILL_DIR } = require('./helpers/repo.cjs');
+const { makeRepo, reviewText, ownSkill, SKILL_DIR } = require('./helpers/repo.cjs');
 const {
   SPEC, PLAN, CONFIG, autoProject, ask, askSpec, codes, specReviewPath, answer, run,
 } = require('./helpers/auto-project.cjs');
@@ -821,6 +821,98 @@ test('a filter program that a calling Git command hands down stops the start as 
   assert.equal(fake.calls(), 0);
 });
 
+// Git looks into the working tree of a submodule with that submodule's own config, which
+// the config of the checkout around it does not show.
+function withSubmodule(r, inner, name = 'lib') {
+  r.git('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', inner.dir, name);
+  r.git('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init', '--recursive');
+  r.commit('submodule');
+}
+
+function repoWithFilteredFile() {
+  const inner = makeRepo();
+  inner.write('.gitattributes', '*.md filter=trace\n');
+  inner.write('README.md', 'inner\n');
+  inner.commit('inner');
+  return inner;
+}
+
+const gitIn = (dir, ...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+// The same without a reviewer on the PATH, and with one.
+function assertRefused(r, trace, env, pattern) {
+  for (const fake of [fakeCodex({ review: {} }), fakeClaude({ review: {} })]) {
+    const { status, stdout, stderr } = command(fake, codexArgs(r), { env: { ...trace.env, ...env } });
+    assert.equal(status, 2, stdout);
+    assert.equal(stdout, '');
+    assert.match(stderr, pattern);
+    assert.match(stderr, /Nothing was started\./);
+    assert.equal(trace.ran(), false, 'the filter was run');
+    assert.equal(fake.calls(), 0);
+    assert.equal(liveLock(r.dir), null);
+  }
+}
+
+test('with a filter program in the Git config of a submodule nothing is started, and the filter is not run', () => {
+  const r = autoProject();
+  const trace = tracer('cat');
+  withSubmodule(r, repoWithFilteredFile());
+  assertClean(JSON.parse(command(fakeClaude({ review: {} }), codexArgs(r)).stdout));
+  gitIn(inProject(r, 'lib'), 'config', 'filter.trace.clean', trace.command);
+  touch(r, 'lib/README.md');
+  assertFixtureStarts(r, trace);
+  touch(r, 'lib/README.md');
+  assertRefused(r, trace, {}, /^run-reviewer\.cjs: the Git config of this checkout names a program for Git to run on files, filter\.trace\.clean in the submodule lib\. /);
+});
+
+test('a filter program in a submodule of a submodule stops the start as well', () => {
+  const r = autoProject();
+  const trace = tracer('cat');
+  const middle = makeRepo();
+  withSubmodule(middle, repoWithFilteredFile(), 'deep');
+  withSubmodule(r, middle);
+  gitIn(inProject(r, 'lib/deep'), 'config', 'filter.trace.clean', trace.command);
+  touch(r, 'lib/deep/README.md');
+  assertFixtureStarts(r, trace);
+  touch(r, 'lib/deep/README.md');
+  assertRefused(r, trace, {}, /filter\.trace\.clean in the submodule lib\/deep\. /);
+});
+
+test('a submodule whose Git config cannot be read stops the start', () => {
+  const r = autoProject();
+  withSubmodule(r, repoWithFilteredFile());
+  fs.writeFileSync(path.join(gitIn(inProject(r, 'lib'), 'rev-parse', '--absolute-git-dir').trim(), 'config'), '[filter "trace"\n');
+  const fake = fakeClaude({ review: {} });
+  const { status, stderr } = command(fake, codexArgs(r));
+  assert.equal(status, 2);
+  assert.match(stderr, /^run-reviewer\.cjs: the Git config of the submodule lib could not be read/);
+  assert.match(stderr, /Nothing was started\./);
+  assert.equal(fake.calls(), 0);
+});
+
+test('a change that the reviewer makes in a submodule is still found', () => {
+  const r = autoProject();
+  withSubmodule(r, repoWithFilteredFile());
+  const edit = { path: 'lib/README.md', text: 'changed\n' };
+  const result = JSON.parse(command(fakeClaude({ review: {}, edit }), codexArgs(r)).stdout);
+  assert.deepEqual([result.outcome, result.clean], ['ended', false]);
+  assert.deepEqual(result.reasons.map((reason) => reason.code), ['project-changed']);
+});
+
+// git config reads the file that GIT_CONFIG names and nothing else, and no other command of
+// Git looks at that variable.
+test('a filter program in the checkout\'s Git config is found also when GIT_CONFIG names another file', () => {
+  const r = autoProject();
+  const trace = tracer('cat');
+  withFilter(r, trace);
+  touch(r, 'README.md');
+  assertFixtureStarts(r, trace);
+  touch(r, 'README.md');
+  const empty = path.join(outsideFolder(), 'empty');
+  fs.writeFileSync(empty, '');
+  assertRefused(r, trace, { GIT_CONFIG: empty }, /names a program for Git to run on files, filter\.trace\.clean\. /);
+});
+
 test('a filter in the person\'s own Git config, and one without a program, do not stop the start', () => {
   const r = autoProject();
   const trace = tracer('cat');
@@ -841,6 +933,7 @@ test('the settings for Git stand after those that the environment hands down, an
   assert.deepEqual(scriptGitEnv(env),
     { A: '1', GIT_OPTIONAL_LOCKS: '0', GIT_CONFIG_PARAMETERS: `'core.fsmonitor=false' 'core.hooksPath=${os.devNull}'` });
   assert.deepEqual(env, { A: '1' });
+  assert.equal('GIT_CONFIG' in scriptGitEnv({ GIT_CONFIG: '/x' }), false, 'git config would read that file alone');
   assert.equal(reviewerGitEnv({ GIT_CONFIG_PARAMETERS: "'core.fsmonitor=/x' 'a.b'='it'\\''s'" }).GIT_CONFIG_PARAMETERS,
     "'core.fsmonitor=/x' 'a.b'='it'\\''s' 'core.fsmonitor=false'");
 });
