@@ -287,10 +287,11 @@ Expected: `phases.spec.approved` and `phases.plan.approved` are `true`, `phases.
 
 **Interfaces:**
 - Produces, in `documents.cjs`: `nameFault(document: string): string | null`. For a document whose base name does not end in `.md` (lower case) or starts with a dot it returns `the document <document> can have no reviews: its file name must end in ".md" and must not start with a dot`. Otherwise null.
+- Produces, in `documents.cjs`: `unreadSpecLink(planText: string): boolean`. True when `specOfPlan` returns for this text the raw text of a link that cannot be read, and not a path.
 
 - [ ] **Step 1: Write the failing tests**
 
-A fixture with the config `{}`, and committed files `docs/a.txt`, `docs/.md`, `docs/..md`, `docs/.git.md`, `docs/a.MD`, a good spec `docs/good.md`, and a plan `docs/plans/p.md` whose line is `**Spec:** [spec](../.git.md)`.
+A fixture with the config `{}`, and committed files `docs/a.txt`, `docs/.md`, `docs/..md`, `docs/.git.md`, `docs/a.MD`, a good spec `docs/good.md`, and a plan `docs/plans/p.md` whose line is `**Spec:** [spec](../.git.md)`. Three more plans name a spec that is not there: `docs/plans/gone.md` with `**Spec:** [spec](../../.git.md)`, `docs/plans/broken.md` with the same line without its closing parenthesis, and `docs/plans/missing.md` with `**Spec:** [spec](../missing.md)`. The fixture has no `.git.md` in its top folder and no `docs/missing.md`.
 
 ```js
 const REFUSAL = /can have no reviews: its file name must end in "\.md" and must not start with a dot/;
@@ -304,12 +305,14 @@ test('a document whose name allows no folder is refused, for both roles', () => 
   assert.equal(listing(), before);
 });
 
-test('the rule holds for the spec that a plan names', () => {
-  for (const role of ['author', 'reviewer']) assert.throws(() => ask(role, 'plan', 'docs/plans/p.md'), REFUSAL, role);
+test('the rule holds for the spec that a plan names, there or not', () => {
+  for (const plan of ['docs/plans/p.md', 'docs/plans/gone.md']) {
+    for (const role of ['author', 'reviewer']) assert.throws(() => ask(role, 'plan', plan), REFUSAL, `${role} ${plan}`);
+  }
 });
 ```
 
-Both tests take `t` and wrap `fs.readdirSync` with `t.mock.method`, as `around` in `tests/external-review/state-turns.test.cjs` does, to collect every path that is listed. After the calls, no collected path is a document's review folder: none of `docs/a.txt`, `docs`, `docs/.`, `docs/.git` and `docs/a.MD` below the fixture for the first test, and not `docs/.git` for the second. That fails when the check stands after the listing of reviews. The first test lists nothing in `docs` itself either, because every spec there is refused.
+Both tests take `t` and wrap `fs.readdirSync` with `t.mock.method`, as `around` in `tests/external-review/state-turns.test.cjs` does, to collect every path that is listed. After the calls, no collected path is a document's review folder: none of `docs/a.txt`, `docs`, `docs/.`, `docs/.git` and `docs/a.MD` below the fixture for the first test, and neither `docs/.git` nor the fixture's own `.git` for the second. That fails when the check stands after the listing of reviews. The first test lists nothing in `docs` itself either, because every spec there is refused.
 
 `ask` calls `computeState` with the commit `HEAD` and, for the reviewer, the fingerprint `ownSkill`. `listing()` is `git status --porcelain --untracked-files=all` plus a recursive listing of `docs/` and of `.git/` entries named `review-1.md`; `before` is its value before the calls. The thrown error is a `RequestError`.
 
@@ -320,7 +323,12 @@ Two more tests:
 
 And one that the good name passes: `ask('author', 'spec', 'docs/good.md')` returns a state with `reviewFile` `docs/good/review-1.md`.
 
-And one for a spec that is not there, `'a spec that a plan names and that does not exist is missing, not refused'`: a plan whose line is `**Spec:** [spec](../missing.txt)`, with no such file. For both roles `computeState` returns a state and does not throw; the author's codes are `['artifact-missing']`. The existing test `'a link that cannot be read stops both sides'` in `tests/external-review/state-checks.test.cjs` is the other half of this: an unreadable link stands for itself as the spec's name, and its `artifact-missing` has to quote it as today.
+And two for a spec that is not there and that the rule does not refuse. In both, the author's request without a commit has the codes `['artifact-missing']`, and with the commit `HEAD` neither role throws:
+
+- `'a missing spec with a good name is missing, not refused'`: `docs/plans/missing.md`. With the commit `HEAD` the codes are `['inputs-missing']` for both roles, as today: the fault of the commit comes before the missing spec.
+- `'a link that cannot be read is missing, and no folder is listed for it'`: `docs/plans/broken.md`. The message of `artifact-missing` holds the text of the link. With `fs.readdirSync` wrapped as above, the fixture's `.git` is not listed, with and without the commit.
+
+The existing test `'a link that cannot be read stops both sides'` in `tests/external-review/state-checks.test.cjs` stays as it is and passes.
 
 - [ ] **Step 2: Run them and see them fail**
 
@@ -329,7 +337,9 @@ Expected: FAIL, nothing throws.
 
 - [ ] **Step 3: Implement**
 
-`nameFault` in `documents.cjs`. In `fillState` of `state.cjs`, directly before `featureReviews` is called, throw a `RequestError` with the first fault among these, in this order: the document of the request, always; the spec that a plan names, when a file is at that path in the working tree or in `HEAD`; every other plan in `documents.plans`. A spec that a plan names and that is not there keeps its name as it stands, also the text of a link that could not be read, and is reported as `artifact-missing` as today. The listing of reviews is not changed for it: with `artifact-missing` nobody gets a turn, so nothing is written for such a name, and a look into a folder that is not there finds nothing. Nothing else changes: a project without a config, a disabled one, and a change with the opt-out line return before that line, as today.
+`nameFault` and `unreadSpecLink` in `documents.cjs`. In `fillState` of `state.cjs`, directly before `featureReviews` is called, throw a `RequestError` with the first fault among these, in this order: the document of the request; the spec that a plan names, whether a file is there or not; every other plan in `documents.plans`. This is the spec's rule: it holds for every document whose reviews the script lists.
+
+One spec is no name of a file: the text of a link that cannot be read, which `specOfPlan` returns so that `artifact-missing` can quote it. When `unreadSpecLink` is true for the plan's text, that text gets no name check, and `featureReviews` is called with `spec: null` in its copy of the documents, so no folder is listed for it. `documents.spec` and the message keep the text, as today. Nothing else changes: a project without a config, a disabled one, and a change with the opt-out line return before that line, as today.
 
 - [ ] **Step 4: Run the suite**
 
