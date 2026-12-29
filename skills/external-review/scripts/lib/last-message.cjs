@@ -69,6 +69,19 @@ function resultLine(bytes) {
   return isObject && line.type === 'result' ? line : null;
 }
 
+// What a result line says about its own error: the result of a request that failed, and the
+// errors of a run that failed. It goes into a reason, so it is one line and is cut.
+const ERROR_TEXT_LENGTH = 500;
+
+function errorText(line) {
+  const parts = [line.result, ...(Array.isArray(line.errors) ? line.errors : [])]
+    .filter((part) => typeof part === 'string' && part.trim() !== '');
+  const text = parts.join('; ').replace(/\s+/g, ' ').trim();
+  if (text.length <= ERROR_TEXT_LENGTH) return text;
+  // The cut leaves no half of a character that takes two places.
+  return `${text.slice(0, ERROR_TEXT_LENGTH).replace(/[\uD800-\uDBFF]$/, '')}…`;
+}
+
 // What the result lines of a stream of events say. `text` is the result of the last one, or
 // null when it has none. `error` names the first one that reports an error, and is null
 // when none does: a run that failed once has failed, whatever came after.
@@ -81,12 +94,13 @@ function readResultLines(file) {
     if (line === null) return;
     count += 1;
     last = line;
-    if (failed === null && line.is_error === true) failed = { n: count, subtype: line.subtype };
+    if (failed === null && line.is_error === true) failed = { n: count, subtype: line.subtype, text: errorText(line) };
   });
   const text = last !== null && typeof last.result === 'string' ? last.result : null;
   const error = failed === null
     ? null
-    : `result line ${failed.n} of ${count} reports an error (${failed.subtype ?? 'no subtype'})`;
+    : `result line ${failed.n} of ${count} reports an error (${failed.subtype ?? 'no subtype'})`
+      + (failed.text === '' ? '' : `: ${failed.text}`);
   return { text, error };
 }
 

@@ -119,8 +119,8 @@ function reviewFault(top, { phase, round, reviewFile }, state) {
 }
 
 // Reports every reason why the run is not clean, so none for a clean one. What could not be
-// looked at is null, and has its reason already. `lastMessage` is { text }, where the text
-// is null when there is no such file.
+// looked at is null, and has its reason already. `lastMessage` is what lastMessageOf() of
+// reviewers.cjs returns; its `text` is null when the reviewer left no last message.
 function judge(top, due, { exit, lastMessage, text, state, after, changed }, { report, attempt }) {
   const { reviewFile } = due;
 

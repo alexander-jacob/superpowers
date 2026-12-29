@@ -557,6 +557,21 @@ test('a Git folder that cannot be written: exit 2, the system\'s error, and the 
   assert.equal(liveLock(r.dir), null);
 });
 
+test('an error without a code while the lock is taken passes through as it is', async (t) => {
+  const r = autoProject();
+  const fake = fakeClaude({ review: {} });
+  const { writeFileSync } = fs;
+  const fault = new Error('not an error of the system');
+  t.mock.method(fs, 'writeFileSync', (file, ...rest) => {
+    if (String(file).startsWith(`${lockFile(r.dir)}.`)) throw fault;
+    return writeFileSync(file, ...rest);
+  });
+  await assert.rejects(run(r, fake), (error) => error === fault);
+  t.mock.restoreAll();
+  assert.equal(fake.calls(), 0);
+  assert.equal(liveLock(r.dir), null);
+});
+
 test('the command line: prints JSON and exits 0, exits 2 without a commit and for an unknown option', () => {
   const r = autoProject({ config: { maxCycles: { spec: 1 } }, plans: [PLAN] });
   const fake = fakeCodex({ review: { verdict: 'changes-required', findings: [P2] } }, { review: {} });

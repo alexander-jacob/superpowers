@@ -43,7 +43,7 @@ test('an error in any result line is kept, also when a later one succeeds', () =
   assert.deepEqual(readResultLines(log(failed, result({ result: 'ok' }))),
     { text: 'ok', error: 'result line 1 of 2 reports an error (error_during_execution)' });
   assert.deepEqual(readResultLines(log(result({ result: 'ok' }), result({ is_error: true, result: 'API Error' }))),
-    { text: 'API Error', error: 'result line 2 of 2 reports an error (success)' });
+    { text: 'API Error', error: 'result line 2 of 2 reports an error (success): API Error' });
   assert.equal(readResultLines(log(failed, failed)).error, 'result line 1 of 2 reports an error (error_during_execution)');
   assert.equal(readResultLines(log(JSON.stringify({ type: 'result', is_error: true }))).error,
     'result line 1 of 1 reports an error (no subtype)');
@@ -51,6 +51,30 @@ test('an error in any result line is kept, also when a later one succeeds', () =
   // Every line is parsed: a type written with an escape is still the type.
   assert.deepEqual(readResultLines(log('{"type":"res\\u0075lt","is_error":true}', result({ result: 'ok' }))),
     { text: 'ok', error: 'result line 1 of 2 reports an error (no subtype)' });
+});
+
+test('the reason for an error has the text of its own line', () => {
+  const reasonOf = (fields) => readResultLines(log(result({ is_error: true, ...fields }), result({ result: 'later' }))).error;
+  const start = 'result line 1 of 2 reports an error';
+  // A failed request: the text is the line's result. A failed run: its list of errors.
+  assert.equal(reasonOf({ result: 'There is an issue with the selected model.' }),
+    `${start} (success): There is an issue with the selected model.`);
+  assert.equal(reasonOf({ subtype: 'error_during_execution', errors: ['first', 'second'] }),
+    `${start} (error_during_execution): first; second`);
+  assert.equal(reasonOf({ subtype: 'error_max_turns', errors: [] }), `${start} (error_max_turns)`);
+  // What is no text is left out, and the text stays on one line.
+  assert.equal(reasonOf({ result: '  ' }), `${start} (success)`);
+  assert.equal(reasonOf({ result: 7, errors: 'no list' }), `${start} (success)`);
+  assert.equal(reasonOf({ subtype: 'error_during_execution', errors: [7, 'only this', null] }),
+    `${start} (error_during_execution): only this`);
+  assert.equal(reasonOf({ result: ' two\nlines \r\n here ' }), `${start} (success): two lines here`);
+  assert.equal(reasonOf({ subtype: 'error_during_execution', result: '', errors: ['', 'the second'] }),
+    `${start} (error_during_execution): the second`);
+  // A long text is cut after 500 characters.
+  assert.equal(reasonOf({ result: 'x'.repeat(501) }), `${start} (success): ${'x'.repeat(500)}…`);
+  assert.equal(reasonOf({ result: 'x'.repeat(500) }), `${start} (success): ${'x'.repeat(500)}`);
+  // The cut leaves no half of a character that takes two places.
+  assert.equal(reasonOf({ result: `${'x'.repeat(499)}\u{1F600}y` }), `${start} (success): ${'x'.repeat(499)}…`);
 });
 
 test('only a line of its own is a result line', () => {

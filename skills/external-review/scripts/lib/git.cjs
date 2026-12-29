@@ -50,9 +50,10 @@ function withSettings(env, settings) {
   return { ...env, GIT_CONFIG_PARAMETERS: [handedDown, ...quoted].filter((part) => part !== '').join(' ') };
 }
 
-// For the reviewer: no monitor, and no rewrite of the index by a command that only reads,
-// so that no hook follows one. The hooks of its own commands are left alone: those run in
-// its sandbox, and a project's tests may need them.
+// For the reviewer: no monitor, and no refresh of the index by git status, which leaves it
+// out when it has the choice, so that no hook follows it. git diff refreshes the index
+// whatever the environment says, and a post-index-change hook can follow. The hooks of its
+// own commands are left alone: those run in its sandbox, and a project's tests may need them.
 const reviewerGitEnv = (env) => ({ ...withSettings(env, ['core.fsmonitor=false']), GIT_OPTIONAL_LOCKS: '0' });
 
 // For the calls of the scripts themselves. They only read, and a session may run them

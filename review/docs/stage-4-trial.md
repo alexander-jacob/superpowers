@@ -70,6 +70,8 @@ Nothing in the four rounds and nothing in the check at the switch.
 
 **Three small points of the whole-branch review were closed after review 3,** on Alex's word of 2026-12-29. The refusal for a badly named plan that the request did not name now reads "the plan …, of the spec …, can have no reviews", with a test. `documents.cjs` no longer exports `reviewFolder` and `isReview`, which nothing outside it used. Two lines of `reviewer.md` that ran past the width of the file were wrapped, with no word changed. The fingerprint is `8d216256fb0f` from then on, Codex's copy needed a refresh again, and the implementation got a further round.
 
+**Six small points that stage 3 had left were closed after review 4,** on Alex's word of 2026-12-29. They are no part of stage 4. They stand here because the scripts changed again, and the implementation review of stage 4 is the one that the state script guards since stage 4. The reason for `reviewer-error` now has the text of its own result line, with tests. A test covers an error without a code while the lock is taken. Two comments, in `judgment.cjs` and in `git.cjs`, say what the code does. `install.md` and the trial report of stage 3 were corrected in one place each; the report lists all six under "Open". The fingerprint is `eb0d5c051067` from then on, Codex's copy needed one more refresh, and the implementation got a further round.
+
 ## Deviations
 
 - Three baseline sessions were run where the plan asks for one, to see whether the first result was chance.
@@ -80,7 +82,7 @@ Nothing in the four rounds and nothing in the check at the switch.
 
 | System | Node | Git | Tests | Result |
 |---|---|---|---|---|
-| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 628 | 628 pass, 0 fail |
+| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 630 | 630 pass, 0 fail |
 | macOS | | | | not run in this stage |
 
 ## Open
