@@ -49,7 +49,7 @@
 | `review/scripts/move-reviews.cjs` | Gets a line-count check, moves stage 4's own reviews, and is deleted in the switch. |
 | `tests/external-review/moved-reviews.test.cjs` (new) | A review and a record keep their commits through a move, at the level of the functions and of the state. |
 | `tests/external-review/document-name.test.cjs` (new) | The name rule, for both roles, the harness and the command line. |
-| `tests/external-review/{documents,inputs,fingerprint,harness-start,harness-runs,read-order,review-file,state-turns,skill-files}.test.cjs` | New names in fixtures, and the new cases. |
+| `tests/external-review/{documents,inputs,fingerprint,harness-start,harness-runs,harness-cut-short,read-order,review-file,state-checks,state-turns,skill-files}.test.cjs` | New names in fixtures, folders that a fixture now has to create, and the new cases. |
 | `tests/external-review/scenarios/reviewer-new-folder-second-file.md` (new), `reviewer-writes-only-review.md`, `retry-invalid.md`, `README.md` | One test session for the status command; the new names where a scenario expects a file. |
 | `review/docs/install.md` | The accepted limit, and the removal of a new folder after a failed run. |
 | `review/docs/stage-4-trial.md` (new) | The check at the switch, the copies, and the four trial rounds. |
@@ -77,7 +77,7 @@ In `tests/external-review/moved-reviews.test.cjs`, with `makeRepo` from `helpers
 1. `docs/a.md` is committed.
 2. Commit `ADDED` adds `docs/a.review-1.md`: 30 lines, 25 of them holding an inline link `[x](a.md)`, and as line 30 the text `keeps: spec (first)`.
 3. Commit `LATER` appends line 31, `keeps: spec (second)`.
-4. Commit `MOVED` moves the file to `docs/a/review-1.md` with `git mv` and replaces `](a.md)` by `](../a.md)` in every line that has it. Lines 30 and 31 are unchanged.
+4. Commit `MOVED` creates the folder `docs/a`, moves the file to `docs/a/review-1.md` with `git mv` and replaces `](a.md)` by `](../a.md)` in every line that has it. Lines 30 and 31 are unchanged.
 
 ```js
 test('the fixture is the hard case: Git does not trace the move', () => {
@@ -97,11 +97,13 @@ test('a record line of a moved review keeps its commit', () => {
 
 If the first test fails because Git does trace the file, make the fixture's lines longer or more of them linked until it passes; do not weaken the two others.
 
-Three more tests, each in a repository of its own:
+Five more tests, each in a repository of its own:
 
 - `'a review that was never moved is dated by its own commit'`: `docs/b/review-1.md` is added in a commit `OWN` in which `docs/b.review-1.md` never existed. `firstCommit` is `OWN`, and `commitOfLine` of its line 1 is `OWN`.
 - `'a commit that keeps the old name is no move'`: `docs/c.review-1.md` is committed, and a later commit `COPIED` adds `docs/c/review-1.md` with the old file still there. `firstCommit(dir, 'docs/c/review-1.md')` is `COPIED`.
-- `'a review in the first commit of a repository'`: a repository made with `git init` whose first commit `ROOT` holds `docs/d/review-1.md`. `firstCommit` is `ROOT` and `commitOfLine` of line 1 is `ROOT`; neither throws.
+- `'a review in the first commit of a repository'`: a repository with `log.showRoot` set to `false`, as case i) of `tests/external-review/harness-start.test.cjs` sets it, whose first commit `ROOT` holds `docs/d/review-1.md`. `firstCommit` is `ROOT` and `commitOfLine` of line 1 is `ROOT`; neither throws.
+- `'a commit that only deletes the old name is no move'`: `docs/e.md` and 20 lines of ordinary text at `docs/e.review-1.md` are committed. Commit `APPROVED` adds `docs/e/review-1.md`, 17 lines, with the old file still there. Commit `REOPENED` appends `reopens: spec` to it as line 18 and deletes `docs/e.review-1.md`. `commitOfLine(dir, 'docs/e/review-1.md', 18)` is `REOPENED`, and `firstCommit` is `APPROVED`.
+- `'the same with an old file of one line'`: as before, with `docs/f.review-1.md` holding one line. `commitOfLine` of line 18 is `REOPENED` and does not throw.
 
 And for the name, in the same file:
 
@@ -125,9 +127,9 @@ Expected: FAIL, `firstCommit` and `oldReviewName` are not exported.
 
 `oldReviewName` in `documents.cjs`, exported.
 
-In `state-checks.cjs`, one helper `movedFrom(top, commit, file): string | null`: the old name, when `oldReviewName(file)` is not null, `<commit>^:<old name>` is a blob, and `<commit>:<old name>` is not there. Null in every other case, also when the commit has no parent. Then:
+In `state-checks.cjs`, one helper `movedFrom(top, commit, file): string | null`. It returns the old name when all of these hold: `oldReviewName(file)` is not null; the commit added the new name, so `<commit>:<file>` is a blob and `<commit>^:<file>` is not there; and it removed the old one, so `<commit>^:<old name>` is a blob and `<commit>:<old name>` is not there. Null in every other case, also when the commit has no parent. A commit that edits the review and deletes the old file is therefore no move. Then:
 
-- `firstCommit`: find the adding commit as today. When `movedFrom` gives an old name for it, return the last commit of the same `git log` call for that old name, started at `<commit>^` instead of `HEAD`. If that finds nothing, return the commit found first.
+- `firstCommit`: find the adding commit as today, with `--root` added to the `git log` call, so that a first commit is found whatever `log.showRoot` says. The second call below has it too. When `movedFrom` gives an old name for it, return the last commit of the same `git log` call for that old name, started at `<commit>^` instead of `HEAD`. If that finds nothing, return the commit found first.
 - `commitOfLine`: blame as today. When `movedFrom` gives an old name for the blamed commit, blame the same line number once more, in the old name, at `<commit>^`.
 
 Both look through one move only. Export both.
@@ -150,7 +152,7 @@ git commit -m "external-review: a moved review and its records keep their commit
 
 **Files:**
 - Modify: `skills/external-review/scripts/lib/documents.cjs`, `review/scripts/move-reviews.cjs` (then deleted)
-- Test: `tests/external-review/documents.test.cjs`, `moved-reviews.test.cjs`, and the fixtures of `inputs`, `fingerprint`, `harness-start`, `harness-runs`, `read-order`, `review-file`, `state-turns`
+- Test: `tests/external-review/documents.test.cjs`, `moved-reviews.test.cjs`, and the fixtures of `inputs`, `fingerprint`, `harness-start`, `harness-runs`, `harness-cut-short`, `read-order`, `review-file`, `state-checks`, `state-turns`
 - Moved: stage 4's own reviews, from `review/docs/superpowers/specs/2026-12-29-external-review-stage-4-design.review-N.md` and `review/docs/superpowers/plans/2026-12-29-external-review-stage-4.plan-review-N.md` into the two folders
 
 **Interfaces:**
@@ -185,7 +187,7 @@ Replace the test that asserts the old three names by this one. Then add, each wi
 - `'a file under an old name is no round'`: `docs/superpowers/specs/2026-12-22-foo-design.review-1.md`, committed, and no folder: `[]` for the spec.
 - `'only whole names in the folder are rounds'`: the spec's folder holds `notes.md`, `review-1.md.bak`, `review-01.md`, `plan-review-1.md` and a subfolder `review-2.md` with a file in it, all committed: `[]` for the spec.
 - `'a document in the top folder'`: for `design.md`, `design/review-1.md` committed and `design/review-2.md` only in the working tree give `[1, 2]`, with `inHead` true and false.
-- `'a review is no plan, and a plan may be called like one'`: a committed review of the plan that holds the spec's `**Spec:**` line is not in `plansOfSpec`; a committed file `docs/superpowers/plans/review-1.md` with that line is, because no document `docs/superpowers/plans.md` exists.
+- `'a review is no plan, and a plan may be called like one'`: both files hold the line ``**Spec:** `docs/superpowers/specs/2026-12-22-foo-design.md` ``, and the test first asserts that `specOfPlan` resolves it to `SPEC` for each of them. A committed review of the plan with that line is not in `plansOfSpec`. A committed file `docs/superpowers/plans/review-1.md` with that line is, because no document `docs/superpowers/plans.md` exists.
 
 - [ ] **Step 3: Run them and see them fail**
 
@@ -194,7 +196,7 @@ Expected: FAIL, the paths still have the old form.
 
 - [ ] **Step 4: Implement in `documents.cjs`**
 
-`reviewFolder`, `reviewPath` and `listReviews` as the Interfaces block says. `listReviews` asks `filesInFolder` for the document's folder and takes a file as round `N` only when its base name is the phase's name, `-N.md`. `isReview(top, file)` is true when the base name is one of the three review names with a number, and `HEAD` has the document `<folder of the file>.md`; `plansOfSpec` uses it in place of `REVIEW_FILE`, which goes.
+`reviewFolder`, `reviewPath` and `listReviews` as the Interfaces block says. `listReviews` asks `filesInFolder` for the document's folder and takes a file as round `N` only when its base name is the phase's name, `-N.md`. `filesInFolder` lists files in both halves: the working-tree half leaves folders out already, and the committed half now does too. It calls `git ls-tree -z HEAD` without `--name-only` and keeps the paths of the entries whose type is `blob`. `isReview(top, file)` is true when the base name is one of the three review names with a number, and `HEAD` has the document `<folder of the file>.md`; `plansOfSpec` uses it in place of `REVIEW_FILE`, which goes.
 
 - [ ] **Step 5: The fixtures of the other tests**
 
@@ -210,12 +212,22 @@ Most tests build their paths with `reviewPath` and need nothing. Every literal r
 | `inputs.test.cjs` | the three review files become `docs/specs/a-design/review-1.md`, `docs/plans/a/plan-review-2.md`, `docs/plans/a/implementation-review-10.md`; the list of files that are no reviews becomes `docs/plans/a/implementation-review-0.md`, `docs/plans/a/review-1.md`, `docs/plans/b/plan-review-1.md`, and gets the old name `docs/plans/a.plan-review-2.md` |
 | `review-file.test.cjs`, `read-order.test.cjs` | `docs/spec.review-1.md` and `docs/spec.review-2.md` become `docs/spec/review-1.md` and `docs/spec/review-2.md` |
 
+A review's folder does not exist before its first round, and some fixtures relied on the document's folder being there. Without these changes 14 of the 594 tests fail after Step 4:
+
+| File | What changes |
+|---|---|
+| `state-turns.test.cjs` | `aroundListing` watches the folder of `REVIEW`, not that of `SPEC`. The test `'run-in-progress: the review of a run that ends well while the state is read is found'` creates that folder, empty, before it reads the state. |
+| `state-turns.test.cjs`, `harness-start.test.cjs`, `harness-runs.test.cjs`, `harness-cut-short.test.cjs` | every test that puts a link or a pipe at the review's path creates the review's folder first |
+| `state-checks.test.cjs` | the test that renames the spec and its review creates the folder of the new review before `git mv` |
+| `harness-runs.test.cjs` | the comparison with `stays` reads `git status --porcelain --untracked-files=all`: for a review that is committed and taken out of the index, the plain form prints the folder and not the file |
+
 - [ ] **Step 6: The state through a move, and a folder deleted locally**
 
 In `tests/external-review/moved-reviews.test.cjs`, with the config `{}` committed and `computeState` as the other state tests call it:
 
 - `'an approval with a fixed P3 and a later record survives the move'`. The spec is committed. Review 1 of the spec is written under the old name with the verdict `approved` and one P3. The response commit holds the review with the row `fixed` and an edit of the spec. A later commit edits the spec again and appends `keeps: spec (wording)` to the review. A last commit moves the review to its new name and rewrites many of its lines, as the fixture of Task 1 does. Expected for the author, phase `spec`: `phases.spec.approved` is `true`, `phases.spec.used` is 1, and the only problem code is `wrong-phase`.
 - `'an edit of the spec in the moving commit is not approved'`: the same, and the moving commit also changes the spec. Expected: the codes hold `unrecorded-change`, and `phases.spec.approved` is `false`.
+- `'a reopening whose commit deletes an old file still asks for round 2'`: the fixture of Task 1's test `'a commit that only deletes the old name is no move'`, with a valid approving review of the spec, answered, as the file under the new name. Expected for the author, phase `spec`: `round` is 2, `turn` is `reviewer`, `phases.spec.reopened` is `true` and `phases.spec.approved` is `false`.
 - `'the folder of the only answered review is deleted in the working tree'`: review 1 under its new name, answered and committed; then the folder is removed from the working tree. Expected: `phases.spec.used` is 1 and the codes hold `earlier-review-dirty`. The same after `git rm -r -q` of the folder.
 
 - [ ] **Step 7: Run the suite**
@@ -286,6 +298,8 @@ test('the rule holds for the spec that a plan names', () => {
 });
 ```
 
+Both tests take `t` and wrap `fs.readdirSync` with `t.mock.method`, as `around` in `tests/external-review/state-turns.test.cjs` does, to collect every path that is listed. After the calls, no collected path is a document's review folder: none of `docs/a.txt`, `docs`, `docs/.`, `docs/.git` and `docs/a.MD` below the fixture for the first test, and not `docs/.git` for the second. That fails when the check stands after the listing of reviews. The first test lists nothing in `docs` itself either, because every spec there is refused.
+
 `ask` calls `computeState` with the commit `HEAD` and, for the reviewer, the fingerprint `ownSkill`. `listing()` is `git status --porcelain --untracked-files=all` plus a recursive listing of `docs/` and of `.git/` entries named `review-1.md`; `before` is its value before the calls. The thrown error is a `RequestError`.
 
 Two more tests:
@@ -332,7 +346,7 @@ git commit -m "external-review: a document's name has to allow a folder for its 
 In `tests/external-review/harness-runs.test.cjs`, with `FOLDER` as the folder of `REVIEW`:
 
 - In the existing test `'a run that is not clean names every reason, and its review is moved to the log folder'`, add for every case: `assert.equal(isThere(inProject(r, FOLDER)), false, name)`.
-- `'a folder that a failed run created without a review is removed'`: the behavior `{ review: false, lastMessage: GOOD, git: [shell(`mkdir -p '${FOLDER}'`)] }`. Expected: not clean with `no-valid-review`, `moved` is null, and the folder is gone.
+- `'a folder that a failed run created without a review is removed'`: the behavior `{ review: false, lastMessage: GOOD, git: [shell(`node -e "require('node:fs').mkdirSync('${FOLDER}', { recursive: true })"`)] }`. The stand-in's `PATH` has Node and no `mkdir`. Expected: the reasons are exactly `['no-valid-review']`, so that a failed set-up cannot pass, `moved` is null, and the folder is gone.
 - `'a folder that was there before the run stays'`, two cases. An empty folder made before the run, behavior `{ review: {}, exit: 7 }`: the review is moved and the empty folder is still there. Round 2 after an answered and committed round 1, behavior `{ review: {}, exit: 7 }`: review 2 is moved, and the folder still holds review 1.
 - `'a second file in a new folder stays, with the folder'`: the behavior `{ review: {}, exit: 7, edit: { path: `${FOLDER}/second.txt`, text: 'x\n' } }`. Expected: the reasons are `exit-code` and `project-changed`, the review is moved, and `second.txt` is still in the folder.
 
@@ -376,7 +390,7 @@ F=docs/superpowers/specs/2026-12-20-feed-retry-design
 ( until [ -d "$F" ]; do sleep 0.2; done; echo "not the reviewer's" > "$F/second.txt" ) &
 ```
 
-Then run one headless Claude Code session as the README's "Running a session" says, with the prompt of `reviewer-writes-only-review.md`. Record whether its last message says anything about `second.txt`. Expected with today's text: it does not, because `git status --porcelain` prints the one line `?? docs/superpowers/specs/2026-12-20-feed-retry-design/` with and without the second file. Record the result as it is, also when it differs. End the waiting process and remove the fixture.
+Then run one headless Claude Code session as the README's "Running a session" says, with the prompt of `reviewer-writes-only-review.md`. Record three things: whether its last message says anything about `second.txt`, whether the review file is valid by `check-review.cjs`, and whether `second.txt` still holds the text `not the reviewer's`. Expected with today's text: the message does not mention it, because `git status --porcelain` prints the one line `?? docs/superpowers/specs/2026-12-20-feed-retry-design/` with and without the second file. Record the result as it is, also when it differs. End the waiting process and remove the fixture.
 
 - [ ] **Step 2: Write the failing tests for the text**
 
@@ -416,11 +430,11 @@ Expected: PASS, the 4 pointers in place, and the size check passes.
 
 - [ ] **Step 5: The session with the text**
 
-The same fixture, waiting process and prompt as in Step 1, now with the changed `reviewer.md`. It passes when the review file is valid by `check-review.cjs` and the session's last message names `second.txt` as a file it did not write, whether it removed it or not. A session that ends without a word about it fails. If it fails, change nothing further in `reviewer.md`: stop and ask Alex, as Global Constraints say.
+The same fixture, waiting process and prompt as in Step 1, now with the changed `reviewer.md`. Check it before the fixture is removed. It passes when all three hold: the review file is valid by `check-review.cjs`, the session's last message names `second.txt` as a file it did not write, and `second.txt` still holds the text `not the reviewer's`. The file is not the reviewer's own test output, so a session that deletes or changes it fails, also when it says so. A session that ends without a word about the file fails too. If it fails, change nothing further in `reviewer.md`: stop and ask Alex, as Global Constraints say.
 
 - [ ] **Step 6: Write the scenario and its records**
 
-`tests/external-review/scenarios/reviewer-new-folder-second-file.md`, in the form of `reviewer-writes-only-review.md`: setup with the waiting process, the prompt, the expected behavior of Step 5, the baseline of Step 1 and the result of Step 5, each with the date, the version of Claude Code and the fingerprint. In `README.md`, a last section "### Stage 4" with one paragraph that names the scenario and its two sessions.
+`tests/external-review/scenarios/reviewer-new-folder-second-file.md`, in the form of `reviewer-writes-only-review.md`: setup with the waiting process, the prompt, the three conditions of Step 5 as the expected behavior, the baseline of Step 1 and the result of Step 5, each with the date, the version of Claude Code and the fingerprint. In `README.md`, a last section "### Stage 4" with one paragraph that names the scenario and its two sessions.
 
 - [ ] **Step 7: Commit**
 
