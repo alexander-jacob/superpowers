@@ -25,6 +25,7 @@ r.write('docs/plans/p.md', '# Plan\n\n**Spec:** [spec](../.git.md)\n');
 r.write('docs/plans/gone.md', '# Plan\n\n**Spec:** [spec](../../.git.md)\n');
 r.write('docs/plans/broken.md', `# Plan\n\n**Spec:** ${BROKEN_LINK}\n`);
 r.write('docs/plans/missing.md', '# Plan\n\n**Spec:** [spec](../missing.md)\n');
+r.write('docs/plans/none.md', '# Plan\n\n**Spec:** none, this is a small fix\n');
 r.commit('documents');
 
 const request = (role, phase, document) =>
@@ -77,6 +78,24 @@ test('the rule holds for the spec that a plan names, there or not', (t) => {
     for (const role of ['author', 'reviewer']) assert.throws(() => ask(role, 'plan', plan), REFUSAL, `${role} ${plan}`);
   }
   assertNotListed(listed, ['docs/.git', '.git']);
+});
+
+test('the refusal for the spec of a plan says which plan named it', () => {
+  const rule = 'can have no reviews: its file name must end in ".md" and must not start with a dot';
+  const cases = [
+    ['docs/plans/p.md', 'docs/.git.md'],
+    ['docs/plans/gone.md', '.git.md'],
+    ['docs/plans/none.md', 'none, this is a small fix'],
+  ];
+  for (const [plan, spec] of cases) {
+    for (const role of ['author', 'reviewer']) {
+      assert.throws(() => ask(role, 'plan', plan),
+        { message: `the spec ${spec}, named by the plan ${plan}, ${rule}` }, `${role} ${plan}`);
+    }
+  }
+  // The requested document itself is named as before, a spec and a plan alike.
+  assert.throws(() => ask('author', 'spec', 'docs/.git.md'), { message: `the document docs/.git.md ${rule}` });
+  assert.throws(() => ask('author', 'plan', 'docs/a.txt'), { message: `the document docs/a.txt ${rule}` });
 });
 
 // A project of its own: a plan with such a name makes every request for its spec fail.

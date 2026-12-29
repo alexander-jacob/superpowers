@@ -418,8 +418,10 @@ function fillState({ roots, file, state, report, pending }, request) {
   // The text of a link that cannot be read is no document: it is reported as missing below,
   // and nothing is listed for it.
   const listed = specIsPath ? documents : { ...documents, spec: null };
+  const named = (document) => (document === listed.spec && document !== file
+    ? `the spec ${document}, named by the plan ${file},` : undefined);
   const badName = [file, listed.spec, ...listed.plans].filter((document) => document !== null)
-    .map(nameFault).find((found) => found !== null);
+    .map((document) => nameFault(document, named(document))).find((found) => found !== null);
   if (badName) throw new RequestError(badName);
 
   // Rounds and approval of each phase.

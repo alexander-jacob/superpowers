@@ -66,6 +66,8 @@ Nothing in the four rounds and nothing in the check at the switch.
 
 **One part of the name rule had no test.** The whole-branch review, made after the four rounds, found that no test reached the rule for the other plans of a spec: with those left out of the check, every test still passed. `document-name.test.cjs` has the test since, seen failing with the check narrowed. No code was changed, so the fingerprint and the copies are as above.
 
+**The refusal for the spec of a plan did not say who named it.** A plan whose `**Spec:**` line names no `.md` file, such as "none, this is a small fix", was refused with "the document none, this is a small fix can have no reviews". The whole-branch review noted it, and it was changed after review 2 of the implementation had approved, on Alex's word: the message now reads "the spec …, named by the plan …, can have no reviews". That changed the scripts, so the fingerprint is `f94853fea309` from then on, Codex's copy needed another refresh, and the implementation got a further round.
+
 ## Deviations
 
 - Three baseline sessions were run where the plan asks for one, to see whether the first result was chance.
@@ -76,7 +78,7 @@ Nothing in the four rounds and nothing in the check at the switch.
 
 | System | Node | Git | Tests | Result |
 |---|---|---|---|---|
-| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 626 | 626 pass, 0 fail |
+| TUXEDO OS, Linux 7.0.0-114048-tuxedo | v20.20.2 | 2.43.0 | 627 | 627 pass, 0 fail |
 | macOS | | | | not run in this stage |
 
 ## Open

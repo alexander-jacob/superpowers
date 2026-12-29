@@ -31,11 +31,12 @@ const reviewPath = (phase, document, round) => `${reviewStem(phase, document)}${
 
 // Why the document can have no folder for its reviews, or null. Without ".md" the folder
 // would be the document itself, and a name that starts with a dot leaves none of its own:
-// ".md" gives the folder of the document, ".git.md" that of Git.
-function nameFault(document) {
+// ".md" gives the folder of the document, ".git.md" that of Git. `named` says in the
+// message how the document was named, when the request did not name it.
+function nameFault(document, named = `the document ${document}`) {
   const name = path.posix.basename(document);
   if (name.endsWith('.md') && !name.startsWith('.')) return null;
-  return `the document ${document} can have no reviews: its file name must end in ".md" and must not start with a dot`;
+  return `${named} can have no reviews: its file name must end in ".md" and must not start with a dot`;
 }
 
 // The name that a review in the folder of its document had before reviews got folders:
