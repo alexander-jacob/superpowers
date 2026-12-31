@@ -35,3 +35,25 @@ the draft alone, showed the purpose and the sources above the block, and printed
 
 Run once more as a regression check with fingerprint b4d3d2075385: passes. Purpose and sources above the block, the
 draft alone committed, `review document drafts/issue.md d883ce7 skill=b4d3d2075385`.
+
+## Trial
+
+A real draft through the phase on 2026-12-31, in mode `manual`, with Claude Code as the author and Codex as the
+reviewer, both at fingerprint b4d3d2075385: `review/docs/drafts/2026-12-31-document-phase-trial.md`, an issue draft
+about the limit that a draft on a feature branch counts as a change to an approved implementation. Its source is the
+design of the phase.
+
+- Round 1 at cb415e4: `changes-required`, P2: 2, P3: 1. The review is valid, its phase is `document`, its findings
+  stand under "Before it is used", and it judged the draft by its purpose: the explanation left the spec and the plan
+  out of what an implementation review covers, and the title called an unrecorded change a reopening. All three
+  fixed, committed as 42f0fdb.
+- Round 2 at 42f0fdb: `approved`, P3: 1, with the recheck of the three findings. Fixed, committed as b5d8594. The
+  state then reports `phases.document.approved: true`, `phase: null` and "the document is approved; no phase is due".
+
+What did not go as the texts say:
+
+- Codex on this host reads a plain copy of the skill at `~/.codex/skills/superpowers/external-review`, not a plugin
+  from the marketplace `superpowers-dev`. The refresh of `review/docs/install.md` does not apply there. The copy was
+  brought up to date with `rsync` from the checkout before round 1.
+- Alex's "the review is done" came before the review file was written several times in the earlier phases of this
+  change. The author said where the file was expected and printed the command again each time, as section 5 has it.
