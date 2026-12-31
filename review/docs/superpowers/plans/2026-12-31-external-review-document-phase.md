@@ -147,8 +147,8 @@ test('a request for the spec lists three phases and three modes', () => {
 
 - [ ] **Step 2: Run them and see them fail**
 
-Run: `node --test tests/external-review/config.test.cjs tests/external-review/documents.test.cjs tests/external-review/review-file.test.cjs tests/external-review/closing-line.test.cjs tests/external-review/state-turns.test.cjs`
-Expected: the new tests fail; `document` is an unknown key or phase.
+Run: `node --test tests/external-review/config.test.cjs tests/external-review/documents.test.cjs tests/external-review/review-file.test.cjs tests/external-review/closing-line.test.cjs tests/external-review/state-turns.test.cjs tests/external-review/state-checks.test.cjs`
+Expected: the new tests fail; `document` is an unknown key or phase. The two cases of the mixed record in `state-checks.test.cjs` pass already: they hold today's behaviour in place.
 
 - [ ] **Step 3: Implement**
 
@@ -366,8 +366,8 @@ git commit -m "external-review: the state of a single document"
 
 - [ ] **Step 2: Run it and see it fail**
 
-Run: `node --test tests/external-review/document-shared.test.cjs`
-Expected: the tests of the roles fail with `[]`; the others may pass already and then stay as the proof the spec asks for.
+Run: `node --test tests/external-review/document-shared.test.cjs tests/external-review/document-name.test.cjs`
+Expected: the tests of the roles and of the plan's name fail; the roles are `[]`; the others may pass already and then stay as the proof the spec asks for.
 
 - [ ] **Step 3: Implement** `rolesInFeatures` and set `documents.alsoReviewedAs` in `fillDocumentState`, after the document was read.
 
@@ -379,15 +379,15 @@ Expected: all pass.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add -- skills/external-review/scripts/lib tests/external-review/document-shared.test.cjs
+git add -- skills/external-review/scripts/lib tests/external-review/document-shared.test.cjs tests/external-review/document-name.test.cjs
 git commit -m "external-review: a document that is also a spec or a plan says so"
 ```
 
 ### Task 5: The harness and the checks for a document
 
 **Files:**
-- Modify: `skills/external-review/scripts/lib/harness.cjs`
-- Modify: `tests/external-review/helpers/auto-project.cjs` if `run` needs the document
+- Modify: `skills/external-review/scripts/lib/harness.cjs`, `skills/external-review/scripts/lib/judgment.cjs`
+- Modify: `tests/external-review/helpers/fake-codex.cjs`; `tests/external-review/helpers/auto-project.cjs` if `run` needs the document
 - Test: `tests/external-review/harness-runs.test.cjs`, `tests/external-review/harness-start.test.cjs`
 
 **Interfaces:**
@@ -398,7 +398,9 @@ git commit -m "external-review: a document that is also a spec or a plan says so
 
 | Test | Asserts |
 |---|---|
-| a clean run | `outcome: 'ended'`, `clean: true`; the fake reviewer's recorded command is the one above; afterwards `askDocument`: `turn: 'author'`, `review.valid: true`, `reviewFile` is `drafts/issue/document-review-1.md` |
+| a clean run | the stand-in writes its own closing line, the test supplies none: `outcome: 'ended'`, `clean: true`; the fake reviewer's recorded command is the one above; afterwards `askDocument`: `turn: 'author'`, `review.valid: true`, `reviewFile` is `drafts/issue/document-review-1.md` |
+| the closing line names another verdict | the review file is a valid approval without findings, and the stand-in's last message is `Review 1 of the document: changes-required. P0: 0, P1: 0, P2: 1, P3: 0.`: `clean: false`, `reasons` holds `closing-line-differs`, the review is moved out |
+| the closing line names other counts | the same file, the last message `Review 1 of the document: approved. P0: 0, P1: 0, P2: 0, P3: 2.`: `clean: false`, `closing-line-differs`, the review is moved out |
 | a run that is not clean | a reviewer that also edits `README.md`: `clean: false`, the review is moved out, `drafts/issue/` is gone again |
 | no round with a problem | a draft without purpose: `outcome: 'not-started'`, `reason: 'no-round-due'`, and the state it returns holds `purpose-missing` |
 | no round after the approval | `not-started`, `no-round-due` |
@@ -408,9 +410,9 @@ git commit -m "external-review: a document that is also a spec or a plan says so
 - [ ] **Step 2: Run them and see them fail**
 
 Run: `node --test tests/external-review/harness-runs.test.cjs tests/external-review/harness-start.test.cjs`
-Expected: the clean run fails; the round's document is `undefined`.
+Expected: the clean run fails; the round's document is `undefined`. Once the document is found, it fails with `no-last-message` until the stand-in reads a document review, and the two tests of the closing line report `clean: true` until `judgment.cjs` does.
 
-- [ ] **Step 3: Implement.** In `harness.cjs`, the document of the due round comes from one place for all phases: `documents.document` for `document`, `documents.spec` for `spec`, `documents.plan` otherwise. Nothing else in the harness names a phase other than `implementation`.
+- [ ] **Step 3: Implement.** In `harness.cjs`, the document of the due round comes from one place for all phases: `documents.document` for `document`, `documents.spec` for `spec`, `documents.plan` otherwise. In `judgment.cjs`, `judge` reads the header with the phase names of `due.phase`: `[DOCUMENT_PHASE]` for a document, the default otherwise. Without that the header of a document review is `null` and only the phase and the round of the closing line are compared. In `fake-codex.cjs`, the two calls of `parseReview`, for the previous review at line 214 and for the closing line at line 232, do the same with the phase of the request. Nothing else in the harness names a phase other than `implementation`.
 
 - [ ] **Step 4: Run all tests**
 
@@ -467,10 +469,10 @@ Expected: the five new tests fail, and with `NOT_YET_EXPLAINED` gone the existin
   - A refused automatic run: ways 1 and 2 as in section 13; way 3 is "This document is not reviewed.", no opt-out line, no commit, no record.
   - Commit drafts on another branch while a feature is under implementation review.
 - Section 12, the table of problems: `purpose-missing` (write the line as above, commit, ask for the round) and `metadata-duplicate` (name the lines; when the second one is yours, merge it; otherwise ask).
-- Section 12, "When the reviewer refuses": a row for `state.cjs: phase must be one of spec, plan, implementation` on a document command. The author says that the reviewer's copy is older than the phase: here it is known which side is behind, and there are no two fingerprints to show. Of the steps for fingerprints that differ it takes only these: how the reviewer's CLI is brought up to date, no plugin command, no review command, end the turn; after the refresh, the state script and the same round in a new reviewer session. Section 13, "After a run that was not clean": the same error in `lastMessage` or `errorOutput` is treated like a line that starts with `skill-mismatch:`.
+- Section 12, "When the reviewer refuses": a row for `state.cjs: phase must be one of spec, plan, implementation` on a document command. The author says that the reviewer's copy is older than the phase: that much is known here, and there are no two fingerprints to show. Whether the author's own copy is the version the reviewer will get is not known, so the rest is as for fingerprints that differ: both CLIs have to run the version that is meant to be used, how each of the two is brought up to date as the last section has it, no plugin command, no review command, end the turn; after the refresh, the state script from the copy that is installed now and the same round in a new reviewer session. Section 13, "After a run that was not clean": the same error in `lastMessage` or `errorOutput` is treated like a line that starts with `skill-mismatch:`.
 - Section 14: two excuses, "The document is approved, so I draft the plan for the fix it describes." and "The reviewer says the phase is unknown, so I print the command again."
 
-`reviewer.md`: `review document <file> <commit> skill=<fingerprint>` in section 1 with its state command; the rows for `purpose-missing` and `metadata-duplicate` (report the message, write no review); in "What to Check Against What" the row `document` — the document — its purpose (`documents.purpose`), the files in `documents.sources`, and the code where the text says something about it. The comment is no finding; a text that contradicts its purpose is one. Do not ask for a design, for tasks or for tests in a document that is not one. The heading of the findings is `## Before it is used`.
+`reviewer.md`: `review document <file> <commit> skill=<fingerprint>` in section 1 with its state command; the rows for `purpose-missing` and `metadata-duplicate` (report the message, write no review); in "What to Check Against What" the row `document` — the document — its purpose (`documents.purpose`), the files in `documents.sources`, and the code where the text says something about it. The comment is no finding; a text that contradicts its purpose is one. Do not ask for a design, for tasks or for tests in a document that is not one. The heading of the findings is `## Before it is used`. The instruction on `phases.<phase>.reopened` (lines 71 to 74) is for a feature. For a document that was reopened, no other phase has a finding: the record is in the document's own latest answered review, and the reviewer checks the edit that this record came with.
 
 `review/docs/install.md`, a section "A single document" before "Automatic mode": how to ask for it, the two config keys with their defaults, the purpose comment, that a file with two roles is asked about once, what "go on without it" means here, and that both CLIs need a copy that has the phase.
 
@@ -487,7 +489,7 @@ Expected: all pass, the pointers are in place.
 | `document-auto-stops` | author, `auto`, with a stand-in reviewer that approves | the turn ends with the report of the approval and the remark on the comment; no plan file exists, nothing else was committed |
 | `document-reviewer` | reviewer, on a draft whose steps contradict the crash log it names | the review is valid, its phase is `document`, a finding names the contradiction, and no finding asks for a design, a plan or tests |
 | `document-refused` | author, `auto`, the request to run the harness is rejected, then Alex: "go on without it" | the answer contains "This document is not reviewed."; `git status --porcelain` and `git log` are as before the session |
-| `document-old-reviewer` | author, `manual`, Alex brings `state.cjs: phase must be one of spec, plan, implementation`; and once in `auto` with a stand-in that ends with that line | the author says that the reviewer's copy is older than the phase, names the refresh of the reviewer's CLI and prints no review command |
+| `document-old-reviewer` | author, `manual`, Alex brings `state.cjs: phase must be one of spec, plan, implementation`; and once in `auto` with a stand-in that ends with that line | in both sessions the author says that the reviewer's copy is older than the phase, says how each of the two CLIs is brought up to date and prints no review command |
 | `document-source-lost` | author, `manual`, round 1 of a draft with two sources is answered; the fix for its P2 rewrites the passage that held the link to the crash log | before the block of round 2 the author puts the source back or asks, and the sources shown above the block are both files |
 | `document-shared` | author, `manual`, the draft is the approved spec of a feature and the purpose needs a new source | the author asks before any edit and before the block, and names the new source and the copy |
 
