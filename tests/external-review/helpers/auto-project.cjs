@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { checkForPath, makeRepo, SKILL_DIR } = require('./repo.cjs');
+const { checkForPath, makeRepo, reviewText, SKILL_DIR } = require('./repo.cjs');
 const { computeState } = require(path.join(SKILL_DIR, 'scripts/lib/state.cjs'));
 const { reviewPath } = require(path.join(SKILL_DIR, 'scripts/lib/documents.cjs'));
 
@@ -65,6 +65,35 @@ function answer(r, file, rows) {
   return r.commit('answer', file, SPEC);
 }
 
+const P2 = { severity: 'P2', title: 'wrong' };
+
+// A valid review of a document, of HEAD unless it names another commit.
+function fakeReview(r, round, { verdict = 'approved', findings = [], document = DRAFT, ...rest } = {}) {
+  const file = reviewPath('document', document, round);
+  r.write(file, reviewText({ phase: 'document', round, commit: r.head(), verdict, findings, ...rest }));
+  return file;
+}
+
+const edit = (r, file, line) => fs.appendFileSync(path.join(r.dir, file), `${line}\n`);
+
+// Round 1 with a P2, answered with its fix in the draft.
+function changesAnswered(r, options = {}) {
+  const document = options.document ?? DRAFT;
+  const file = fakeReview(r, 1, {
+    verdict: 'changes-required', findings: [P2], response: { rows: [{ finding: 1, decision: 'fixed' }] }, ...options,
+  });
+  edit(r, document, '\nFixed.');
+  r.commit('answer 1', file, document);
+  return file;
+}
+
+// An approval of the round, answered.
+function approvalAnswered(r, round, extra = {}) {
+  const file = fakeReview(r, round, { response: true, ...extra });
+  r.commit(`answer ${round}`, file);
+  return file;
+}
+
 // The harness is loaded here and not above, so that the tests of the stand-in do without it.
 function run(r, fake, extra = {}, options = {}) {
   const { runReviewer } = require(path.join(SKILL_DIR, 'scripts/lib/harness.cjs'));
@@ -74,5 +103,5 @@ function run(r, fake, extra = {}, options = {}) {
 
 module.exports = {
   SPEC, PLAN, CONFIG, autoProject, ask, askSpec, askPlan, codes, specReviewPath, answer, run,
-  DRAFT, draftText, askDocument, documentReviewPath,
+  DRAFT, draftText, askDocument, documentReviewPath, fakeReview, edit, changesAnswered, approvalAnswered,
 };

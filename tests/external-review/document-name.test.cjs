@@ -121,6 +121,17 @@ test('the rule holds for every other plan of the spec', (t) => {
   }
 });
 
+test('a plan with a forbidden name stops a document request for its spec', (t) => {
+  const listed = listedFolders(t);
+  for (const role of ['author', 'reviewer']) {
+    assert.throws(() => askOther(role, 'document', 'docs/good.md'),
+      /the plan docs\/plans\/\.git\.md, [^\n]* can have no reviews/, role);
+  }
+  for (const folder of ['docs/plans/.git', 'docs/good']) {
+    assert.ok(!listed.includes(path.join(other.dir, folder)), `${folder} was listed`);
+  }
+});
+
 test('the refusal for another plan of the spec says which spec it belongs to', () => {
   const rule = 'can have no reviews: its file name must end in ".md" and must not start with a dot';
   const ofSpec = `the plan docs/plans/.git.md, of the spec docs/good.md, ${rule}`;

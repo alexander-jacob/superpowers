@@ -3,10 +3,10 @@
 // Earlier reviews and their records are read as they are in HEAD, never from
 // the working tree. Whatever cannot be verified does not count as approved.
 
-const { FEATURE_PHASES, DOCUMENT_PHASE } = require('./request.cjs');
+const { FEATURE_PHASES, DOCUMENT_PHASE, RequestError } = require('./request.cjs');
 const { git, tryGit, resolveCommit } = require('./git.cjs');
 const { parseReview, validateReview } = require('./review-file.cjs');
-const { reviewPath, oldReviewName, listReviews, readAt } = require('./documents.cjs');
+const { reviewPath, oldReviewName, listReviews, readAt, plansOfSpec, nameFault } = require('./documents.cjs');
 const { changedInputs, missingInputs } = require('./inputs.cjs');
 
 // --- Commits ---
@@ -356,7 +356,25 @@ function requestFault(top, asked, ids, documents, fixedBase, review) {
   return { code: 'inputs-missing', message: `not in the ${name} ${asked[name]}: ${absent.join(', ')}` };
 }
 
+// Which roles in a feature the file has, a subset of ['spec', 'plan'] in this order: it is
+// a spec when it has reviews of its own, or when a plan of it has reviews of the phases
+// that follow the spec; it is a plan when it has reviews of the plan or the implementation.
+// Only reviews that exist count. The modes in the config play no part: a spec whose review
+// is off is still a spec, and an edit of it still reaches the plan.
+function rolesInFeatures(top, file) {
+  const hasReviews = (document, phases) => phases.some((phase) => listReviews(top, phase, document).length > 0);
+  const later = ['plan', 'implementation'];
+  // Every name comes first: no folder of a plan that can have none is read.
+  const plans = plansOfSpec(top, file);
+  for (const plan of plans) {
+    const fault = nameFault(plan, `the plan ${plan}, of the spec ${file},`);
+    if (fault) throw new RequestError(fault);
+  }
+  const asSpec = hasReviews(file, ['spec']) || plans.some((plan) => hasReviews(plan, later));
+  return [asSpec && 'spec', hasReviews(file, later) && 'plan'].filter(Boolean);
+}
+
 module.exports = {
-  namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, assessDocument, requestFault,
+  rolesInFeatures, namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, assessDocument, requestFault,
   firstCommit, commitOfLine, phaseNames,
 };

@@ -8,12 +8,12 @@ const path = require('node:path');
 const { makeRepo, reviewText, ownSkill, SKILL_DIR } = require('./helpers/repo.cjs');
 const {
   CONFIG, DRAFT, draftText, ask, askDocument, codes, documentReviewPath,
+  fakeReview, edit, changesAnswered, approvalAnswered,
 } = require('./helpers/auto-project.cjs');
 
 const { computeState } = require(path.join(SKILL_DIR, 'scripts/lib/state.cjs'));
 const { reviewPath, OPT_OUT_LINE } = require(path.join(SKILL_DIR, 'scripts/lib/documents.cjs'));
 
-const P2 = { severity: 'P2', title: 'wrong' };
 const PURPOSE = 'A maintainer can reproduce the crash.';
 
 // A repository with the config and the draft, committed.
@@ -25,34 +25,8 @@ function project({ config = {}, text = draftText(), document = DRAFT } = {}) {
   return r;
 }
 
-// A valid review of the document, of HEAD unless it names another commit.
-function fakeReview(r, round, { verdict = 'approved', findings = [], document = DRAFT, ...rest } = {}) {
-  const file = reviewPath('document', document, round);
-  r.write(file, reviewText({ phase: 'document', round, commit: r.head(), verdict, findings, ...rest }));
-  return file;
-}
-
 const askReviewer = (r, extra) =>
   computeState(r.dir, { role: 'reviewer', phase: 'document', document: DRAFT, commit: r.head(), skill: ownSkill, ...extra });
-
-const edit = (r, file, line) => fs.appendFileSync(path.join(r.dir, file), `${line}\n`);
-
-// Round 1 with a P2, answered with its fix in the draft.
-function changesAnswered(r) {
-  const file = fakeReview(r, 1, {
-    verdict: 'changes-required', findings: [P2], response: { rows: [{ finding: 1, decision: 'fixed' }] },
-  });
-  edit(r, DRAFT, '\nFixed.');
-  r.commit('answer 1', file, DRAFT);
-  return file;
-}
-
-// An approval of the round, answered.
-function approvalAnswered(r, round, extra = {}) {
-  const file = fakeReview(r, round, { response: true, ...extra });
-  r.commit(`answer ${round}`, file);
-  return file;
-}
 
 function approvedProject(options) {
   const r = project(options);

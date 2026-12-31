@@ -46,6 +46,7 @@ const { liveLock } = require('./lock.cjs');
 const { changedInputs, uncommittedInputs, missingInputs } = require('./inputs.cjs');
 const {
   namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, assessDocument, requestFault, phaseNames,
+  rolesInFeatures,
 } = require('./state-checks.cjs');
 
 // --- Documents ---
@@ -509,6 +510,7 @@ function fillDocumentState({ roots, file, state, report, pending }, request, con
     report('artifact-missing', `the document ${file} is not in this working tree`);
     return;
   }
+  documents.alsoReviewedAs = rolesInFeatures(top, file);
 
   // Rounds and approval.
   const reviews = listReviews(top, DOCUMENT_PHASE, file)
