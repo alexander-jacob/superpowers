@@ -21,7 +21,7 @@ The implementation stays approved. A draft is no part of the feature.
 
 ## Actual
 
-`problems` holds `unrecorded-change`, and its message names `drafts/issue.md`. `phases.implementation.approved` is `false` and `phases.implementation.reopened` is `false`: the approval no longer holds, and nothing records why. Every `drafts/issue/document-review-N.md` that is committed later adds its path to the message. The problem clears only when `reopens: implementation` is committed in the response of the feature's latest implementation review, and the implementation is then reviewed again.
+`problems` holds `unrecorded-change`, and its message names `drafts/issue.md`. `phases.implementation.approved` is `false` and `phases.implementation.reopened` is `false`: the approval no longer holds, and nothing records why. Every `drafts/issue/document-review-N.md` that is committed later adds its path to the message. While the draft stays on the feature branch, the problem clears when `reopens: implementation` is committed in the response of the feature's latest implementation review; `reopened` is then `true`, and the approval needs a new round. When the draft's commit is taken off the branch again, as for option 1, the approved tree is back and the implementation is approved without another round.
 
 ## Why
 
