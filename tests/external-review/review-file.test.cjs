@@ -13,6 +13,7 @@ const scripts = path.join(root, 'skills/external-review/scripts');
 const {
   outsideFences, parseReview, isAnswered, validateReview,
 } = require(path.join(scripts, 'lib/review-file.cjs'));
+const { DOCUMENT_PHASE } = require(path.join(scripts, 'lib/request.cjs'));
 
 const COMMIT = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
@@ -565,13 +566,26 @@ test('upheld stays strict where the decision is clear', () => {
   oneError(afterResponse([], 1, ['1.2', '1.1']), /upheld lists 1\.2/);
 });
 
+// The phase names that the records of a review file may use, by the file's name.
+const phasesOf = (name) => (/^document-review-\d+\.md$/.test(path.basename(name)) ? [DOCUMENT_PHASE] : undefined);
+
+test('phasesOf picks the names by the file', () => {
+  const answered = (record) => text({ phase: 'spec', response: { records: [record] } });
+  const errorsOf = (name, record) => parseReview(answered(record), phasesOf(name)).responseErrors;
+  assert.deepEqual(errorsOf('shared/document-review-1.md', 'keeps: document (wording only)'), []);
+  assert.equal(errorsOf('shared/document-review-1.md', 'keeps: spec, document (wording only)').length, 1);
+  assert.deepEqual(errorsOf('shared/review-1.md', 'keeps: spec (wording only)'), []);
+  assert.equal(errorsOf('shared/review-1.md', 'keeps: document (wording only)').length, 1);
+});
+
 test('real files have no response errors', () => {
   for (const folder of ['specs', 'plans']) {
     const dir = path.join(root, 'review/docs/superpowers', folder);
     const files = fs.readdirSync(dir, { recursive: true }).filter((name) => /review-\d+\.md$/.test(name));
     assert.ok(files.length > 0, folder);
     for (const name of files) {
-      assert.deepEqual(parseReview(fs.readFileSync(path.join(dir, name), 'utf8')).responseErrors, [], name);
+      const read = parseReview(fs.readFileSync(path.join(dir, name), 'utf8'), phasesOf(name));
+      assert.deepEqual(read.responseErrors, [], name);
     }
   }
 });
@@ -740,4 +754,45 @@ test('command line, an uncommitted previous review is not read', () => {
   const result = check(checkArgs(repo, commit, { file, round: 2 }));
   assert.equal(result.status, 1);
   oneError(result.out.errors, /previous review/);
+});
+
+// --- The phase names are the caller's ---
+
+const docText = (opts = {}) => text({ phase: 'document', ...opts });
+const recordErrors = (records, phases) =>
+  parseReview(docText({ response: { records } }), phases);
+
+test('a document review, read as one', () => {
+  const input = docText();
+  assert.deepEqual(parseReview(input, ['document']).errors, []);
+  assert.deepEqual(validateReview(parseReview(input, ['document']), expected({ phase: 'document' }), null, same), []);
+  const parsed = recordErrors(['reopens: document', 'keeps: document (wording only)'], ['document']);
+  assert.deepEqual(parsed.responseErrors, []);
+  assert.deepEqual(parsed.response.records.map((r) => r.phases), [['document'], ['document']]);
+});
+
+test('a document review, read as a feature\'s', () => {
+  assert.deepEqual(parseReview(docText()).errors, ['header key "phase" must be spec, plan, implementation']);
+});
+
+test('a feature record in a document review', () => {
+  const parsed = recordErrors(['keeps: spec (wording only)'], ['document']);
+  assert.equal(parsed.responseErrors.length, 1);
+  assert.match(parsed.responseErrors[0], /must name document$/);
+  assert.deepEqual(parsed.response.records, []);
+});
+
+test('a mixed list, feature review', () => {
+  for (const record of ['keeps: spec, document (wording only)', 'reopens: spec, document']) {
+    const parsed = parseReview(text({ response: { records: [record] } }));
+    assert.equal(parsed.responseErrors.length, 1, record);
+    assert.match(parsed.responseErrors[0], /must name spec, plan, implementation$/);
+    assert.deepEqual(parsed.response.records, [], record);
+  }
+});
+
+test('a mixed list, document review', () => {
+  const parsed = recordErrors(['keeps: document, spec (wording only)'], ['document']);
+  assert.equal(parsed.responseErrors.length, 1);
+  assert.deepEqual(parsed.response.records, []);
 });

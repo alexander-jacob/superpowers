@@ -3,7 +3,7 @@
 // Earlier reviews and their records are read as they are in HEAD, never from
 // the working tree. Whatever cannot be verified does not count as approved.
 
-const { PHASES } = require('./config.cjs');
+const { FEATURE_PHASES } = require('./request.cjs');
 const { git, tryGit, resolveCommit } = require('./git.cjs');
 const { parseReview, validateReview } = require('./review-file.cjs');
 const { reviewPath, oldReviewName, listReviews, readAt } = require('./documents.cjs');
@@ -279,7 +279,7 @@ function assessApprovals(top, documents, reviews) {
     && review.document === (phase === 'spec' ? documents.spec : documents.plan));
 
   const fixedBase = fixedBaseOf(top, reviewsOf('implementation'), about('implementation'));
-  const phases = Object.fromEntries(PHASES.map((phase) =>
+  const phases = Object.fromEntries(FEATURE_PHASES.map((phase) =>
     [phase, assessPhase(top, phase, documents, reviewsOf(phase), about(phase), fixedBase)]));
   return { phases, fixedBase };
 }

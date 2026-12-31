@@ -5,12 +5,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { GitError, git, tryGit, tops } = require('./git.cjs');
-const { PHASES, CLIS } = require('./request.cjs');
+const { FEATURE_PHASES, DOCUMENT_PHASE, PHASES, CLIS } = require('./request.cjs');
 
 const CONFIG_NAME = '.superpowers.review.json';
 
 const MODES = ['manual', 'auto', 'off'];
-const DEFAULT_MAX_CYCLES = { spec: 4, plan: 4, implementation: 6 };
+const DEFAULT_MAX_CYCLES = { spec: 4, plan: 4, implementation: 6, document: 4 };
 const DEFAULT_TIMEOUT_MINUTES = 30;
 const KEYS = ['enabled', 'mode', 'maxCycles', 'reviewer', 'timeoutMinutes'];
 const REVIEWER_KEYS = ['model', 'effort'];
@@ -87,7 +87,7 @@ function parseConfig(text) {
 
   const config = {
     enabled: true,
-    mode: { spec: 'manual', plan: 'manual', implementation: 'manual' },
+    mode: { spec: 'manual', plan: 'manual', implementation: 'manual', document: 'manual' },
     maxCycles: { ...DEFAULT_MAX_CYCLES },
     reviewer: {},
     timeoutMinutes: DEFAULT_TIMEOUT_MINUTES,
@@ -159,5 +159,5 @@ function configEdits(cwd) {
 }
 
 module.exports = {
-  PHASES, CLIS, CONFIG_NAME, parseConfig, loadConfig, effectiveMode, reviewerFor, configEdits,
+  FEATURE_PHASES, DOCUMENT_PHASE, PHASES, CLIS, CONFIG_NAME, parseConfig, loadConfig, effectiveMode, reviewerFor, configEdits,
 };

@@ -10,7 +10,7 @@ const {
   PHASES, CONFIG_NAME, parseConfig, loadConfig, effectiveMode, reviewerFor, configEdits,
 } = require('../../skills/external-review/scripts/lib/config.cjs');
 
-const all = (value) => ({ spec: value, plan: value, implementation: value });
+const all = (value) => ({ spec: value, plan: value, implementation: value, document: value });
 
 function parsed(value) {
   const result = parseConfig(JSON.stringify(value));
@@ -47,7 +47,7 @@ test('defaults', () => {
   const config = parsed({});
   assert.equal(config.enabled, true);
   assert.deepEqual(config.mode, all('manual'));
-  assert.deepEqual(config.maxCycles, { spec: 4, plan: 4, implementation: 6 });
+  assert.deepEqual(config.maxCycles, { spec: 4, plan: 4, implementation: 6, document: 4 });
   assert.deepEqual(config.reviewer, {});
 });
 
@@ -57,12 +57,12 @@ test('mode as one value', () => {
 
 test('mode per phase, one missing', () => {
   assert.deepEqual(parsed({ mode: { spec: 'off' } }).mode,
-    { spec: 'off', plan: 'manual', implementation: 'manual' });
+    { spec: 'off', plan: 'manual', implementation: 'manual', document: 'manual' });
 });
 
 test('maxCycles partly given', () => {
   assert.deepEqual(parsed({ maxCycles: { plan: 2 } }).maxCycles,
-    { spec: 4, plan: 2, implementation: 6 });
+    { spec: 4, plan: 2, implementation: 6, document: 4 });
 });
 
 test('timeoutMinutes defaults to 30 and takes a whole number of 1 or more', () => {
@@ -223,4 +223,19 @@ test('configEdits, settled by commit and by revert', () => {
   repo.git('checkout', '-q', 'HEAD', '--', CONFIG_NAME);
   assert.deepEqual(configEdits(repo.dir), CLEAN);
   assert.equal(fs.readFileSync(path.join(repo.dir, CONFIG_NAME), 'utf8'), '{"mode":"off"}\n');
+});
+
+test('the document phase has defaults of its own', () => {
+  const { config } = parseConfig('{}');
+  assert.equal(config.mode.document, 'manual');
+  assert.equal(config.maxCycles.document, 4);
+});
+test('mode as a string holds for the document too', () => {
+  assert.equal(parseConfig('{"mode":"auto"}').config.mode.document, 'auto');
+});
+test('mode.document and maxCycles.document are read', () => {
+  const { config } = parseConfig('{"mode":{"document":"off"},"maxCycles":{"document":2}}');
+  assert.equal(config.mode.document, 'off');
+  assert.equal(config.maxCycles.document, 2);
+  assert.equal(config.mode.spec, 'manual');
 });

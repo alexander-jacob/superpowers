@@ -304,6 +304,20 @@ test('unrecorded change to an approved spec', () => {
   }
 });
 
+test('a record that mixes feature and document phases records nothing', () => {
+  for (const line of ['keeps: spec, document (wording only)', 'reopens: spec, document']) {
+    const r = project();
+    const file = answer(r, 'spec', SPEC, 1);
+    r.write(SPEC, specText('10 MiB'));
+    append(r, file, line);
+    r.commit('limit');
+    const s = askSpec(r);
+    assert.deepEqual(codes(s), ['unrecorded-change'], line);
+    assert.equal(s.phases.spec.approved, false, line);
+    assert.equal(s.phases.spec.reopened, false, line);
+  }
+});
+
 test('a change after a recorded one needs its own record', () => {
   const r = project();
   const file = answer(r, 'spec', SPEC, 1);

@@ -1,7 +1,7 @@
 'use strict';
 // External review files: parsing and validation.
 
-const { PHASES } = require('./config.cjs');
+const { FEATURE_PHASES } = require('./request.cjs');
 
 const RECHECK_MARKER = '<!-- recheck -->';
 const RESPONSE_MARKER = '<!-- author-response -->';
@@ -63,17 +63,18 @@ function upheldIds(value) {
 }
 
 // Each reader returns undefined for a value it does not accept.
-const HEADER = {
-  phase: { read: oneOf(PHASES), form: PHASES.join(', ') },
+const headerOf = (phases) => ({
+  phase: { read: oneOf(phases), form: phases.join(', ') },
   round: { read: count, form: 'a number from 1' },
   commit: { read: commitId, form: 'a commit id' },
   base: { read: commitId, form: 'a commit id', optional: true },
   verdict: { read: oneOf(['approved', 'changes-required']), form: 'approved or changes-required' },
   open: { read: openCounts, form: '{ P0: n, P1: n, P2: n, P3: n }' },
   upheld: { read: upheldIds, form: 'an array such as ["1.3"]' },
-};
+});
 
-function parseHeader(lines, errors) {
+function parseHeader(lines, errors, phases) {
+  const HEADER = headerOf(phases);
   const end = lines.findIndex((l, index) => index > 0 && l.text === '---');
   if (lines[0]?.line !== 1 || lines[0].text !== '---' || end === -1) {
     errors.push('the header is missing: the file must start with a block between two "---" lines');
@@ -225,7 +226,7 @@ function parseDecisions(lines, findings, errors) {
 // A line that starts like a record, whatever stands around the word.
 const ALMOST_RECORD = /^[\s>*_`+-]*(?:\d+[.)]\s+)?[*_`]*(?:reopen|keep)s?[*_`\s]*:/i;
 
-function parseRecords(lines, errors) {
+function parseRecords(lines, errors, allowed) {
   const records = [];
   for (const { text, line } of lines) {
     const match = /^(reopens|keeps): (.+)$/.exec(text);
@@ -239,8 +240,8 @@ function parseRecords(lines, errors) {
     const [, kind, rest] = match;
     const [, list, reason = ''] = /^([^(]*)(?:\((.*)\))?/.exec(rest);
     const phases = list.split(',').map((word) => word.trim()).filter(Boolean);
-    if (phases.length === 0 || !phases.every((phase) => PHASES.includes(phase))) {
-      errors.push(`response line ${line}: "${text}" must name ${PHASES.join(', ')}`);
+    if (phases.length === 0 || !phases.every((phase) => allowed.includes(phase))) {
+      errors.push(`response line ${line}: "${text}" must name ${allowed.join(', ')}`);
       continue;
     }
     if (kind === 'keeps' && reason.trim() === '') {
@@ -251,22 +252,23 @@ function parseRecords(lines, errors) {
   return records;
 }
 
-const parseResponse = (lines, findings, errors) => ({
+const parseResponse = (lines, findings, errors, phases) => ({
   rows: parseDecisions(lines, findings, errors),
-  records: parseRecords(lines, errors),
+  records: parseRecords(lines, errors, phases),
 });
 
-function parseReview(text) {
+// `phases` is what the header's phase and the names of a record may be.
+function parseReview(text, phases = FEATURE_PHASES) {
   const { lines, unclosedAt } = outsideFences(text);
   const marker = lines.findIndex((l) => l.text === RESPONSE_MARKER);
   const review = marker === -1 ? lines : lines.slice(0, marker);
 
   const errors = [];
   const responseErrors = [];
-  const header = parseHeader(review, errors);
+  const header = parseHeader(review, errors, phases);
   const findings = parseFindings(review, errors);
   const recheck = parseRecheck(review, errors);
-  const response = marker === -1 ? null : parseResponse(lines.slice(marker + 1), findings, responseErrors);
+  const response = marker === -1 ? null : parseResponse(lines.slice(marker + 1), findings, responseErrors, phases);
   if (unclosedAt !== null) {
     // Without a marker above it, the open block would swallow a later response.
     (response ? responseErrors : errors)

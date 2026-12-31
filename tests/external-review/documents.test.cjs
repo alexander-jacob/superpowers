@@ -192,6 +192,27 @@ test('a review is no plan, and a plan may be called like one', () => {
   assert.deepEqual(plansOfSpec(repo.dir, SPEC), [PLAN, calledLikeOne]);
 });
 
+test('a document review that quotes a Spec line is no plan, a plan of that name is', () => {
+  const r = makeRepo();
+  r.write('drafts/issue.md', '# Issue\n');
+  r.write('drafts/issue/document-review-1.md', '**Spec:** [issue](../issue.md)\n');
+  r.write('plans/document-review-1.md', '**Spec:** [issue](../drafts/issue.md)\n');
+  r.commit('all');
+  assert.deepEqual(plansOfSpec(r.dir, 'drafts/issue.md'), ['plans/document-review-1.md']);
+});
+test('the rounds of a document are listed by their own name', () => {
+  const r = makeRepo();
+  r.write('issue.md', '# Issue\n');
+  r.write('issue/document-review-1.md', 'x\n');
+  r.write('issue/review-1.md', 'x\n');
+  r.commit('all');
+  assert.deepEqual(listReviews(r.dir, 'document', 'issue.md').map((v) => v.path), ['issue/document-review-1.md']);
+  assert.deepEqual(listReviews(r.dir, 'spec', 'issue.md').map((v) => v.path), ['issue/review-1.md']);
+});
+test('the path of a document review', () => {
+  assert.equal(reviewPath('document', 'drafts/issue.md', 2), 'drafts/issue/document-review-2.md');
+});
+
 test('plans of a spec, none', () => {
   const repo = makeRepo();
   assert.deepEqual(plansOfSpec(repo.dir, SPEC), []);

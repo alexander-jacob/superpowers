@@ -34,7 +34,7 @@ function faultOf(check) {
 }
 
 const { resolveCommit } = require('./git.cjs');
-const { PHASES, loadConfig, effectiveMode, reviewerFor, configEdits } = require('./config.cjs');
+const { FEATURE_PHASES, loadConfig, effectiveMode, reviewerFor, configEdits } = require('./config.cjs');
 const { isAnswered, parseReview, validateReview } = require('./review-file.cjs');
 const {
   reviewPath, nameFault, isSpecialFile, readAt, specOfPlan, unreadSpecLink, sourcesOfSpec, hasOptOut, plansOfSpec,
@@ -182,12 +182,14 @@ function readRounds(top, request, documents, reviews, fixedBase, phase) {
 
 // --- The rules ---
 
-function describeConfig(top, { status, path: file, source, errors, config }) {
+function describeConfig(top, { status, path: file, source, errors, config }, chain) {
   if (status === 'none') return { status };
   const found = { status, path: relativeTo(top, file), edits: configEdits(top) };
   if (status === 'invalid') return { ...found, errors };
-  const { enabled, mode, maxCycles, timeoutMinutes } = config;
-  const described = { ...found, source, enabled, mode, maxCycles };
+  const { enabled, timeoutMinutes } = config;
+  const only = (values) => Object.fromEntries(chain.map((phase) => [phase, values[phase]]));
+  const mode = only(config.mode);
+  const described = { ...found, source, enabled, mode, maxCycles: only(config.maxCycles) };
   // Only the automatic mode has a use for it.
   if (Object.values(mode).includes('auto')) described.timeoutMinutes = timeoutMinutes;
   return described;
@@ -391,7 +393,7 @@ function fillState({ roots, file, state, report, pending }, request) {
 
   // Config. An invalid one says nothing about the phases, not even "off".
   const loaded = loadConfig(top);
-  state.config = describeConfig(top, loaded);
+  state.config = describeConfig(top, loaded, FEATURE_PHASES);
   if (loaded.status === 'invalid') {
     report('config-invalid', `${state.config.path}: ${loaded.errors.join('; ')}`);
   }
@@ -400,13 +402,13 @@ function fillState({ roots, file, state, report, pending }, request) {
   if (request.cli !== undefined) state.reviewer = reviewerFor(config, request.cli);
 
   // Modes. With every phase off no document is needed, so none can be missing.
-  for (const phase of PHASES) state.phases[phase] = describePhase(config, request, phase);
-  if (PHASES.every((phase) => state.phases[phase].mode === 'off')) return;
+  for (const phase of FEATURE_PHASES) state.phases[phase] = describePhase(config, request, phase);
+  if (FEATURE_PHASES.every((phase) => state.phases[phase].mode === 'off')) return;
 
   // Documents.
   const { documents, missing, specIsPath } = findDocuments(roots, request.phase, file);
   if (documents.optOut) {
-    for (const phase of PHASES) state.phases[phase].mode = 'off';
+    for (const phase of FEATURE_PHASES) state.phases[phase].mode = 'off';
   }
   state.documents = {
     ...documents,
@@ -434,7 +436,7 @@ function fillState({ roots, file, state, report, pending }, request) {
   const reviews = featureReviews(top, listed);
   const approvals = assessApprovals(top, documents, reviews);
   const rounds = {};
-  for (const phase of PHASES) {
+  for (const phase of FEATURE_PHASES) {
     rounds[phase] = readRounds(top, request, documents, reviews, approvals.fixedBase, phase);
     if (rounds[phase].read !== null) pending.push(rounds[phase].read);
     const info = state.phases[phase];
@@ -465,14 +467,14 @@ function fillState({ roots, file, state, report, pending }, request) {
   if (dirty.length > 0) {
     report('earlier-review-dirty', `uncommitted changes in answered reviews: ${dirty.map((r) => r.path).join(', ')}`);
   }
-  for (const phase of PHASES) {
+  for (const phase of FEATURE_PHASES) {
     const failed = approvals.phases[phase].fault;
     if (failed && state.phases[phase].mode !== 'off') report(failed.code, failed.message);
   }
   if (fault) report(fault.code, fault.message);
 
   // The phase under review, whose turn it is there, and what stops this side.
-  const due = PHASES.find((phase) => isDue(state.phases[phase]));
+  const due = FEATURE_PHASES.find((phase) => isDue(state.phases[phase]));
   if (due !== undefined) takeTurn(state, due, rounds[due]);
   if (isReviewer) {
     if (!fault) checkPlace(top, state, request.phase, report);

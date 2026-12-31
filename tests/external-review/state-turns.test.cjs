@@ -850,6 +850,19 @@ test('skill fingerprint: the author is not checked', () => {
   });
 });
 
+test('base and head are refused for a document', () => {
+  const r = project();
+  assert.throws(() => computeState(r.dir, { role: 'author', phase: 'document', document: SPEC, base: 'HEAD', head: 'HEAD' }),
+    /base and head are only allowed for implementation/);
+});
+
+test('a request for the spec lists three phases and three modes', () => {
+  const s = askSpec(project());
+  assert.deepEqual(Object.keys(s.phases), ['spec', 'plan', 'implementation']);
+  assert.deepEqual(Object.keys(s.config.mode), ['spec', 'plan', 'implementation']);
+  assert.deepEqual(Object.keys(s.config.maxCycles), ['spec', 'plan', 'implementation']);
+});
+
 test('skill fingerprint: --skill is only for the reviewer', () => {
   const r = project();
   for (const skill of [ownSkill, '']) {

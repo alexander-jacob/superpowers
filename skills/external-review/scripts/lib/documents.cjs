@@ -11,9 +11,10 @@ const OPT_OUT_LINE = 'External review: off for this change. <!-- external-review
 
 const SPEC_PREFIX = '**Spec:**';
 const SOURCES_PREFIX = '**Sources:**';
-const REVIEW_NAME = { spec: 'review', plan: 'plan-review', implementation: 'implementation-review' };
+const REVIEW_NAME = { spec: 'review', plan: 'plan-review', implementation: 'implementation-review',
+  document: 'document-review' };
 // The file name of a review of any phase.
-const REVIEW_FILE_NAME = /^(?:plan-|implementation-)?review-[1-9]\d*\.md$/;
+const REVIEW_FILE_NAME = /^(?:plan-|implementation-|document-)?review-[1-9]\d*\.md$/;
 // Inline links as in CommonMark. A bracket that is escaped or in backticks is
 // ordinary text, so those are parts of their own.
 const LABEL_PART = /\\.|(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|[[\]]/g;

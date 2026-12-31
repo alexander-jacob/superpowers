@@ -65,3 +65,8 @@ test('everything else has to fit', () => {
     assert.deepEqual(closingLines(text), []);
   }
 });
+
+test('a review of a document', () => {
+  assert.deepEqual(closingLines('Review 2 of the document: approved. P0: 0, P1: 0, P2: 0, P3: 1.'),
+    [{ round: 2, phase: 'document', verdict: 'approved', open: { P0: 0, P1: 0, P2: 0, P3: 1 } }]);
+});

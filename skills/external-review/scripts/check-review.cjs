@@ -63,11 +63,14 @@ function readRequest(argv) {
 }
 
 // The previous round as committed; local edits must not change the outcome.
-function previousReview(file, round) {
+// The phase names a review of the phase may use; undefined takes the feature's three.
+const phasesOf = (phase) => (phase === config.DOCUMENT_PHASE ? [config.DOCUMENT_PHASE] : undefined);
+
+function previousReview(file, round, phase) {
   if (round === 1) return null;
   const name = path.basename(file).replace(/\d+\.md$/, `${round - 1}.md`);
   const text = git.tryGit(path.dirname(file), ['cat-file', 'blob', `HEAD:./${name}`]);
-  return text === null ? null : reviews.parseReview(text);
+  return text === null ? null : reviews.parseReview(text, phasesOf(phase));
 }
 
 function check({ dir, file, expected }) {
@@ -81,8 +84,8 @@ function check({ dir, file, expected }) {
     const [first, second] = [a, b].map((id) => git.resolveCommit(dir, id));
     return first === null || second === null ? null : first === second;
   };
-  const parsed = reviews.parseReview(text);
-  const errors = reviews.validateReview(parsed, expected, previousReview(file, expected.round), sameCommit);
+  const parsed = reviews.parseReview(text, phasesOf(expected.phase));
+  const errors = reviews.validateReview(parsed, expected, previousReview(file, expected.round, expected.phase), sameCommit);
   return report(errors, parsed, reviews.isAnswered(text));
 }
 

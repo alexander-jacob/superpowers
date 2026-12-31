@@ -9,7 +9,9 @@ const path = require('node:path');
 
 const { tops, resolveCommit } = require('./git.cjs');
 
-const PHASES = ['spec', 'plan', 'implementation'];
+const FEATURE_PHASES = ['spec', 'plan', 'implementation'];
+const DOCUMENT_PHASE = 'document';
+const PHASES = [...FEATURE_PHASES, DOCUMENT_PHASE];
 const CLIS = ['claude', 'codex'];
 const ROLES = ['author', 'reviewer'];
 
@@ -131,4 +133,4 @@ function openRequest(cwd, request, own) {
   return { roots, file, state, refused: mismatch !== null, failure };
 }
 
-module.exports = { PHASES, CLIS, RequestError, outside, relativeTo, openRequest };
+module.exports = { FEATURE_PHASES, DOCUMENT_PHASE, PHASES, CLIS, RequestError, outside, relativeTo, openRequest };
