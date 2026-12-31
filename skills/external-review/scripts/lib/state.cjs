@@ -56,7 +56,12 @@ const readWorking = (root, file) => (outside(file) ? null : readAt(root, null, f
 // Whether the file is a link, in the working tree or as HEAD has it.
 function isLink(top, file) {
   if (outside(file)) return false;
-  if (fs.lstatSync(path.join(top, file), { throwIfNoEntry: false })?.isSymbolicLink()) return true;
+  try {
+    if (fs.lstatSync(path.join(top, file), { throwIfNoEntry: false })?.isSymbolicLink()) return true;
+  } catch (error) {
+    // A file where a folder of the path should be: the document is not there.
+    if (error.code !== 'ENOTDIR') throw error;
+  }
   return /^120000 /.test(tryGit(top, ['ls-tree', 'HEAD', '--', file]) ?? '');
 }
 

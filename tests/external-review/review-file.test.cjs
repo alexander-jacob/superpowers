@@ -810,7 +810,37 @@ test('a phase after the reason is no record', () => {
 });
 
 test('a reason with parentheses of its own', () => {
-  const parsed = recordErrors(['keeps: document (wording (the title) only)', 'keeps: document (a) and (b)'], ['document']);
+  const parsed = recordErrors(['keeps: document (wording (the title) only)', 'keeps: document ((a) and (b))'], ['document']);
   assert.deepEqual(parsed.responseErrors, []);
-  assert.deepEqual(parsed.response.records.map((r) => r.reason), ['wording (the title) only', 'a) and (b']);
+  assert.deepEqual(parsed.response.records.map((r) => r.reason), ['wording (the title) only', '(a) and (b)']);
+});
+
+test('a second phase with a reason of its own is no record', () => {
+  const cases = [
+    [['document'], 'keeps: document (wording only), spec (typo)'],
+    [['document'], 'reopens: document (revised), spec (new source)'],
+    [undefined, 'keeps: spec (wording only), document (typo)'],
+    [undefined, 'reopens: spec (revised), document (new source)'],
+    [['document'], 'keeps: document (a) and (b)'],
+  ];
+  for (const [phases, record] of cases) {
+    const input = phases ? docText({ response: { records: [record] } }) : text({ response: { records: [record] } });
+    const parsed = parseReview(input, phases);
+    assert.equal(parsed.responseErrors.length, 1, record);
+    assert.match(parsed.responseErrors[0], /nothing may follow the reason$/);
+    assert.deepEqual(parsed.response.records, [], record);
+  }
+});
+
+test('a reason that is not closed is no record, and the review is still read', () => {
+  for (const record of ['keeps: document (wording only', 'reopens: document (revised', 'keeps: document ((wording) only']) {
+    const parsed = recordErrors([record], ['document']);
+    assert.deepEqual(parsed.errors, [], record);
+    assert.equal(parsed.responseErrors.length, 1, record);
+    assert.match(parsed.responseErrors[0], /response line \d+: .* is no record: the reason has no closing parenthesis$/);
+    assert.deepEqual(parsed.response.records, [], record);
+  }
+  const feature = parseReview(text({ response: { records: ['keeps: spec (wording only'] } }));
+  assert.equal(feature.responseErrors.length, 1);
+  assert.deepEqual(feature.response.records, []);
 });

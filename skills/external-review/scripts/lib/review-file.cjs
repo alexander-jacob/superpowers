@@ -226,6 +226,23 @@ function parseDecisions(lines, findings, errors) {
 // A line that starts like a record, whatever stands around the word.
 const ALMOST_RECORD = /^[\s>*_`+-]*(?:\d+[.)]\s+)?[*_`]*(?:reopen|keep)s?[*_`\s]*:/i;
 
+// The phases of a record and its reason: "<phases>" or "<phases> (<reason>)". The reason ends
+// where its own parenthesis closes, and the line ends there too. Anything else would hide a
+// second phase from the check of the names.
+function splitRecord(rest) {
+  const open = rest.indexOf('(');
+  if (open === -1) return { list: rest, reason: '' };
+  let depth = 0;
+  for (let at = open; at < rest.length; at += 1) {
+    if (rest[at] === '(') depth += 1;
+    else if (rest[at] === ')') depth -= 1;
+    if (depth > 0) continue;
+    if (rest.slice(at + 1).trim() !== '') return { fault: 'nothing may follow the reason' };
+    return { list: rest.slice(0, open), reason: rest.slice(open + 1, at) };
+  }
+  return { fault: 'the reason has no closing parenthesis' };
+}
+
 function parseRecords(lines, errors, allowed) {
   const records = [];
   for (const { text, line } of lines) {
@@ -238,12 +255,12 @@ function parseRecords(lines, errors, allowed) {
       continue;
     }
     const [, kind, rest] = match;
-    const [, list, reason = '', after] = /^([^(]*)(?:\((.*)\)(.*))?$/.exec(rest);
-    // What follows the reason would be read by nobody: such a line is no record.
-    if (after !== undefined && after.trim() !== '') {
-      errors.push(`response line ${line}: "${text}" is no record: nothing may follow the reason`);
+    const parts = splitRecord(rest);
+    if (parts.fault) {
+      errors.push(`response line ${line}: "${text}" is no record: ${parts.fault}`);
       continue;
     }
+    const { list, reason } = parts;
     const phases = list.split(',').map((word) => word.trim()).filter(Boolean);
     if (phases.length === 0 || !phases.every((phase) => allowed.includes(phase))) {
       errors.push(`response line ${line}: "${text}" must name ${allowed.join(', ')}`);

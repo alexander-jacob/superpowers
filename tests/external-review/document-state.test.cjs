@@ -242,6 +242,31 @@ test('a record with a phase after its reason', () => {
   assert.ok(codes(t).includes('unrecorded-change'), codes(t).join());
 });
 
+test('a record that hides a phase or does not close its reason', () => {
+  const lines = [
+    'keeps: document (wording only), spec (typo)', 'reopens: document (revised), spec (new source)',
+    'keeps: document (wording only', 'reopens: document (revised',
+  ];
+  for (const line of lines) {
+    const r = approvedProject();
+    editWithRecord(r, documentReviewPath(1), line);
+    for (const s of [askDocument(r), askReviewer(r)]) {
+      assert.ok(codes(s).includes('unrecorded-change'), `${line}: ${codes(s).join()}`);
+      assert.equal(s.phases.document.approved, false, line);
+      assert.equal(s.phases.document.reopened, false, line);
+    }
+  }
+});
+
+test('a file where a folder of the document\'s path should be', () => {
+  const r = makeRepo();
+  r.write(CONFIG, '{}');
+  r.write('drafts', 'no folder\n');
+  r.commit('a file');
+  assert.deepEqual(codes(askDocument(r)), ['artifact-missing']);
+  assert.deepEqual(codes(askReviewer(r)), ['artifact-missing']);
+});
+
 // The scripts read a committed link as its target's path, and the working tree as the target.
 test('a document that is a link', () => {
   const r = makeRepo();
