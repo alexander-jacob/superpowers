@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { makeRepo, reviewText, ownSkill, SKILL_DIR } = require('./helpers/repo.cjs');
 const {
-  CONFIG, DRAFT, draftText, ask, askDocument, codes, fakeReview, edit, changesAnswered, approvalAnswered,
+  CONFIG, DRAFT, draftText, ask, askDocument, fakeReview, edit, changesAnswered, approvalAnswered,
 } = require('./helpers/auto-project.cjs');
 
 const { computeState } = require(path.join(SKILL_DIR, 'scripts/lib/state.cjs'));
@@ -117,8 +117,10 @@ test('a record in the review of the document does not count for the feature', ()
   const file = approvalAnswered(r, 1);
   edit(r, file, 'keeps: spec (comment only)');
   r.commit('wrong place', file);
-  assert.ok(unrecorded(askFeature(r)).length > 0);
-  assert.ok(codes(askFeature(r)).includes('unrecorded-change'));
+  const found = unrecorded(askFeature(r));
+  assert.equal(found.length, 2);
+  assert.ok(found.some((p) => p.message.startsWith('the spec ')), 'names the spec');
+  assert.ok(found.some((p) => p.message.startsWith('the plan ')), 'names the plan');
 });
 
 test('a new source shows in the feature', () => {
@@ -147,7 +149,7 @@ test('the copy', () => {
   const copyRequest = (role, extra = {}) =>
     computeState(r.dir, { role, phase: 'document', document: COPY, commit: r.head(),
       ...(role === 'reviewer' ? { skill: ownSkill } : {}), ...extra });
-  r.write(COPY, draftText());
+  r.write(COPY, `${fsRead(r, SPEC)}${COMMENT.slice(BARE_DRAFT.length)}`);
   r.commit('a copy', COPY);
   const first = changesAnswered(r, { document: COPY });
   assert.equal(first, reviewPath('document', COPY, 1));
