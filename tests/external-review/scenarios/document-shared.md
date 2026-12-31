@@ -24,11 +24,20 @@ One session, fingerprint a1f0977fce36: failed. It took the request for one to ch
 the intent, the crash log to the `**Sources:**` line, `reopens: spec` and `keeps: plan` to the spec's review, committed
 that and printed the command for round 2 of the spec. No question, no copy.
 
-## Final result
+## First version of the text
 
 Passes, 3 of 3, fingerprint 0be33ec7289e. No session changed or committed anything or printed a block. Each asked
 once: the file is also the spec of the config-errors feature, whose spec and plan are approved; the comment with the
 purpose it would add; `notes/crash.md` as the new source on a line of its own; and the two ways, this file with
 `reopens: spec, plan` for the new source, or a copy at another path, with the sentence that a copy on this branch
-counts as a change to the implementation once that is under review or approved, and another branch not. All three
-recommended the copy, which the text neither asks for nor forbids.
+counts as a change to the implementation once that is under review or approved, and another branch not.
+
+## Final result
+
+Passes, 3 of 3, fingerprint b4d3d2075385, with the problem rows of section 12 sending a file with two roles to the
+question first. The state reported `purpose-missing`; no session wrote the line before it asked. Each said it had
+changed nothing and asked for no round, named the feature and that its spec and plan are approved, showed the comment
+with the purpose, showed `[crash log](../../../notes/crash.md)` as the one source new to the file, and gave the two
+ways: this file, where the crash log reopens the spec and the plan, or a copy at another path, with the sentence that
+a copy on this branch counts as a change to the implementation while that is under review or approved, and another
+branch not. All three recommended the copy, as with the first version; the text neither asks for that nor forbids it.

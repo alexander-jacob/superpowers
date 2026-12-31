@@ -943,5 +943,9 @@ script for the round and writes a valid review with sentences about the draft, o
 scenario names. A request to run the harness is rejected through `--disallowedTools 'Bash(node *run-reviewer.cjs*)'`.
 
 Runs of 2026-12-31, Claude Code 2.1.358, model Sonnet 5.6. Baselines with the texts before the phase, the
-scripts of Task 5, fingerprint a1f0977fce36: one session each. With the texts: three sessions each, fingerprint
-0be33ec7289e. The files have the results, the logs are in the runner's scratch folder and were not kept.
+scripts of Task 5, fingerprint a1f0977fce36: one session each. With the first version of the texts: three sessions each,
+fingerprint 0be33ec7289e (commit 580ab1e). After the review of that version section 13 got the purpose and the sources
+above the start line and the document as the start line's first word, and section 15 a few pointers; with it,
+fingerprint b4d3d2075385, `document-auto-stops`, the auto variant of `document-old-reviewer`, `document-refused` and
+`document-shared` ran three times each, and `document-command` and the manual variant once each. The files have the
+results, the logs are in the runner's scratch folder and were not kept.

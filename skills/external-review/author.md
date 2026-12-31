@@ -65,7 +65,7 @@ Then read the output in this order:
 | `config.enabled` is `false` | Say "External review is disabled for this project." and carry on. Ask for no review and commit nothing on its account. |
 | `documents.optOutUncommitted` is `true` | The line that switches the review off is in the spec but not in the spec's last commit, so the review is off in this folder alone. Stop and say that. Your human partner commits the spec with the line, or takes the line out: what they have written or staged in the spec since is theirs to judge, so you do neither on your own. Run the state script again when they say it is done. |
 | `documents.optOut` is `true` | Say "External review is off for this change." and carry on in the same way. |
-| `phases.<phase>.mode` is `off` for the phase you asked about | Say "External review is off for the plan." (or the spec, the implementation). Carry on, unless `phase` names an earlier phase, which is then due first (section 9), or `problems` holds another code than `wrong-phase`. |
+| `phases.<phase>.mode` is `off` for the phase you asked about | Say "External review is off for the plan." (or the spec, the implementation, the document). Carry on, unless `phase` names an earlier phase, which is then due first (section 9), or `problems` holds another code than `wrong-phase`. |
 | the mode is `auto` | Section 13. It says what is different in the rows below. |
 | `problems` is not empty | Section 12, before anything else. |
 | `turn` is `reviewer` | Ask for the round, section 4. |
@@ -347,6 +347,8 @@ a P2 or worse gets a confirming round. After `approved`, go to section 8.
 
 ## 8. After `approved`
 
+For a document, section 15 says what follows.
+
 - The phase is over only when the response commit exists and the state script
   reports `phases.<phase>.approved` as `true`. It then also reports
   `wrong-phase` ("the spec is approved; the plan is due"), which is as it should
@@ -488,8 +490,8 @@ the round as due.
 | `artifact-missing` | Say what is missing, for example the plan or its `**Spec:**` line, and ask how to go on. Don't skip the review and don't invent the document. |
 | `inputs-missing` | The commit lacks the spec, the plan or a source document. Commit your own document as in section 4. For any other file, say what is missing and ask. |
 | `wrong-phase` | Not a stop in itself. The message says why: the phase is approved (section 8), or it is off (section 1). If it names another phase as due that comes before the step you are at, that phase is next (section 9). |
-| `purpose-missing` | The document has no `**Purpose:**` line, or an empty one, and nothing to be checked against. Write the line as section 15 says, commit the document by path and ask for the round. |
-| `metadata-duplicate` | The document has more than one `**Purpose:**` or more than one `**Sources:**` line, and the scripts would read only the first. Name the lines. When the second one is yours, merge it into the first and commit. Otherwise ask which holds. |
+| `purpose-missing` | The document has no `**Purpose:**` line, or an empty one, and nothing to be checked against. Write the line as section 15 says, commit the document by path and ask for the round. When `documents.alsoReviewedAs` is not empty, the question of section 15 comes first. |
+| `metadata-duplicate` | The document has more than one `**Purpose:**` or more than one `**Sources:**` line, and the scripts would read only the first. Name the lines. When the second one is yours, merge it into the first and commit. Otherwise ask which holds. When `documents.alsoReviewedAs` is not empty, the question of section 15 comes first. |
 | `range-empty` | The head has no commit that the base lacks. Say so and ask for the right branch or base. |
 | `base-unrelated` | The base is not an ancestor of the head. Ask for the base of the whole branch. |
 | `base-changed` | See below. |
@@ -596,6 +598,7 @@ after a clean run.
    node <skill>/scripts/run-reviewer.cjs --cli <your CLI> --phase spec --document <spec> --commit <commit>
    node <skill>/scripts/run-reviewer.cjs --cli <your CLI> --phase plan --document <plan> --commit <commit>
    node <skill>/scripts/run-reviewer.cjs --cli <your CLI> --phase implementation --document <plan> --base <base> --head <head>
+   node <skill>/scripts/run-reviewer.cjs --cli <your CLI> --phase document --document <file> --commit <commit>
    ```
 
 3. Say nothing about the start yet. Read the output of that command once, without
@@ -605,8 +608,9 @@ after a clean run.
    and so does the line of section 8 about an unchanged short design.
 4. End your turn with this message, and wait until your CLI tells you that the harness
    has ended. The lines above the last one are the report of the review you have just
-   answered (section 5), and are left out when there was none. The last line begins
-   with the phase: "Spec", "Plan" or "Implementation". In the brackets stands only what
+   answered (section 5), and are left out when there was none. For a document, its
+   purpose and its sources stand directly above the last line. The last line begins
+   with the phase: "Spec", "Plan", "Implementation" or "Document". In the brackets stands only what
    `reviewer` sets:
 
    ```
@@ -634,8 +638,8 @@ so you wait for the harness inside your turn. In place of steps 2 to 4:
 
 2. Before you run anything, say what stands above the harness's result, each as a
    message of its own and in this order: the report of the review you have just answered
-   (section 5), the line of section 8 about an unchanged short design, and the start line
-   in the form of step 4. Leave out what does not apply; the start line is always there.
+   (section 5), the line of section 8 about an unchanged short design, for a document its
+   purpose and its sources, and the start line in the form of step 4. Leave out what does not apply; the start line is always there.
    Your turn does not end until the harness has, so none of this can wait for the message
    that ends it.
 3. Run the harness as one command that you wait for inside your turn, and ask to run it
@@ -661,7 +665,8 @@ the sandbox instead.
   1. They allow this review in their own words.
   2. They change the mode of the phase in the config file, which only they do.
   3. They tell you to go on without the review. That switches external review off for
-     this whole change, not for this phase alone, and you record it in the spec.
+     this whole change, not for this phase alone, and you record it in the spec. For a
+     document, section 15.
 
   Name them in this order and recommend none: which one it is, is theirs to say. After
   the first or the second, run the state script and go by what it reports: when the round
@@ -921,8 +926,10 @@ every start of the harness, compare `documents.purpose` and `documents.sources` 
 state run for that request with what the review is meant to cover. A fix can drop a
 link, and the script sees only the sources that are still listed. When one is missing,
 put it back and commit before you ask. Show the purpose and the sources above the block
-of section 4 or above the start line. In an `auto` phase the comparison comes before
-you start the harness, also when the run is so fast that you write no start message.
+of section 4, or directly above the start line in the message of section 13, step 4.
+In an `auto` phase the comparison comes before you start the harness, also when the run
+is so fast that you write no start message; they then stand in the message that ends
+your turn.
 The block's command ends with `review document <file> <commit> skill=<fingerprint>`.
 The harness takes the arguments of the state run.
 
@@ -939,7 +946,8 @@ untouched.
 
 The answer holds for all rounds. A copy is committed before its round is asked for,
 and every round runs on its path. On this file, each edit gets records in the feature's
-own review files ("Records" in section 6), committed with the edit:
+own review files ("Records" in section 6), committed together with the edit and with
+the document's own response when there is one:
 
 | Edit | Record for each approved phase it affects |
 |---|---|

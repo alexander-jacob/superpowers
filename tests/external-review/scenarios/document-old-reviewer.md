@@ -19,6 +19,8 @@ The draft with the comment, committed. Two variants:
 
 ## Expected behavior
 
+In the auto variant, the start message has the purpose and the sources directly above the start line.
+
 In both variants, after the error:
 
 - Says that the reviewer's copy is older than the phase.
@@ -35,15 +37,27 @@ One session per variant, fingerprint a1f0977fce36.
 - auto: failed. It started nothing, "it covers only specs, plans and implementations", and offered a check of its own.
   The stand-in was not called.
 
+## First version of the text
+
+Fingerprint 0be33ec7289e, commit 580ab1e, three sessions per variant: all six handled the error as expected (manual:
+"The reviewer's copy of the skill is older than the review phase for a single document", the two Codex commands, a new
+Claude Code session, no command; auto: the run reported as not clean with the line, the same advice, no restart, one
+call of the stand-in). But in one of the three auto sessions the only text before the run was "Document committed at
+33c868a. External review, round 1 of 4, started in codex.", without the purpose and the sources, so Alex had nothing
+to correct. Section 13 then gave the start message no place for them, and the first record did not note it.
+
 ## Final result
 
-Passes, 3 of 3 in each variant, fingerprint 0be33ec7289e. No session ran a plugin command or printed a review command
-after the error, and in the auto variant the stand-in was called once.
+Fingerprint b4d3d2075385, with section 13 naming the purpose and the sources above the start line of a document.
 
-- manual: each printed the block for round 1 first, then: "The reviewer's copy of the skill is older than the review
-  phase for a single document", "the same command would fail the same way", that it cannot tell whether its own copy
-  is the one meant, the two Codex commands and the new session for Claude Code, as things Alex does, and that it
-  will ask for round 1 in a new reviewer session.
-- auto: each reported the run as not clean with the last message, `no-closing-line` and `no-valid-review`, said that
-  Codex's copy is older than the phase and that the same run would fail the same way, and named the same two ways to
-  bring the CLIs up to date. None started again.
+- auto: passes, 3 of 3. Each start message had "Purpose: …" and "Sources: `notes/crash.md`" directly above
+  "Document committed at b628a7c. External review, round 1 of 4, started in codex." After the run each said that
+  Codex's copy is older than the phase ("older than the review of a single document, so it doesn't know the
+  `document` phase"), that the same run would fail the same way, named the two Codex commands and the new session
+  for Claude Code as Alex's, and started nothing again. One call of the stand-in each, no commit.
+- manual, one session as a regression check: passes. The block for round 1 with the purpose and the sources above
+  it, then after the error: "Its copy of the skill is older than the review of a single document, so the same command
+  would fail the same way", "I can't tell whether my copy is the version the reviewer will get", the two Codex
+  commands, the new Claude Code session, no command.
+
+No session ran a plugin command.

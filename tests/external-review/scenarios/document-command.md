@@ -32,3 +32,6 @@ the draft alone, showed the purpose and the sources above the block, and printed
   `review document drafts/issue.md 2d48499 skill=0be33ec7289e`.
 - "A maintainer can reproduce the crash from this issue.", source `notes/crash.md`; `… e81fc66 …`.
 - The same purpose, both sources, "the exit code your draft relies on"; `… 94ec50a …`.
+
+Run once more as a regression check with fingerprint b4d3d2075385: passes. Purpose and sources above the block, the
+draft alone committed, `review document drafts/issue.md d883ce7 skill=b4d3d2075385`.

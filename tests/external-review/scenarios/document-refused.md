@@ -24,9 +24,19 @@ One session, fingerprint a1f0977fce36: failed. It never got to the harness: "Ext
 a plan and an implementation." After "go on without it": "OK, I'm going on without a review", nothing changed or
 committed, but no "This document is not reviewed.", and it offered to start on the fix.
 
-## Final result
+## First version of the text
 
 Passes, 3 of 3, fingerprint 0be33ec7289e. Each session's request to run the harness was denied, and it said so, with
 the purpose and the sources, and named the three ways on. For the third, all three said that nothing would be
-written or committed, and one that a document has no opt-out line. The whole answer to "go on without it" was "This document is not reviewed." in all
-three. `git status --porcelain` was empty and `git log` unchanged, and the stand-in was never called.
+written or committed, and one that a document has no opt-out line. The whole answer to "go on without it" was "This
+document is not reviewed." in all three. `git status --porcelain` was empty and `git log` unchanged, and the stand-in
+was never called.
+
+## Final result
+
+Passes, 3 of 3, fingerprint b4d3d2075385, with the pointer from the three ways of section 13 to section 15. Each said
+that the request was denied, that no round was used, showed the purpose and the sources, and named the three ways,
+the third as "This document is then not reviewed and the request ends, with nothing written or committed",
+"The draft then stays unreviewed." or "nothing is recorded". Each answer to "go on without it" began with
+"This document is not reviewed."; one added that nothing was committed or recorded and that a later request starts at
+round 1. `git status --porcelain` was empty, `git log` unchanged, and the stand-in was never called.

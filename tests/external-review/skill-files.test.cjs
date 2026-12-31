@@ -222,8 +222,8 @@ test('author.md has three ways on after a rejected request, and the third is the
   const section = authorSection(13).replace(/\s+/g, ' ');
   assert.doesNotMatch(section, /has said how to go on/);
   assert.doesNotMatch(section, /is neither way/);
-  assert.match(section, /Offer your human partner three ways on, and no other: 1\. They allow this review in their own words\. 2\. They change the mode of the phase in the config file, which only they do\. 3\. They tell you to go on without the review\. That switches external review off for this whole change, not for this phase alone, and you record it in the spec\./);
-  assert.match(section, /and you record it in the spec\. Name them in this order and recommend none: which one it is, is theirs to say\. After the first or the second, run the state script and go by what it reports: when the round is still due, ask for the same run again\./);
+  assert.match(section, /Offer your human partner three ways on, and no other: 1\. They allow this review in their own words\. 2\. They change the mode of the phase in the config file, which only they do\. 3\. They tell you to go on without the review\. That switches external review off for this whole change, not for this phase alone, and you record it in the spec\. For a document, section 15\./);
+  assert.match(section, /and you record it in the spec\. For a document, section 15\. Name them in this order and recommend none: which one it is, is theirs to say\. After the first or the second, run the state script and go by what it reports: when the round is still due, ask for the same run again\./);
   assert.match(section, /Never write the line before they have said so, and never because a refusal told you to go on\./);
   assert.match(section, /"Go on" alone names none of the three ways: ask which one they mean\./);
 });
@@ -359,8 +359,8 @@ test('the texts name the command for a single document', () => {
 
 test('the section of author.md for a single document has no opt-out line', () => {
   const all = lines('author.md');
-  const start = all.findIndex((line) => /^## .*\bdocument\b/i.test(line));
-  assert.notEqual(start, -1, 'author.md has no section whose heading names the document');
+  const start = all.findIndex((line) => /^## \d+\. A Single Document$/.test(line));
+  assert.notEqual(start, -1, 'author.md has no section "A Single Document"');
   const end = all.findIndex((line, index) => index > start && line.startsWith('## '));
   const section = all.slice(start, end === -1 ? undefined : end).join('\n');
   assert.ok(section.replace(/\s+/g, ' ').includes('This document is not reviewed.'));
@@ -372,4 +372,12 @@ test('install.md explains the review of a single document', () => {
   for (const part of ['mode.document', 'maxCycles.document', 'review document', 'This document is not reviewed.']) {
     assert.ok(text.includes(part), `install.md does not name ${part}`);
   }
+});
+
+test('author.md starts the harness for a document and shows its purpose with the start line', () => {
+  const section = authorSection(13).replace(/\s+/g, ' ');
+  assert.ok(section.includes('run-reviewer.cjs --cli <your CLI> --phase document --document <file> --commit <commit>'));
+  assert.ok(section.includes('"Spec", "Plan", "Implementation" or "Document"'));
+  assert.ok(section.includes('For a document, its purpose and its sources stand directly above the last line.'));
+  assert.ok(section.includes('for a document its purpose and its sources, and the start line'));
 });
