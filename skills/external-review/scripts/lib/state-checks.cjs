@@ -3,7 +3,7 @@
 // Earlier reviews and their records are read as they are in HEAD, never from
 // the working tree. Whatever cannot be verified does not count as approved.
 
-const { FEATURE_PHASES } = require('./request.cjs');
+const { FEATURE_PHASES, DOCUMENT_PHASE } = require('./request.cjs');
 const { git, tryGit, resolveCommit } = require('./git.cjs');
 const { parseReview, validateReview } = require('./review-file.cjs');
 const { reviewPath, oldReviewName, listReviews, readAt } = require('./documents.cjs');
@@ -80,9 +80,12 @@ function commitOfLine(top, file, line) {
 
 // --- Review files and their records ---
 
-const readReview = (top, file) => {
+// The phase names a review may use: a review of a document knows only its own phase.
+const phaseNames = (phase) => (phase === DOCUMENT_PHASE ? [DOCUMENT_PHASE] : FEATURE_PHASES);
+
+const readReview = (top, file, phase) => {
   const text = readAt(top, 'HEAD', file);
-  return text === null ? null : parseReview(text);
+  return text === null ? null : parseReview(text, phaseNames(phase));
 };
 
 // Every review file of the feature, by phase and document, oldest round first.
@@ -108,10 +111,10 @@ const NEW_BASE = /^reopens: implementation \(new base ([0-9a-f]{7,40})\)$/i;
 // a reason is a fault of the response and no record.
 function readRecords(top, reviews) {
   const records = [];
-  for (const { path: file, document } of reviews.filter((review) => review.answeredInHead)) {
+  for (const { path: file, phase, document } of reviews.filter((review) => review.answeredInHead)) {
     const text = readAt(top, 'HEAD', file);
     const lines = text.split('\n');
-    for (const { kind, phases, reason, line } of parseReview(text).response.records) {
+    for (const { kind, phases, reason, line } of parseReview(text, phaseNames(phase)).response.records) {
       if (kind === 'keeps' && reason === '') continue;
       const newBase = NEW_BASE.exec(lines[line - 1].trimEnd())?.[1] ?? null;
       records.push({ kind, phases, document, file, newBase, commit: commitOfLine(top, file, line) });
@@ -142,7 +145,7 @@ function lostBase(top, { id, file, commit }) {
 function fixedBaseOf(top, reviews, records) {
   const named = (id, file) => ({ id, file, commit: namedCommit(top, id), unsettled: null });
   const firstBase = ({ path: file }) => {
-    const { header } = readReview(top, file);
+    const { header } = readReview(top, file, 'implementation');
     const useless = header?.base === undefined ? null : ownRangeFault(top, header);
     if (!useless) return named(header?.base ?? '(unreadable)', file);
     const unsettled = `no base is fixed, because ${file} covers nothing: ${useless}; `
@@ -176,8 +179,8 @@ function lostOwnBase(top, file, header) {
 // Why the committed review does not approve its phase, or null when it does.
 function approvalFault(top, phase, documents, { round, path: file, document }, fixedBase) {
   const fault = (code, why) => ({ code, message: `${file} does not approve the ${phase}: ${why}` });
-  const parsed = readReview(top, file);
-  const previous = round > 1 ? readReview(top, reviewPath(phase, document, round - 1)) : null;
+  const parsed = readReview(top, file, phase);
+  const previous = round > 1 ? readReview(top, reviewPath(phase, document, round - 1), phase) : null;
   const errors = validateReview(parsed, { phase, round }, previous, () => true);
   if (errors.length > 0) return fault('approval-invalid', errors.join('; '));
 
@@ -260,7 +263,7 @@ function assessPhase(top, phase, documents, reviews, records, fixedBase) {
   const last = reviews.filter((review) => review.answeredInHead).at(-1);
   if (!last) return open;
   // A header that cannot be read may have said "approved": that is a fault.
-  const { header } = readReview(top, last.path);
+  const { header } = readReview(top, last.path, phase);
   if (header && header.verdict !== 'approved') return open;
   const fault = approvalFault(top, phase, documents, last, fixedBase)
     ?? unrecordedChange(top, phase, documents, last, records);
@@ -282,6 +285,15 @@ function assessApprovals(top, documents, reviews) {
   const phases = Object.fromEntries(FEATURE_PHASES.map((phase) =>
     [phase, assessPhase(top, phase, documents, reviewsOf(phase), about(phase), fixedBase)]));
   return { phases, fixedBase };
+}
+
+// The approval of a single document: { approved, reopened, fault }. Its records are those of
+// one file, the latest review that is answered in HEAD. A line appended to the response of an
+// earlier round is no record, whenever it was committed.
+function assessDocument(top, documents, reviews) {
+  const latest = reviews.filter((review) => review.answeredInHead).slice(-1);
+  const records = readRecords(top, latest).filter(({ phases }) => phases.includes(DOCUMENT_PHASE));
+  return assessPhase(top, DOCUMENT_PHASE, documents, reviews, records, null);
 }
 
 // --- The request ---
@@ -345,6 +357,6 @@ function requestFault(top, asked, ids, documents, fixedBase, review) {
 }
 
 module.exports = {
-  namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, requestFault,
-  firstCommit, commitOfLine,
+  namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, assessDocument, requestFault,
+  firstCommit, commitOfLine, phaseNames,
 };

@@ -83,6 +83,23 @@ function repoPath({ top, mainTop }, document) {
 
 // --- The start of the state ---
 
+// The documents of a request, before anything is read: those of a feature, and that of a
+// single document, which is reviewed apart from any feature.
+const openedFeature = (phase, file) => ({
+  spec: phase === 'spec' ? file : null,
+  plan: phase === 'spec' ? null : file,
+  plans: [],
+  sources: [],
+  optOut: false,
+  optOutUncommitted: false,
+  inHead: { spec: false, plan: false },
+  commitBeforeExecution: false,
+});
+
+const openedDocument = (file) => ({
+  document: file, purpose: null, sources: [], alsoReviewedAs: [], inHead: { document: false },
+});
+
 // The state before anything but the request is known. When `refused` is true, it is
 // also the final one. `failure` is the error of a repository where HEAD leads to no commit,
 // or null. Only the author gets it: a reviewer run can be the cause, and completeState()
@@ -106,16 +123,7 @@ function openRequest(cwd, request, own) {
       base: fullId(request.base),
       head: fullId(request.head),
     },
-    documents: {
-      spec: request.phase === 'spec' ? file : null,
-      plan: request.phase === 'spec' ? null : file,
-      plans: [],
-      sources: [],
-      optOut: false,
-      optOutUncommitted: false,
-      inHead: { spec: false, plan: false },
-      commitBeforeExecution: false,
-    },
+    documents: request.phase === DOCUMENT_PHASE ? openedDocument(file) : openedFeature(request.phase, file),
     phases: {},
     phase: null,
     round: null,

@@ -22,8 +22,21 @@ const SPEC = 'docs/superpowers/specs/2026-12-22-foo-design.md';
 const PLAN = 'docs/superpowers/plans/2026-12-23-foo.md';
 const PLAN_TEXT = '# Plan\n\n**Spec:** [spec](../specs/2026-12-22-foo-design.md)\n';
 
+const DRAFT = 'drafts/issue.md';
+
 const codes = (state) => state.problems.map((problem) => problem.code);
 const specReviewPath = (round) => reviewPath('spec', SPEC, round);
+const documentReviewPath = (round) => reviewPath('document', DRAFT, round);
+
+// A draft of an issue, with its purpose and its sources in the comment that the author adds.
+// `sources` are paths as the draft links them. Without both there is no comment.
+function draftText({ purpose = 'A maintainer can reproduce the crash.', sources = [] } = {}) {
+  const lines = [];
+  if (purpose !== null) lines.push(`**Purpose:** ${purpose}`);
+  if (sources.length > 0) lines.push(`**Sources:** ${sources.map((source) => `[${source}](${source})`).join(' ')}`);
+  const comment = lines.length === 0 ? '' : `\n<!-- external-review\n${lines.join('\n')}\n-->\n`;
+  return `# The app crashes on start\n\nIt crashes.\n${comment}`;
+}
 
 // A repository with a README, the config, the spec and the given plans, committed.
 function autoProject({ config = {}, plans = [], spec = '# Foo\n' } = {}) {
@@ -40,6 +53,7 @@ const ask = (r, phase, document, extra = {}) =>
   computeState(r.dir, { role: 'author', phase, document, ...extra });
 const askSpec = (r, extra) => ask(r, 'spec', SPEC, { commit: r.head(), ...extra });
 const askPlan = (r, extra) => ask(r, 'plan', PLAN, { commit: r.head(), ...extra });
+const askDocument = (r, extra) => ask(r, 'document', DRAFT, { commit: r.head(), ...extra });
 
 // The author's side of a round of the spec: one row per finding, and a commit of the
 // review together with an edit of the spec.
@@ -60,4 +74,5 @@ function run(r, fake, extra = {}, options = {}) {
 
 module.exports = {
   SPEC, PLAN, CONFIG, autoProject, ask, askSpec, askPlan, codes, specReviewPath, answer, run,
+  DRAFT, draftText, askDocument, documentReviewPath,
 };

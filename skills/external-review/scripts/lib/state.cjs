@@ -1,5 +1,6 @@
 'use strict';
-// Whose turn it is in a feature's external review, and what stands in the way.
+// Whose turn it is in the external review of a feature or of a single document, and what
+// stands in the way.
 // All paths in the result are relative to the top of the working tree, with "/".
 
 const fs = require('node:fs');
@@ -34,16 +35,17 @@ function faultOf(check) {
 }
 
 const { resolveCommit } = require('./git.cjs');
-const { FEATURE_PHASES, loadConfig, effectiveMode, reviewerFor, configEdits } = require('./config.cjs');
+const { FEATURE_PHASES, DOCUMENT_PHASE, loadConfig, effectiveMode, reviewerFor, configEdits } = require('./config.cjs');
 const { isAnswered, parseReview, validateReview } = require('./review-file.cjs');
 const {
-  reviewPath, nameFault, isSpecialFile, readAt, specOfPlan, unreadSpecLink, sourcesOfSpec, hasOptOut, plansOfSpec,
+  reviewPath, nameFault, listReviews, isSpecialFile, readAt, specOfPlan, unreadSpecLink, sourcesOfSpec, hasOptOut,
+  plansOfSpec, PURPOSE_PREFIX, purposeOf, duplicatedMetadata,
 } = require('./documents.cjs');
 const { RequestError, outside, relativeTo, openRequest } = require('./request.cjs');
 const { liveLock } = require('./lock.cjs');
 const { changedInputs, uncommittedInputs, missingInputs } = require('./inputs.cjs');
 const {
-  namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, requestFault,
+  namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, assessDocument, requestFault, phaseNames,
 } = require('./state-checks.cjs');
 
 // --- Documents ---
@@ -135,7 +137,7 @@ function readPending(top, request, documents, fixedBase, { phase, document, roun
   const working = readWorking(top, file);
   const committed = working === null ? readAt(top, 'HEAD', file) : null;
   const text = working ?? committed ?? '';
-  const parsed = parseReview(text);
+  const parsed = parseReview(text, phaseNames(phase));
   const { header } = parsed;
   const asked = phase === request.phase ? request : {};
   const expected = {
@@ -145,7 +147,7 @@ function readPending(top, request, documents, fixedBase, { phase, document, roun
     base: asked.base ?? fixedBase?.commit ?? fixedBase?.id ?? header?.base,
   };
   const earlier = round > 1 ? readAt(top, 'HEAD', reviewPath(phase, document, round - 1)) : null;
-  const previous = earlier === null ? null : parseReview(earlier);
+  const previous = earlier === null ? null : parseReview(earlier, phaseNames(phase));
   const errors = validateReview(parsed, expected, previous, sameCommit(top));
   const ownBaseCounts = phase === 'implementation' && fixedBase === null && header?.base !== undefined
     && sameCommit(top)(header.base, expected.base);
@@ -167,10 +169,16 @@ function readPending(top, request, documents, fixedBase, { phase, document, roun
   return { review, stale, lostBase, read: committed === null ? { file, text: working } : null };
 }
 
+// The document that a phase reviews.
+function documentOf(documents, phase) {
+  if (phase === DOCUMENT_PHASE) return documents.document;
+  return phase === 'spec' ? documents.spec : documents.plan;
+}
+
 // The rounds of one phase of one document: the answered review files, oldest
 // first, and the review of the round after them, if its file exists.
 function readRounds(top, request, documents, reviews, fixedBase, phase) {
-  const document = phase === 'spec' ? documents.spec : documents.plan;
+  const document = documentOf(documents, phase);
   const files = reviews.filter((file) => file.phase === phase && file.document === document);
   const answered = files.filter((file) => file.answeredInHead);
   const round = answered.length + 1;
@@ -201,6 +209,20 @@ function describePhase(config, request, phase) {
 }
 
 const isDue = ({ mode, approved }) => mode !== 'off' && !approved;
+
+// What the rounds and the approval of a phase say about it.
+function countRounds(info, { answered, review }, { approved, reopened }) {
+  info.used = answered.length + (review?.valid ? 1 : 0);
+  info.left = info.max - info.used;
+  Object.assign(info, { approved, reopened });
+}
+
+// The first thing wrong with the commits of the request. The author asks for no round of a
+// phase that is off or approved.
+function faultOfRequest(top, request, state, documents, fixedBase, review) {
+  const asks = request.role === 'reviewer' || isDue(state.phases[request.phase]);
+  return asks ? requestFault(top, request, state.request, documents, fixedBase, review) : null;
+}
 
 // Whose turn it is in the phase under review. Without a document, as for the
 // plan after a request for the spec, only the phase itself is known.
@@ -393,13 +415,18 @@ function fillState({ roots, file, state, report, pending }, request) {
 
   // Config. An invalid one says nothing about the phases, not even "off".
   const loaded = loadConfig(top);
-  state.config = describeConfig(top, loaded, FEATURE_PHASES);
+  const isDocument = request.phase === DOCUMENT_PHASE;
+  state.config = describeConfig(top, loaded, isDocument ? [DOCUMENT_PHASE] : FEATURE_PHASES);
   if (loaded.status === 'invalid') {
     report('config-invalid', `${state.config.path}: ${loaded.errors.join('; ')}`);
   }
   if (loaded.status !== 'ok') return;
   const { config } = loaded;
   if (request.cli !== undefined) state.reviewer = reviewerFor(config, request.cli);
+  if (isDocument) {
+    fillDocumentState({ roots, file, state, report, pending }, request, config);
+    return;
+  }
 
   // Modes. With every phase off no document is needed, so none can be missing.
   for (const phase of FEATURE_PHASES) state.phases[phase] = describePhase(config, request, phase);
@@ -439,21 +466,12 @@ function fillState({ roots, file, state, report, pending }, request) {
   for (const phase of FEATURE_PHASES) {
     rounds[phase] = readRounds(top, request, documents, reviews, approvals.fixedBase, phase);
     if (rounds[phase].read !== null) pending.push(rounds[phase].read);
-    const info = state.phases[phase];
-    info.used = rounds[phase].answered.length + (rounds[phase].review?.valid ? 1 : 0);
-    info.left = info.max - info.used;
-    info.approved = approvals.phases[phase].approved;
-    info.reopened = approvals.phases[phase].reopened;
+    countRounds(state.phases[phase], rounds[phase], approvals.phases[phase]);
   }
 
-  // The commits of the request. The author asks for no round of a phase that is
-  // off or approved.
-  const isReviewer = request.role === 'reviewer';
-  const wanted = isDue(state.phases[request.phase]);
+  // The commits of the request.
   const { review, lostBase } = rounds[request.phase];
-  const fault = isReviewer || wanted
-    ? requestFault(top, request, state.request, documents, approvals.fixedBase ?? lostBase, review)
-    : null;
+  const fault = faultOfRequest(top, request, state, documents, approvals.fixedBase ?? lostBase, review);
 
   // Nothing to review.
   if (missing.length > 0) {
@@ -462,25 +480,81 @@ function fillState({ roots, file, state, report, pending }, request) {
     return;
   }
 
-  // What stops both sides, whatever is requested.
+  const failed = FEATURE_PHASES.filter((phase) => state.phases[phase].mode !== 'off')
+    .map((phase) => approvals.phases[phase].fault);
+  settleTurn(top, state, request, report, { reviews, failed, fault, rounds, chain: FEATURE_PHASES });
+}
+
+// The state of a single document. It has one phase of its own, and nothing it has makes a
+// phase of a feature due. The opt-out line of a spec means nothing here.
+function fillDocumentState({ roots, file, state, report, pending }, request, config) {
+  const { top } = roots;
+  state.phases = { [DOCUMENT_PHASE]: describePhase(config, request, DOCUMENT_PHASE) };
+  if (state.phases[DOCUMENT_PHASE].mode === 'off') return;
+
+  // The name comes first: a document that is not there cannot have reviews either.
+  const badName = nameFault(file);
+  if (badName) throw new RequestError(badName);
+
+  const text = readWorking(top, file);
+  const documents = {
+    document: file,
+    purpose: text === null ? null : purposeOf(text),
+    sources: text === null ? [] : sourcesOfSpec(text, file),
+    alsoReviewedAs: [],
+    inHead: { document: readAt(top, 'HEAD', file) !== null },
+  };
+  state.documents = documents;
+  if (text === null) {
+    report('artifact-missing', `the document ${file} is not in this working tree`);
+    return;
+  }
+
+  // Rounds and approval.
+  const reviews = listReviews(top, DOCUMENT_PHASE, file)
+    .map((review) => ({ ...review, phase: DOCUMENT_PHASE, document: file }));
+  const rounds = { [DOCUMENT_PHASE]: readRounds(top, request, documents, reviews, null, DOCUMENT_PHASE) };
+  const { read, review } = rounds[DOCUMENT_PHASE];
+  if (read !== null) pending.push(read);
+  const approval = assessDocument(top, documents, reviews);
+  countRounds(state.phases[DOCUMENT_PHASE], rounds[DOCUMENT_PHASE], approval);
+
+  // What the review is measured by.
+  if (documents.purpose === null) {
+    report('purpose-missing', `the document ${file} has no "${PURPOSE_PREFIX}" line, or an empty one`);
+  }
+  const duplicated = duplicatedMetadata(text);
+  if (duplicated.length > 0) {
+    report('metadata-duplicate',
+      `the document ${file} has more than one line that starts with ${duplicated.join(' and ')}`);
+  }
+
+  const fault = faultOfRequest(top, request, state, documents, null, review);
+  settleTurn(top, state, request, report, {
+    reviews, failed: [approval.fault], fault, rounds, chain: [DOCUMENT_PHASE],
+  });
+}
+
+// What stops both sides, whatever is requested: an answered review with uncommitted changes,
+// the `failed` approvals and the fault of the request. Then the phase under review, the first
+// due one of the `chain`, whose turn it is there, and what stops this side.
+function settleTurn(top, state, request, report, { reviews, failed, fault, rounds, chain }) {
   const dirty = reviews.filter((review) => review.answeredInHead && review.dirty);
   if (dirty.length > 0) {
     report('earlier-review-dirty', `uncommitted changes in answered reviews: ${dirty.map((r) => r.path).join(', ')}`);
   }
-  for (const phase of FEATURE_PHASES) {
-    const failed = approvals.phases[phase].fault;
-    if (failed && state.phases[phase].mode !== 'off') report(failed.code, failed.message);
+  for (const approvalFault of failed) {
+    if (approvalFault) report(approvalFault.code, approvalFault.message);
   }
   if (fault) report(fault.code, fault.message);
 
-  // The phase under review, whose turn it is there, and what stops this side.
-  const due = FEATURE_PHASES.find((phase) => isDue(state.phases[phase]));
+  const due = chain.find((phase) => isDue(state.phases[phase]));
   if (due !== undefined) takeTurn(state, due, rounds[due]);
-  if (isReviewer) {
+  if (request.role === 'reviewer') {
     if (!fault) checkPlace(top, state, request.phase, report);
     return;
   }
-  if (!wanted) reportWrongPhase(state, request.phase, report);
+  if (!isDue(state.phases[request.phase])) reportWrongPhase(state, request.phase, report);
   if (due === undefined) return;
   checkReview(top, state, rounds[due].stale, request.commitsOnly, report);
   checkCap(state, report);

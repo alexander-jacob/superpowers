@@ -1,8 +1,8 @@
 'use strict';
-// Prints the state of a feature's external review as JSON.
-// usage: node state.cjs --role <role> --phase <phase> --document <path> [--commit <id>]
-//   [--base <id> --head <id>] [--skill=<fingerprint>] [--cli claude|codex] [--extra-rounds <n>]
-//   [--commits-only] [-C <dir>]
+// Prints the state of the external review of a feature or of a single document as JSON.
+// usage: node state.cjs --role <role> --phase spec|plan|implementation|document
+//   --document <path> [--commit <id>] [--base <id> --head <id>] [--skill=<fingerprint>]
+//   [--cli claude|codex] [--extra-rounds <n>] [--commits-only] [-C <dir>]
 // --skill is for the reviewer: the value after "skill=" in the command, attached with "=" so
 // that a malformed one, which may start with "-", is reported and not taken for an option.
 
