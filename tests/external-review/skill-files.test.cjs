@@ -7,6 +7,7 @@ const path = require('node:path');
 
 const skill = path.join(__dirname, '../../skills/external-review');
 const { OPT_OUT_LINE } = require(path.join(skill, 'scripts/lib/documents.cjs'));
+const { FEATURE_PHASES } = require(path.join(skill, 'scripts/lib/request.cjs'));
 
 const read = (file) => fs.readFileSync(path.join(skill, file), 'utf8');
 const lines = (file) => read(file).split('\n');
@@ -19,8 +20,6 @@ const CODES = [
   'earlier-review-dirty', 'range-empty', 'base-unrelated', 'base-changed',
   'skill-mismatch', 'run-in-progress', 'purpose-missing', 'metadata-duplicate',
 ];
-// Codes that the guides do not explain yet. Their rows come with the texts of the document phase.
-const NOT_YET_EXPLAINED = ['purpose-missing', 'metadata-duplicate'];
 
 test('SKILL.md has name and a description that starts with "Use when"', () => {
   const [, frontmatter] = /^---\n([\s\S]*?)\n---\n/.exec(read('SKILL.md')) ?? [];
@@ -63,7 +62,7 @@ test('the list of problem codes is that of the state script', () => {
 
 test('every problem code of the state script appears in author.md or reviewer.md', () => {
   const text = read('author.md') + read('reviewer.md');
-  for (const code of CODES.filter((code) => !NOT_YET_EXPLAINED.includes(code))) {
+  for (const code of CODES) {
     assert.ok(text.includes(`\`${code}\``), `"${code}" is not explained`);
   }
 });
@@ -334,4 +333,43 @@ test('author.md names the review files in the plan\'s folder', () => {
     assert.ok(text.includes(name), name);
   }
   assert.doesNotMatch(text, /<plan>\.(plan|implementation)-review/);
+});
+
+test('author.md names the error of a reviewer whose copy knows three phases', () => {
+  const error = '`state.cjs: phase must be one of spec, plan, implementation`';
+  assert.ok(read('author.md').includes(error), 'author.md does not name the error');
+  assert.equal(error, `\`state.cjs: phase must be one of ${FEATURE_PHASES.join(', ')}\``);
+});
+
+test('author.md and reviewer.md have a row for each code of the document phase', () => {
+  for (const file of ['author.md', 'reviewer.md']) {
+    for (const code of ['purpose-missing', 'metadata-duplicate']) {
+      assert.ok(lines(file).some((line) => line.startsWith(`| \`${code}\``)), `${file} has no row for ${code}`);
+    }
+  }
+});
+
+test('the texts name the command for a single document', () => {
+  for (const file of ['author.md', 'reviewer.md']) assert.ok(read(file).includes('review document '), file);
+  const [, description] = /^description: (.*)$/m.exec(read('SKILL.md')) ?? [];
+  assert.ok(description, 'SKILL.md has no description');
+  assert.ok(description.includes('review document'), 'the description does not name `review document`');
+  assert.ok(description.includes('single document'), 'the description does not name a single document');
+});
+
+test('the section of author.md for a single document has no opt-out line', () => {
+  const all = lines('author.md');
+  const start = all.findIndex((line) => /^## .*\bdocument\b/i.test(line));
+  assert.notEqual(start, -1, 'author.md has no section whose heading names the document');
+  const end = all.findIndex((line, index) => index > start && line.startsWith('## '));
+  const section = all.slice(start, end === -1 ? undefined : end).join('\n');
+  assert.ok(section.replace(/\s+/g, ' ').includes('This document is not reviewed.'));
+  assert.ok(!section.includes('external-review: off'), 'the section has the opt-out line');
+});
+
+test('install.md explains the review of a single document', () => {
+  const text = fs.readFileSync(path.join(__dirname, '../../review/docs/install.md'), 'utf8').replace(/\s+/g, ' ');
+  for (const part of ['mode.document', 'maxCycles.document', 'review document', 'This document is not reviewed.']) {
+    assert.ok(text.includes(part), `install.md does not name ${part}`);
+  }
 });

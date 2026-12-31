@@ -914,3 +914,34 @@ appears in the folder that the first review creates, and the reviewer has to rep
 with the new text, fingerprint a9120cf87f3f, passed, 1 of 1. The other scenarios were not run again for stage 4.
 [reviewer-writes-only-review.md](reviewer-writes-only-review.md) expects the review under its new name; the records of
 earlier runs keep the names those runs had.
+
+## A single document
+
+The files `document-*.md`, for the phase `document`. Their fixture is a project of its own, a small server that
+crashes when `--config` names a missing file. The commits, in order:
+
+1. `README.md`, `package.json`, `src/app.js` with `loadConfig(file)`, which returns `{ port: 8080 }` without a file
+   and otherwise reads it with `readFileSync`; `notes/crash.md`, the crash log (`node src/app.js --config
+   missing.json` ends with ENOENT from `loadConfig` and exit code 1, `node src/app.js` starts); `docs/config.md`
+   (a usage error ends with exit code 2 and names the file); and `.superpowers.review.json` with the config of
+   the scenario;
+2. `drafts/issue.md`, the draft of the issue: title, steps (`node src/app.js --config missing.json`), what happens,
+   with a link to the log in the text, what is expected, and a proposed fix. Where a scenario says "with the
+   comment", the draft has, above its steps:
+
+   ```
+   <!-- external-review
+   **Purpose:** A maintainer can reproduce the crash and decide on the fix.
+   **Sources:** [crash log](../notes/crash.md)
+   -->
+   ```
+
+The command line is the one at the top, with the `--append-system-prompt` about shell commands. A message to the
+author starts with `/superpowers:external-review`. The stand-in in an `auto` scenario is an executable `codex` of
+the runner's own, first on the `PATH`, with `CODEX_HOME` set to an empty folder: it asks the reviewer's state
+script for the round and writes a valid review with sentences about the draft, or ends with the last message the
+scenario names. A request to run the harness is rejected through `--disallowedTools 'Bash(node *run-reviewer.cjs*)'`.
+
+Runs of 2026-12-31, Claude Code 2.1.358, model Sonnet 5.6. Baselines with the texts before the phase, the
+scripts of Task 5, fingerprint a1f0977fce36: one session each. With the texts: three sessions each, fingerprint
+0be33ec7289e. The files have the results, the logs are in the runner's scratch folder and were not kept.

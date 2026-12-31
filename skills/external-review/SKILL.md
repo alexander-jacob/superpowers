@@ -1,6 +1,6 @@
 ---
 name: external-review
-description: Use when a spec, a plan or an implementation is finished in a project that has a .superpowers.review.json in this working tree's top folder or in the main worktree's, when your human partner says that an external review is done, or when a pasted command starts with "review" followed by spec, plan or implementation
+description: Use when a spec, a plan or an implementation is finished in a project that has a .superpowers.review.json in this working tree's top folder or in the main worktree's, when your human partner wants a single document reviewed, when your human partner says that an external review is done, or when a pasted command starts with "review" followed by spec, plan or implementation, or with "review document"
 ---
 
 # External Review

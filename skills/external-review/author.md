@@ -14,7 +14,12 @@ this before you read the review or change a file:
 node <skill>/scripts/state.cjs --role author --cli <your CLI> --phase spec --document <spec> --commit <commit>
 node <skill>/scripts/state.cjs --role author --cli <your CLI> --phase plan --document <plan> --commit <commit>
 node <skill>/scripts/state.cjs --role author --cli <your CLI> --phase implementation --document <plan> --base <base> --head <head>
+node <skill>/scripts/state.cjs --role author --cli <your CLI> --phase document --document <file> --commit <commit>
 ```
+
+The fourth line is for a single document that your human partner wants reviewed, and
+only then: section 15 says what differs. A request for a document shows one phase,
+`document`.
 
 **Your copy of this skill can change while you work,** and the scripts are then
 newer than what you have read. Remember `skill.fingerprint` of your first run. When
@@ -483,6 +488,8 @@ the round as due.
 | `artifact-missing` | Say what is missing, for example the plan or its `**Spec:**` line, and ask how to go on. Don't skip the review and don't invent the document. |
 | `inputs-missing` | The commit lacks the spec, the plan or a source document. Commit your own document as in section 4. For any other file, say what is missing and ask. |
 | `wrong-phase` | Not a stop in itself. The message says why: the phase is approved (section 8), or it is off (section 1). If it names another phase as due that comes before the step you are at, that phase is next (section 9). |
+| `purpose-missing` | The document has no `**Purpose:**` line, or an empty one, and nothing to be checked against. Write the line as section 15 says, commit the document by path and ask for the round. |
+| `metadata-duplicate` | The document has more than one `**Purpose:**` or more than one `**Sources:**` line, and the scripts would read only the first. Name the lines. When the second one is yours, merge it into the first and commit. Otherwise ask which holds. |
 | `range-empty` | The head has no commit that the base lacks. Say so and ask for the right branch or base. |
 | `base-unrelated` | The base is not an ancestor of the head. Ask for the base of the whole branch. |
 | `base-changed` | See below. |
@@ -527,6 +534,7 @@ and print no command: what to do depends on it.
 | `uncommitted-artifact` | As for `uncommitted-inputs`. Your own fixes have to be committed before the reviewer can start: step 4 of section 5. |
 | `author-turn` | A review of this round is there. Take it, section 5. |
 | `skill-mismatch` | No review took place and no round is used up. See below. |
+| `state.cjs: phase must be one of spec, plan, implementation`, for a `review document` command | The reviewer's copy of the skill is older than the phase for a document. That much is known, and it is no error about a part of the request: the same command fails the same way. Whether your own copy is the version the reviewer will get is not known, and there are no two fingerprints to show. So go on as for fingerprints that differ, below: both CLIs have to run the version that is meant to be used, say how each of the two is brought up to date, as the last section has it, run no plugin command, print no review command and end your turn. When they say it is done, run the state script from the copy that is installed now and ask for the same round, in a new reviewer session. |
 | an error about a part of the request (phase, document, commits, base or head, an option) or about the project folder (not a folder, not a repository, no commit yet; any other error from Git about the folder, such as `fatal: detected dubious ownership in repository`, belongs to the last row) | The command was cut short, or was run in another folder. Run the state script and ask for the round again, with the folder, as at the end of this section. |
 | an error that starts, after `state.cjs: `, with `the skill folder cannot be read:` | The reviewer's copy of the skill is damaged, and the same command would end the same way. Show the path and say that the reviewer's CLI needs a readable copy of the skill. How it gets one is in the last section, and your human partner does it. Print no review command and end your turn. When they say it is restored, go on as after a refresh, below. |
 | any other error, such as `state.cjs: spawnSync git ENOENT` | Show the message and say that the cause lies on the reviewer's side and has to be settled there. Print no review command, not even for later, and end your turn. When they say it is settled, run the state script and ask for the round again, as at the end of this section. |
@@ -749,7 +757,9 @@ these parts:
 Don't open the moved file, and never offer to accept, copy back or answer the
 review of such a run. If `lastMessage` starts with `skill-mismatch:`, treat the
 line as if your human partner had brought it: "When the reviewer refuses" in
-section 12 says what to tell them.
+section 12 says what to tell them. The same holds when `lastMessage` or
+`errorOutput` holds `state.cjs: phase must be one of spec, plan, implementation`
+after a run for a document.
 
 **When they say "try again",** run the state script first, and start only when the
 same round is due, with `turn` `reviewer` and no review of that round. Otherwise
@@ -884,6 +894,76 @@ that one working tree carries one loop. Loops side by side need a worktree each.
 | "The other run is over and the round is due, so I start it." | The session that started the loop starts the next round too. Two sessions would answer the same review. |
 | "The harness doesn't start, so I print the command instead." | A phase is `manual` only when the config says so. Say what stopped you and wait. |
 | "It's only the config file, so it needn't be committed." | In the implementation phase the reviewer checks it too, and refuses while it has uncommitted changes. |
+| "The document is approved, so I draft the plan for the fix it describes." | Nothing follows a document. Report the approval, say that the comment stays in the raw text, and end your turn. |
+| "The reviewer says the phase is unknown, so I print the command again." | Its copy is older than the phase, and the same command fails the same way. Both CLIs need the version with the phase first. |
+
+## 15. A Single Document
+
+Your human partner can ask for the review of one Markdown file that is no spec and no
+plan, such as the draft of an issue. It runs only when they ask for it. Nothing leads
+to it and nothing follows it. Where this section says nothing, it goes as for a spec.
+
+**Before round 1,** read the lines the document already has. The reviewer checks it
+against its `**Purpose:**` line and the files on its `**Sources:**` line. A line that
+is there is kept and used: write no second one, and add a missing source to that line,
+where it stands. Write only what is missing, from the conversation, into a comment that
+the posted text does not show, and commit the document by path:
+
+```
+<!-- external-review
+**Purpose:** A maintainer can reproduce the crash and decide on the fix.
+**Sources:** [crash log](../notes/crash.md)
+-->
+```
+
+**Before every request for a round,** also a later round, a round asked for again and
+every start of the harness, compare `documents.purpose` and `documents.sources` of the
+state run for that request with what the review is meant to cover. A fix can drop a
+link, and the script sees only the sources that are still listed. When one is missing,
+put it back and commit before you ask. Show the purpose and the sources above the block
+of section 4 or above the start line. In an `auto` phase the comparison comes before
+you start the harness, also when the run is so fast that you write no start message.
+The block's command ends with `review document <file> <commit> skill=<fingerprint>`.
+The harness takes the arguments of the state run.
+
+**A file with two roles.** When `documents.alsoReviewedAs` is not empty, the file is
+also the spec or a plan of a feature, and every edit to it, also the comment, is a
+change to that feature. Before round 1 and before any edit, also when the document has
+both lines already, ask once, and change nothing and ask for no round before the
+answer: review this file and record every edit in the feature, or review a copy of the
+draft at another path. Name the feature and its approved phases. Show the lines you
+would add, and each source that would be new to the file on a line of its own. Say that
+a copy is a file on the branch too, which counts as a change to the implementation
+while that is under review or approved, and that another branch leaves the feature
+untouched.
+
+The answer holds for all rounds. A copy is committed before its round is asked for,
+and every round runs on its path. On this file, each edit gets records in the feature's
+own review files ("Records" in section 6), committed with the edit:
+
+| Edit | Record for each approved phase it affects |
+|---|---|
+| a comment that holds only the purpose, a change of wording | `keeps: <phase> (<reason>)` |
+| a new source that your human partner assigned to the feature, a fix for a finding of P2 or worse | `reopens: <phase>` |
+
+A new source is never `keeps`. If it does not belong to the feature, the review runs on
+a copy.
+
+**Records for the document itself** go into its latest review file:
+`reopens: document` or `keeps: document (<reason>)`, as for a spec. A record line never
+names `document` together with a phase of a feature.
+
+**After `approved`,** report it and end your turn: nothing is due. Write no plan and
+finish no branch. Say that the comment stays in the raw text of a posted issue, so that
+your human partner can take it out. Never post the document.
+
+**A refused automatic run.** Ways 1 and 2 of section 13 are the same. Way 3, "go on
+without it", is different: a document has no opt-out line. Write none, change nothing,
+commit nothing and record nothing. Say "This document is not reviewed." and end the
+request. A later request starts at the same round.
+
+**While a feature is under implementation review,** commit drafts on another branch.
+On the feature's branch a draft and its reviews count as a change to the implementation.
 
 ## Command prefixes
 

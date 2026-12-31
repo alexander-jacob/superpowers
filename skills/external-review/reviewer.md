@@ -17,6 +17,7 @@ The command states the whole request:
 ```
 review <phase> <document> <commit> skill=<fingerprint>
 review implementation <plan> <base>..<head> skill=<fingerprint>
+review document <file> <commit> skill=<fingerprint>
 ```
 
 Once you have read this file for the command, run the state script from inside the
@@ -25,6 +26,7 @@ project, before you read anything else:
 ```bash
 node <skill>/scripts/state.cjs --role reviewer --phase <phase> --document <document> --commit <commit> --skill='<value>'
 node <skill>/scripts/state.cjs --role reviewer --phase implementation --document <plan> --base <base> --head <head> --skill='<value>'
+node <skill>/scripts/state.cjs --role reviewer --phase document --document <file> --commit <commit> --skill='<value>'
 ```
 
 `<value>` is what stands after `skill=` in the command. Pass it exactly as given,
@@ -47,6 +49,8 @@ would be taken for a review.
 | `not-head`, `commit-missing` | The commits of the command do not fit this checkout: wrong folder, or the work has moved on. The author has to print a new command. |
 | `uncommitted-artifact` | Which files have uncommitted changes. The author has to settle them. |
 | `wrong-phase` | Which phase is due instead. |
+| `purpose-missing` | The document has no purpose to be checked against. The author has to settle it. |
+| `metadata-duplicate` | Which line the document has more than once. The author has to settle it. |
 | any other problem | What the message says. The author has to settle it. |
 | an error with exit code 2 | The script's whole line, word for word, from `state.cjs:` on. The cause may lie on either side, so do not say who has to settle it. The author knows what to do with the line. |
 | no JSON and no line from `state.cjs:` (the script could not be started) | What was printed instead, word for word. Do not try to repair or work around it. |
@@ -62,16 +66,22 @@ take over its findings or its verdict unchecked.
 | `spec` | the spec | the request, which is the spec's own intent section and the files on its `**Sources:**` line (`documents.sources`), and the code |
 | `plan` | the plan | the spec (`documents.spec`), and the code the plan builds on |
 | `implementation` | everything in `git diff <base> <head>` | the spec and the plan |
+| `document` | the document | its purpose (`documents.purpose`), the files in `documents.sources`, and the code where the text says something about it |
 
 - Read the documents as they are in the requested commit
   (`git show <commit>:<path>`), never a copy from another checkout.
 - **From round 2 on, read every file in `earlierReviews` first,** each with the
   author's response, as it is in `HEAD`: `git show HEAD:<path>`, never the
   working copy.
-- When `phases.<phase>.reopened` is `true`, a finding in another phase brought
-  this one back. Find it with
+- When `phases.<phase>.reopened` is `true` for a phase of a feature, a finding in
+  another phase brought this one back. Find it with
   `git grep -n '^reopens: ' HEAD -- '*review-*.md'`, read that review too, and
-  check the change it led to.
+  check the change it led to. A document has no other phase: its record stands in
+  its own latest answered review. Check the edit that this record came with.
+- **A document is judged by its purpose.** The comment that holds its purpose and
+  its sources is no finding. A text that contradicts its purpose is one. Do not ask
+  for a design, for tasks or for tests in a document that is not one. The heading
+  of the findings is `## Before it is used`.
 - You have not seen the conversation the documents came from. When something
   could be a deliberate decision, say what it contradicts, not that it was
   forgotten.

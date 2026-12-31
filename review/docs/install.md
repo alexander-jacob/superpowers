@@ -136,6 +136,29 @@ codex plugin add superpowers@openai-curated-remote
 
 One official plugin is enough; `openai-curated-remote` is Codex's own channel and had the newer version. Not known: whether `add` works for a remote plugin after it was removed, and whether removing it had any effect beyond this machine. If the `add` fails, `codex plugin add superpowers@claude-plugins-official` is the other source.
 
+## A single document
+
+One Markdown file that is no spec and no plan, such as the draft of a GitHub issue, can be reviewed on its own. Ask the author for it in your own words, for example "Have the issue draft drafts/issue.md reviewed. A maintainer should be able to reproduce the crash from it." Nothing else starts this review, and its approval makes nothing else due: the author reports it and stops, and it never posts the document. The reviewer's command is `review document <file> <commit> skill=<fingerprint>`, and the reviews are `<file without .md>/document-review-N.md`.
+
+Two keys of `.superpowers.review.json` are for it: `mode.document`, default `manual`, and `maxCycles.document`, default 4. `"mode": "auto"` as a string holds for it too. `enabled: false` or `mode.document: "off"` switches it off.
+
+The reviewer checks the document against its purpose and its sources. The author keeps the lines the document has and writes only what is missing into a comment, which GitHub does not show in the posted text:
+
+```
+<!-- external-review
+**Purpose:** A maintainer can reproduce the crash and decide on the fix.
+**Sources:** [crash log](../notes/crash.md)
+-->
+```
+
+The comment stays in the raw text of the posted issue, so take it out when you post. Without a purpose no round starts (`purpose-missing`), nor with a second `**Purpose:**` or `**Sources:**` line (`metadata-duplicate`). Before every command and every start of the harness the author shows the purpose and the sources, so that you can correct them.
+
+A file that is also the spec or a plan of a feature is one file: an edit to it, also the comment, is a change to that feature. The author asks you once, before round 1 and before any edit: review this file and record every edit in the feature, or review a copy of the draft at another path. A copy on the feature's branch still counts as a change to its implementation while that is under review or approved, so commit drafts on another branch then.
+
+When the request to run the harness is refused, "go on without it" means for a document: the author writes no opt-out line, changes and commits nothing, says "This document is not reviewed." and stops. Nothing is recorded, and a later request starts at the same round.
+
+Both CLIs need a copy of the skill that has the phase. A reviewer whose copy is older answers `state.cjs: phase must be one of spec, plan, implementation`. The author then asks you to bring both CLIs up to date, as after `skill-mismatch` (see [Codex](#codex) and [Claude Code](#claude-code)), and asks for the same round in a new reviewer session.
+
 ## Automatic mode
 
 With the mode `auto` for a phase, the author's session starts the reviewer itself, waits for it, takes the review and goes on to the next round, until the reviewer approves or something needs you. It does this through a script of the skill, called the harness here. The harness starts either CLI as the reviewer: `codex` for an author in Claude Code, `claude` for an author in Codex.
@@ -195,6 +218,7 @@ These are accepted:
 - The lock goes by the process id, so an id that the system has given to another process makes a dead harness look alive until that process ends or you remove the lock file.
 - The lock also assumes that every session in the working tree sees the same processes. From inside a container or a sandbox with process ids of its own, a running harness looks dead: the state script reports no `run-in-progress` there, and a harness started there would replace the lock and start a second reviewer.
 - The folder beside a spec or a plan, named like the document without `.md`, is for its reviews, and the scripts do not look at what else is at that path: a file, a link, an entry in the index or in `HEAD`, or another checkout there is not noticed (Alex's decision of 2026-12-29).
+- A file is known as a review by its name and by the document beside its folder in `HEAD`. When a draft is renamed and its review folder stays behind, a review in it that quotes a `**Spec:**` line is listed as a plan of that spec, so move or remove the folder with the draft.
 
 With Claude Code as the reviewer and Codex as the author, these are accepted too:
 
