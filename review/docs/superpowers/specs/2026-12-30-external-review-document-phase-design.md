@@ -13,8 +13,8 @@ Alex wants to have a single file reviewed by the other CLI, for example the draf
 ## Goals
 
 - A fourth phase, `document`, for one Markdown file anywhere in the working tree.
-- It stands alone. Its approval makes nothing else due, and no spec, plan or implementation ever waits for a document.
-- It works like the other phases in everything else: committed rounds, one review file per round, findings, response, records, `manual` and `auto`, both directions.
+- It stands alone. Its approval makes nothing else due, and no round of a spec, a plan or an implementation ever waits for a round of a document. A file that is also the spec or a plan of a feature is still one file: an edit to it is an edit to that feature's input (see [A file with two roles](#a-file-with-two-roles)).
+- It works like the other phases in everything else, unless this design says otherwise: committed rounds, one review file per round, findings, response, records, `manual` and `auto`, both directions.
 - A request for a spec, a plan or an implementation gives the same result as before.
 
 ## Non-goals
@@ -58,10 +58,11 @@ The document carries its purpose, and its sources if it has any. In a comment, G
 -->
 ```
 
-- The lines count inside and outside a comment, but not in a code block. `**Sources:**` is read exactly as in a spec. `**Purpose:**` is one line, and the first one counts.
-- The author writes the comment from the conversation before round 1, and shows the purpose above the command or the start line, so that Alex can correct it.
+- The lines count inside and outside a comment, but not in a code block. `**Sources:**` is read exactly as in a spec. `**Purpose:**` is one line.
+- A document has at most one line of each kind. The scripts read only the first, so a second `**Sources:**` line would drop its files from the review without a word. For a document request the state script therefore reports a new problem, `metadata-duplicate`, to both sides when more than one `**Purpose:**` or more than one `**Sources:**` line stands outside code blocks, and no round starts. A request for a spec reads the first line as before and reports nothing new. *(my call)*
+- Before round 1 the author reads what the document already has. A line that is there is kept and used: the author writes no second one. If a source is missing, it is added to the existing `**Sources:**` line, where that line stands. Only what the document lacks goes into the comment, written from the conversation. A document that has both lines gets no comment.
 - Without a purpose, or with an empty one, the state script reports a new problem, `purpose-missing`, to both sides, and no round starts. *(my call: it is the reviewer's only measure)*
-- The state script gives the purpose as `documents.purpose`.
+- The state script gives the purpose as `documents.purpose` and the sources as `documents.sources`. Before the author prints the command or starts the harness, it compares both with what the review is meant to cover: every intended source has to be listed. It shows the purpose and the sources above the command or the start line, so that Alex can correct them.
 - The reviewer checks the document against its purpose, its sources and, where it says something about the code, the code. The comment itself is not part of the text: that it is there is no finding. A purpose that the text contradicts is one.
 - The verdict covers the document and its sources. If one of them changes after the reviewed commit, the review is stale, as for a spec.
 - The comment stays in the raw text of a posted issue. The author says so when the document is approved, so that Alex can take it out.
@@ -70,6 +71,15 @@ The document carries its purpose, and its sources if it has any. In a comment, G
 
 `mode.document` and `maxCycles.document` are new. The defaults are `manual` and 4 rounds. `"mode": "auto"` as a string holds for the document too. An existing config file stays valid. `enabled: false` and `mode.document: "off"` switch it off, and the author says so in one line. The opt-out line of a spec has no meaning in a document. *(my call)*
 
+### A refused automatic run
+
+In mode `auto` the request to run the harness can be turned down, as in [stage 4](2026-12-29-external-review-stage-4-design.md). The first two ways on are the same: Alex allows the review in his own words, or changes `mode.document` himself. The third, "go on without it", is different for a document, because there is no spec to carry an opt-out line and no later phase to go on to. *(my call)*
+
+- The author writes no opt-out line, changes nothing and commits nothing. A document that is also a spec never gets the line on account of a document review: there it would switch off all three phases of the feature.
+- It says "This document is not reviewed." and ends the request. No round is used.
+- Nothing is recorded. A later request for the same document starts at the same round, and the settings of a feature are untouched.
+- A bare "go on" still names none of the three ways, and the author asks which is meant.
+
 ### The state
 
 - A request for a document shows only the phase `document` in `phases`, and only that phase can be due. A request for another phase shows the three phases as before and does not mention the document.
@@ -77,22 +87,44 @@ The document carries its purpose, and its sources if it has any. In a comment, G
 - A change to an approved document needs a record, `reopens: document` or `keeps: document (<reason>)`, in the document's latest review file. The rules are those of the spec.
 - A review file of a document never counts as a plan, whatever lines it quotes.
 
+### A file with two roles
+
+One file can be reviewed as a document and be the spec or a plan of a feature. The rounds are independent. The edits are not: the verdict of a plan covers the spec, and that of an implementation covers both. A commit that changes the file, also one that only adds the comment, is a change to an approved spec or plan. The feature's state then reports `unrecorded-change` for each of its approved phases, and a record in `document-review-N.md` does not settle it, because the feature reads records only in its own review files.
+
+- For a document request the state script reports `documents.alsoReviewedAs`: `spec`, `plan` or both, when review files of that phase exist for the file. *(my call)*
+- An existing purpose and sources line is used as it stands (see above), so such a file often needs no edit before round 1.
+- When the list is not empty and an edit is needed, for the comment or for a fix, the author says before its first edit which feature is affected, and asks once: edit this file and record it in the feature, or review a copy of the draft at another path. The copy leaves the feature untouched. It changes nothing before the answer.
+- An edit to the shared file follows the rules of [stage 1](2026-12-22-external-review-design.md) for a change to an approved document. The comment and a change of wording get `keeps: <phase> (<reason>)` for every approved phase of the feature they affect, in the review files where that record counts. A fix for a finding of P2 or worse gets `reopens`. The records are committed together with the change, in the commit that also carries the document's own response when there is one.
+
 ### Limit
 
+A document that a spec names on its `**Sources:**` line is not found by `documents.alsoReviewedAs`: the scripts would have to read every spec. A change to it shows up as `unrecorded-change` in that feature's own state, as today, and is settled there.
+
 An implementation review covers everything in its range. A draft or its reviews, committed on a feature branch after the implementation was approved, therefore count as a change to the implementation. The scripts do not make an exception, because they cannot tell a draft from a file of the feature. The author's guide says to commit drafts on another branch while a feature is under implementation review. *(my call)*
+
+### A reviewer that predates the phase
+
+The reviewer's CLI can run a copy of the skill that knows three phases. Its request check runs before the fingerprint check, so it does not answer `skill-mismatch`. Its state script ends with exit code 2 and `state.cjs: phase must be one of spec, plan, implementation`. Printing the command again leads to the same error, and that copy cannot be changed by this design. So the author's side recognizes it:
+
+- For a document command, an error that names exactly these three phases means that the reviewer's copy is older than the phase. It is not the case "the request or the folder is wrong" of the [fingerprint design](2026-12-23-skill-fingerprint-design.md).
+- The author says so, and goes on as for fingerprints that differ: both CLIs have to run the version that is meant to be used, it says how each is brought up to date, runs no plugin command, prints no command and ends its turn. When Alex says it is done, it runs the state script from the copy that is installed now and asks for the same round, in a new reviewer session. No round is used.
+- In mode `auto` the run is not clean. When `lastMessage` or `errorOutput` holds that error, the author treats it as if Alex had brought it, as it does for a line that starts with `skill-mismatch:`.
 
 ### The texts
 
 - `SKILL.md`: the description also names a single document that Alex wants reviewed, and `review document`.
-- `author.md`: a section for the document, short, that says what differs from a spec, and the new code `purpose-missing`.
-- `reviewer.md`: the command, the row in "What to Check Against What", and `purpose-missing`.
-- `review/docs/install.md`: the two config keys, and how a review of a document is started.
+- `author.md`: a section for the document, short, that says what differs from a spec: the purpose and the sources, a file with two roles, the refused automatic run. The new codes `purpose-missing` and `metadata-duplicate`, and the row for a reviewer that predates the phase.
+- `reviewer.md`: the command, the row in "What to Check Against What", `purpose-missing` and `metadata-duplicate`.
+- `review/docs/install.md`: the two config keys, how a review of a document is started, what "go on without it" means for a document, and that both CLIs need a copy with the phase.
 
 ## Done when
 
 - The tests cover: the state of both sides for a document, before and after each round and after the approval; `purpose-missing`; the config keys; the records; the harness for a document; the same file as spec and as document.
+- A test for the shared file, in this order: a spec and its plan are approved and the implementation is due; a commit adds only the comment; the feature reports `unrecorded-change` for both; a document review file changes nothing in that; `keeps` in the responses of the spec and of the plan settles both. `documents.alsoReviewedAs` names the roles.
+- A test for the sources: a draft with a `**Sources:**` line of its own and a crash log added to that line. A change to either file makes a waiting review stale. A second `**Sources:**` or `**Purpose:**` line reports `metadata-duplicate`.
+- A test that the error of a three-phase copy for `--phase document` is the text that `author.md` names.
 - The existing tests for the other three phases pass. Where one has to change because it lists the phases, the plan names it.
-- Scenarios with real sessions, in the form of the existing ones, show: an author who gets from a draft to the printed command; an author who stops after the approval, in `auto`; a reviewer who judges an issue draft by its purpose and does not ask for a design.
+- Scenarios with real sessions, in the form of the existing ones, show: an author who gets from a draft to the printed command; an author who stops after the approval, in `auto`; a reviewer who judges an issue draft by its purpose and does not ask for a design; an author in `auto` whose request was refused and who is told to go on without the review, and who writes no opt-out line and commits nothing; an author who is brought the three-phase error and asks for a refresh instead of printing the command again, in `manual` and after an `auto` run.
 - One real draft has gone through a round with Codex.
 
 ## Left to the builder
