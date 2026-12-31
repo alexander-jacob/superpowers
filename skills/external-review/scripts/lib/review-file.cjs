@@ -238,7 +238,12 @@ function parseRecords(lines, errors, allowed) {
       continue;
     }
     const [, kind, rest] = match;
-    const [, list, reason = ''] = /^([^(]*)(?:\((.*)\))?/.exec(rest);
+    const [, list, reason = '', after] = /^([^(]*)(?:\((.*)\)(.*))?$/.exec(rest);
+    // What follows the reason would be read by nobody: such a line is no record.
+    if (after !== undefined && after.trim() !== '') {
+      errors.push(`response line ${line}: "${text}" is no record: nothing may follow the reason`);
+      continue;
+    }
     const phases = list.split(',').map((word) => word.trim()).filter(Boolean);
     if (phases.length === 0 || !phases.every((phase) => allowed.includes(phase))) {
       errors.push(`response line ${line}: "${text}" must name ${allowed.join(', ')}`);

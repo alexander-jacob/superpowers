@@ -796,3 +796,21 @@ test('a mixed list, document review', () => {
   assert.equal(parsed.responseErrors.length, 1);
   assert.deepEqual(parsed.response.records, []);
 });
+
+test('a phase after the reason is no record', () => {
+  for (const record of ['keeps: document (wording only), spec', 'reopens: document (revised), spec']) {
+    const parsed = recordErrors([record], ['document']);
+    assert.equal(parsed.responseErrors.length, 1, record);
+    assert.match(parsed.responseErrors[0], /nothing may follow the reason$/);
+    assert.deepEqual(parsed.response.records, [], record);
+  }
+  const feature = parseReview(text({ response: { records: ['keeps: spec (wording only), plan'] } }));
+  assert.equal(feature.responseErrors.length, 1);
+  assert.deepEqual(feature.response.records, []);
+});
+
+test('a reason with parentheses of its own', () => {
+  const parsed = recordErrors(['keeps: document (wording (the title) only)', 'keeps: document (a) and (b)'], ['document']);
+  assert.deepEqual(parsed.responseErrors, []);
+  assert.deepEqual(parsed.response.records.map((r) => r.reason), ['wording (the title) only', 'a) and (b']);
+});

@@ -617,7 +617,7 @@ after a clean run.
    Review 1 of the plan: changes-required. P2: 1, P3: 0.
      1. P2 · The test setup fails on Node 18.3 – reproduced, fixed.
    Committed as bb741ec.
-   <Spec|Plan|Implementation> committed at bb741ec. External review, round 2 of 4, started in <reviewer.cli> (model <reviewer.model>, effort <reviewer.effort>).
+   <Spec|Plan|Implementation|Document> committed at bb741ec. External review, round 2 of 4, started in <reviewer.cli> (model <reviewer.model>, effort <reviewer.effort>).
    ```
 
    For round 1 of a plan whose short design was approved unchanged (section 8), it has
@@ -991,6 +991,9 @@ the copy that is behind is your own. Tell them:
 - **Codex** works from a snapshot of the plugin. Remove the plugin and add it again:
   `codex plugin remove <plugin>@<marketplace>`, then
   `codex plugin add <plugin>@<marketplace>`.
+  That holds for a copy installed as a plugin. When Codex reads the skill from a plain
+  folder instead, such as `~/.codex/skills/superpowers/external-review`, the plugin
+  commands leave that folder as it is: it has to be replaced with the current skill folder.
 - **Claude Code** needs a new session, once its installed plugin or the checkout it
   reads is up to date. When its copy could not be read, the file at the reported path
   has to be restored there first.

@@ -378,6 +378,7 @@ test('author.md starts the harness for a document and shows its purpose with the
   const section = authorSection(13).replace(/\s+/g, ' ');
   assert.ok(section.includes('run-reviewer.cjs --cli <your CLI> --phase document --document <file> --commit <commit>'));
   assert.ok(section.includes('"Spec", "Plan", "Implementation" or "Document"'));
+  assert.ok(section.includes('<Spec|Plan|Implementation|Document> committed at'));
   assert.ok(section.includes('For a document, its purpose and its sources stand directly above the last line.'));
   assert.ok(section.includes('for a document its purpose and its sources, and the start line'));
 });

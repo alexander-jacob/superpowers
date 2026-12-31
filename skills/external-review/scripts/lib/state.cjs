@@ -34,7 +34,7 @@ function faultOf(check) {
   }
 }
 
-const { resolveCommit } = require('./git.cjs');
+const { resolveCommit, tryGit } = require('./git.cjs');
 const { FEATURE_PHASES, DOCUMENT_PHASE, loadConfig, effectiveMode, reviewerFor, configEdits } = require('./config.cjs');
 const { isAnswered, parseReview, validateReview } = require('./review-file.cjs');
 const {
@@ -52,6 +52,13 @@ const {
 // --- Documents ---
 
 const readWorking = (root, file) => (outside(file) ? null : readAt(root, null, file));
+
+// Whether the file is a link, in the working tree or as HEAD has it.
+function isLink(top, file) {
+  if (outside(file)) return false;
+  if (fs.lstatSync(path.join(top, file), { throwIfNoEntry: false })?.isSymbolicLink()) return true;
+  return /^120000 /.test(tryGit(top, ['ls-tree', 'HEAD', '--', file]) ?? '');
+}
 
 // The feature's documents and what is missing of them. Upstream leaves a plan
 // uncommitted in the main checkout, so a linked worktree may not have it. The
@@ -496,6 +503,10 @@ function fillDocumentState({ roots, file, state, report, pending }, request, con
   // The name comes first: a document that is not there cannot have reviews either.
   const badName = nameFault(file);
   if (badName) throw new RequestError(badName);
+
+  // A link is committed as the path it leads to, and read in the working tree as the file
+  // there: the lines the reviewer sees would not be the ones that are checked.
+  if (isLink(top, file)) throw new RequestError(`the document ${file} is a link; name the Markdown file it leads to`);
 
   const text = readWorking(top, file);
   const documents = {

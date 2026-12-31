@@ -157,7 +157,7 @@ A file that is also the spec or a plan of a feature is one file: an edit to it, 
 
 When the request to run the harness is refused, "go on without it" means for a document: the author writes no opt-out line, changes and commits nothing, says "This document is not reviewed." and stops. Nothing is recorded, and a later request starts at the same round.
 
-Both CLIs need a copy of the skill that has the phase. A reviewer whose copy is older answers `state.cjs: phase must be one of spec, plan, implementation`. The author then asks you to bring both CLIs up to date, as after `skill-mismatch` (see [Codex](#codex) and [Claude Code](#claude-code)), and asks for the same round in a new reviewer session.
+Both CLIs need a copy of the skill that has the phase. A reviewer whose copy is older answers `state.cjs: phase must be one of spec, plan, implementation`. The author then asks you to bring both CLIs up to date, as after `skill-mismatch` (see [Codex](#codex) and [Claude Code](#claude-code)), and asks for the same round in a new reviewer session. The refresh under [Codex](#codex) is for a copy installed as a plugin. A Codex that reads the skill from a plain folder, such as `~/.codex/skills/superpowers/external-review`, is not reached by it: replace that folder with the checkout's `skills/external-review`, for example with `rsync -a --delete`, and compare the two with `diff -rq`. On weaver-dev this was the case on 2026-12-31.
 
 ## Automatic mode
 
@@ -218,7 +218,7 @@ These are accepted:
 - The lock goes by the process id, so an id that the system has given to another process makes a dead harness look alive until that process ends or you remove the lock file.
 - The lock also assumes that every session in the working tree sees the same processes. From inside a container or a sandbox with process ids of its own, a running harness looks dead: the state script reports no `run-in-progress` there, and a harness started there would replace the lock and start a second reviewer.
 - The folder beside a spec or a plan, named like the document without `.md`, is for its reviews, and the scripts do not look at what else is at that path: a file, a link, an entry in the index or in `HEAD`, or another checkout there is not noticed (Alex's decision of 2026-12-29).
-- A file is known as a review by its name and by the document beside its folder in `HEAD`. When a draft is renamed and its review folder stays behind, a review in it that quotes a `**Spec:**` line is listed as a plan of that spec, so move or remove the folder with the draft.
+- A file is known as a review by its name and by the document beside its folder in `HEAD`. When a draft is renamed and its review folder stays behind, a review in it that quotes a `**Spec:**` line is listed as a plan of that spec, so move or remove the folder with the draft. Moving it keeps the files, not the approval: the reviewed commit does not have the new path, so the state reports `approval-invalid` there; the previous approval does not transfer.
 
 With Claude Code as the reviewer and Codex as the author, these are accepted too:
 

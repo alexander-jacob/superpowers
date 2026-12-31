@@ -227,6 +227,44 @@ test('the records', () => {
   assert.deepEqual(t.problems, []);
 });
 
+test('a record with a phase after its reason', () => {
+  const kept = approvedProject();
+  editWithRecord(kept, documentReviewPath(1), 'keeps: document (wording only), spec');
+  for (const s of [askDocument(kept), askReviewer(kept)]) {
+    assert.ok(codes(s).includes('unrecorded-change'), codes(s).join());
+    assert.equal(s.phases.document.approved, false);
+  }
+
+  const reopened = approvedProject();
+  editWithRecord(reopened, documentReviewPath(1), 'reopens: document (revised), spec');
+  const t = askDocument(reopened);
+  assert.equal(t.phases.document.reopened, false);
+  assert.ok(codes(t).includes('unrecorded-change'), codes(t).join());
+});
+
+// The scripts read a committed link as its target's path, and the working tree as the target.
+test('a document that is a link', () => {
+  const r = makeRepo();
+  r.write(CONFIG, '{}');
+  r.write('drafts/real.md', draftText());
+  fs.symlinkSync('real.md', path.join(r.dir, DRAFT));
+  r.git('add', '--', DRAFT);
+  r.commit('draft');
+  const refusal = { message: `the document ${DRAFT} is a link; name the Markdown file it leads to` };
+  assert.throws(() => askDocument(r), refusal);
+  assert.throws(() => askReviewer(r), refusal);
+
+  // Committed as a link, a regular file in the working tree.
+  fs.rmSync(path.join(r.dir, DRAFT));
+  fs.writeFileSync(path.join(r.dir, DRAFT), draftText());
+  assert.throws(() => askDocument(r), refusal);
+  assert.throws(() => askReviewer(r), refusal);
+
+  // The file it leads to is reviewed as any other.
+  const real = { role: 'author', phase: 'document', document: 'drafts/real.md', commit: r.head() };
+  assert.deepEqual(computeState(r.dir, real).problems, []);
+});
+
 test('a record in an older response', () => {
   const kept = twoRounds();
   editWithRecord(kept, documentReviewPath(1), 'keeps: document (wording only)');
