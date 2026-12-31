@@ -246,6 +246,7 @@ test('a record that hides a phase or does not close its reason', () => {
   const lines = [
     'keeps: document (wording only), spec (typo)', 'reopens: document (revised), spec (new source)',
     'keeps: document (wording only', 'reopens: document (revised',
+    'keeps: document (removed `(`), spec (removed `)`)', 'reopens: document (removed `(`), spec (removed `)`)',
   ];
   for (const line of lines) {
     const r = approvedProject();
@@ -256,6 +257,27 @@ test('a record that hides a phase or does not close its reason', () => {
       assert.equal(s.phases.document.reopened, false, line);
     }
   }
+});
+
+test('a record whose reason quotes a parenthesis', () => {
+  const kept = approvedProject();
+  editWithRecord(kept, documentReviewPath(1), 'keeps: document (removed the stray `)` in the reference to step 2)');
+  for (const s of [askDocument(kept), askReviewer(kept)]) {
+    assert.equal(s.phases.document.approved, true);
+    assert.deepEqual(codes(s), ['wrong-phase']);
+  }
+});
+
+test('a link beside a file whose name starts with a colon', () => {
+  const r = makeRepo();
+  r.write(CONFIG, '{}');
+  r.write('drafts/:report.md', draftText());
+  fs.symlinkSync(':report.md', path.join(r.dir, 'drafts/report.md'));
+  r.git('add', '--', 'drafts/report.md');
+  r.commit('draft');
+  const request = (document) => ({ role: 'author', phase: 'document', document, commit: r.head() });
+  assert.deepEqual(computeState(r.dir, request('drafts/:report.md')).problems, []);
+  assert.throws(() => computeState(r.dir, request('drafts/report.md')), /is a link/);
 });
 
 test('a file where a folder of the document\'s path should be', () => {

@@ -226,14 +226,31 @@ function parseDecisions(lines, findings, errors) {
 // A line that starts like a record, whatever stands around the word.
 const ALMOST_RECORD = /^[\s>*_`+-]*(?:\d+[.)]\s+)?[*_`]*(?:reopen|keep)s?[*_`\s]*:/i;
 
+// Where the run of exactly `count` backticks starts that closes a code span, from `from` on.
+function closingTicks(text, from, count) {
+  const runs = /`+/g;
+  runs.lastIndex = from;
+  for (let run = runs.exec(text); run !== null; run = runs.exec(text)) {
+    if (run[0].length === count) return run.index;
+  }
+  return -1;
+}
+
 // The phases of a record and its reason: "<phases>" or "<phases> (<reason>)". The reason ends
 // where its own parenthesis closes, and the line ends there too. Anything else would hide a
-// second phase from the check of the names.
+// second phase from the check of the names. Parentheses in a code span do not count.
 function splitRecord(rest) {
   const open = rest.indexOf('(');
   if (open === -1) return { list: rest, reason: '' };
   let depth = 0;
   for (let at = open; at < rest.length; at += 1) {
+    // A code span is text: a parenthesis that is quoted in it opens and closes nothing.
+    if (rest[at] === '`') {
+      const ticks = /^`+/.exec(rest.slice(at))[0];
+      const close = closingTicks(rest, at + ticks.length, ticks.length);
+      at = close === -1 ? at + ticks.length - 1 : close + ticks.length - 1;
+      continue;
+    }
     if (rest[at] === '(') depth += 1;
     else if (rest[at] === ')') depth -= 1;
     if (depth > 0) continue;

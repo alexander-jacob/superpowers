@@ -832,6 +832,36 @@ test('a second phase with a reason of its own is no record', () => {
   }
 });
 
+test('a parenthesis in a code span of the reason does not count', () => {
+  const kept = [
+    'keeps: document (removed the stray `)` in the reference to step 2)',
+    'keeps: document (removed the stray `(` in the reference to step 2)',
+    'keeps: document (the call ``f(`x`)(`` lost its second `(`)',
+  ];
+  const parsed = recordErrors(kept, ['document']);
+  assert.deepEqual(parsed.responseErrors, []);
+  assert.deepEqual(parsed.response.records.map((r) => r.reason), kept.map((line) => line.slice('keeps: document ('.length, -1)));
+  const feature = parseReview(text({ response: { records: ['keeps: spec (removed the stray `)` in the reference to step 2)'] } }));
+  assert.deepEqual(feature.responseErrors, []);
+  assert.equal(feature.response.records.length, 1);
+
+  const cases = [
+    [['document'], 'keeps: document (removed `(`), spec (removed `)`)'],
+    [['document'], 'reopens: document (removed `(`), spec (removed `)`)'],
+    [undefined, 'keeps: spec (removed `(`), document (removed `)`)'],
+    [undefined, 'reopens: spec (removed `(`), document (removed `)`)'],
+  ];
+  for (const [phases, record] of cases) {
+    const input = phases ? docText({ response: { records: [record] } }) : text({ response: { records: [record] } });
+    const mixed = parseReview(input, phases);
+    assert.equal(mixed.responseErrors.length, 1, record);
+    assert.match(mixed.responseErrors[0], /nothing may follow the reason$/);
+    assert.deepEqual(mixed.response.records, [], record);
+  }
+  // A backtick that opens no span is a character like any other.
+  assert.deepEqual(recordErrors(['keeps: document (one ` alone)'], ['document']).responseErrors, []);
+});
+
 test('a reason that is not closed is no record, and the review is still read', () => {
   for (const record of ['keeps: document (wording only', 'reopens: document (revised', 'keeps: document ((wording) only']) {
     const parsed = recordErrors([record], ['document']);

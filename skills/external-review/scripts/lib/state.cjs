@@ -62,7 +62,7 @@ function isLink(top, file) {
     // A file where a folder of the path should be: the document is not there.
     if (error.code !== 'ENOTDIR') throw error;
   }
-  return /^120000 /.test(tryGit(top, ['ls-tree', 'HEAD', '--', file]) ?? '');
+  return /^120000 /.test(tryGit(top, ['--literal-pathspecs', 'ls-tree', 'HEAD', '--', file]) ?? '');
 }
 
 // The feature's documents and what is missing of them. Upstream leaves a plan
