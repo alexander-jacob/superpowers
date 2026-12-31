@@ -167,6 +167,7 @@ Expected: all pass, after these changes to existing tests and no others:
 
 - `config.test.cjs`: six tests compare the whole parsed config and fail with the fourth default: `defaults`, `mode as one value`, `mode per phase, one missing`, `maxCycles partly given`, `only in main worktree` and `worktree wins`. The helper `all` at line 13 gets `document: value`, and the expectations spelled out at lines 50, 60 and 65 get `document: 'manual'` or `document: 4`.
 - A test that compares the request error `phase must be one of spec, plan, implementation` gets the fourth name.
+- `review-file.test.cjs`, `real files have no response errors` (lines 568 to 576): it reads every file below the specs and plans folders whose name ends in `review-N.md` with the feature's phase names, so a valid record in the document review of a shared spec would fail it. It passes `[DOCUMENT_PHASE]` for a file whose base name matches `/^document-review-\d+\.md$/` and the default for the others. The choice is a function of the test file, `phasesOf(name)`, and a test of its own checks it: for `shared/document-review-1.md` a response with `keeps: document (wording only)` has no error and one with `keeps: spec, document (wording only)` has one; for `shared/review-1.md` it is the other way round for `keeps: spec (wording only)` and `keeps: document (wording only)`.
 - The assertions on three phases in `state-turns.test.cjs` lines 825 to 841 stay as they are and pass.
 
 - [ ] **Step 5: Commit**
@@ -267,7 +268,7 @@ git commit -m "external-review: a document's purpose, its sources and what its v
   - `phases` is `{ document: { mode, approved, reopened, used, max, left } }`.
   - `config.mode` and `config.maxCycles` hold only `document`.
   - `phase` is `'document'` while a round is due, `null` after the approval. `reviewFile`, `round`, `earlierReviews`, `turn`, `review` as for a spec.
-- Produces, from `state-checks.cjs`: `assessDocument(top, documents, reviews): { approved, reopened, fault }`, which is `assessPhase` for `'document'` with the records that name `document` in these reviews and no fixed base.
+- Produces, from `state-checks.cjs`: `assessDocument(top, documents, reviews): { approved, reopened, fault }`, which is `assessPhase` for `'document'` with all of `reviews` and no fixed base. Its records are those that name `document` in one file only: the latest review of `reviews` that is answered in `HEAD`. `readRecords` is called with that one review. A line appended to the response of an earlier round is no record, whenever it was committed.
 - Produces, from `auto-project.cjs`: `DRAFT = 'drafts/issue.md'`; `draftText({ purpose = 'A maintainer can reproduce the crash.', sources = [] } = {})`, the text of a draft with the comment; `askDocument(r, extra)`, which is `ask(r, 'document', DRAFT, { commit: r.head(), ...extra })`, so a test that asks about a review of an earlier commit passes that commit; `documentReviewPath(round)`.
 
 The order inside `fillDocumentState`, which `fillState` calls first thing after the config when `request.phase === 'document'`:
@@ -299,6 +300,7 @@ The order inside `fillDocumentState`, which `fillState` calls first thing after 
 | the config keys | `{"mode":{"document":"off"}}`: `phases.document.mode: 'off'`, `turn: 'none'`, `problems: []`. `{"enabled":false}`: the same with `config.enabled: false`. `{"maxCycles":{"document":2}}`: `max: 2`. `--extra-rounds 1`: `max: 5` |
 | the cap | `{"maxCycles":{"document":1}}`, round 1 answered with `changes-required`: `cap-reached`, `the document needs another review, and 1 of 1 are used` |
 | the records | after the approval, a committed edit of the draft: `unrecorded-change`. With `keeps: document (wording only)` appended to the response of the latest review in the same commit: approved, no fault. With `reopens: document`: `round` is the next one, `turn: 'reviewer'`, `phases.document.reopened: true` |
+| a record in an older response | round 1 is `changes-required` with a P2, answered with its fix; round 2 approves with the recheck and is answered. One commit edits the draft and appends `keeps: document (wording only)` to the response of `document-review-1.md`: `unrecorded-change` for both sides, and the document is not approved. The same history with `reopens: document` there: `unrecorded-change`, `reopened: false`, and no round 3 is due. With each line in `document-review-2.md` instead: approved without a fault, and round 3 due with `reopened: true` |
 | the opt-out line means nothing | the draft ends with `OPT_OUT_LINE`: round 1 is due, and `'optOut' in s.documents` is false |
 | the top folder | the document `issue.md`: `reviewFile` is `issue/document-review-1.md`, and a valid review there gives `turn: 'author'` |
 | the name rule | `--document drafts/issue.txt`, once for a file that exists and once for one that does not: `computeState` throws `can have no reviews` both times, and `drafts/issue` does not exist afterwards |
