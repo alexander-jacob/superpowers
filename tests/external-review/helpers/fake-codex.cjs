@@ -12,6 +12,7 @@ const { setTimeout: sleep } = require('node:timers/promises');
 
 const { checkForPath, notOnPath, reviewText, SKILL_DIR, handedDownGit } = require('./repo.cjs');
 const { parseReview } = require(path.join(SKILL_DIR, 'scripts/lib/review-file.cjs'));
+const { phaseNames } = require(path.join(SKILL_DIR, 'scripts/lib/state-checks.cjs'));
 
 const POLL_MS = 20;
 const DEFAULT_MAX_MS = 30000;
@@ -207,11 +208,11 @@ function readRequest(kind, argv) {
 
 // The recheck of every finding of the previous review. The first of this review's findings
 // carries on the first upheld one, and so on.
-function recheckOf({ top, round, earlierReviews }, upheld) {
+function recheckOf({ top, phase, round, earlierReviews }, upheld) {
   if (round === 1) return undefined;
   const previous = execFileSync('git', ['cat-file', 'blob', `HEAD:${earlierReviews.at(-1)}`],
     { cwd: top, encoding: 'utf8', ...DEADLINE });
-  return parseReview(previous).findings.map(({ number }) => {
+  return parseReview(previous, phaseNames(phase)).findings.map(({ number }) => {
     const id = `${round - 1}.${number}`;
     return { id, status: upheld.includes(id) ? `open: ${upheld.indexOf(id) + 1}` : 'resolved' };
   });
@@ -228,8 +229,8 @@ function renderReview(request, review) {
   };
 }
 
-function closingLineOf(text) {
-  const { header } = parseReview(text);
+function closingLineOf(text, phase) {
+  const { header } = parseReview(text, phaseNames(phase));
   if (header === null) return null;
   const counts = Object.entries(header.open).map(([severity, count]) => `${severity}: ${count}`);
   return `Review ${header.round} of the ${header.phase}: ${header.verdict}. ${counts.join(', ')}.`;
@@ -295,7 +296,7 @@ async function standIn() {
   if (behavior.review) {
     const review = renderReview(request, behavior.review);
     writeIn(top, review);
-    line = closingLineOf(review.text);
+    line = closingLineOf(review.text, request.phase);
   }
   if (behavior.link) {
     // A review's folder is not there before its first round.

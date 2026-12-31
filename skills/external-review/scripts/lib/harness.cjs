@@ -110,6 +110,12 @@ function release(lock) {
   }
 }
 
+// The file under review, from the state of the round that is due.
+function documentOf(phase, documents) {
+  if (phase === 'document') return documents.document;
+  return phase === 'spec' ? documents.spec : documents.plan;
+}
+
 async function runLocked(top, request, askState, { timeoutMs, pollMs, ...start }) {
   const state = askState();
   const { phase } = request;
@@ -124,7 +130,7 @@ async function runLocked(top, request, askState, { timeoutMs, pollMs, ...start }
     phase,
     round,
     reviewFile,
-    document: phase === 'spec' ? documents.spec : documents.plan,
+    document: documentOf(phase, documents),
     folderIsNew: nothingAt(top, path.posix.dirname(reviewFile)),
   };
   const before = lookAt(top);

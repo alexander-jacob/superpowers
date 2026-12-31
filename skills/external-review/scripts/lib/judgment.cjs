@@ -8,6 +8,7 @@ const { isDeepStrictEqual } = require('node:util');
 
 const { git } = require('./git.cjs');
 const { isAnswered, parseReview } = require('./review-file.cjs');
+const { phaseNames } = require('./state-checks.cjs');
 const { closingLines } = require('./closing-line.cjs');
 const { addedBy, untrackedRecord, isUnchanged, describeChanges } = require('./project-changes.cjs');
 
@@ -125,7 +126,7 @@ function judge(top, due, { exit, lastMessage, text, state, after, changed }, { r
   const { reviewFile } = due;
 
   if (exit !== null) checkExit(exit, report);
-  const header = text === null ? null : parseReview(text).header;
+  const header = text === null ? null : parseReview(text, phaseNames(due.phase)).header;
   if (lastMessage !== null) checkLastMessage(lastMessage.text, due, header, report);
   const fault = attempt(() => reviewFault(top, due, state));
   if (fault !== null) report('no-valid-review', fault);

@@ -49,6 +49,16 @@ function autoProject({ config = {}, plans = [], spec = '# Foo\n' } = {}) {
   return r;
 }
 
+// A repository with a README, the config and a committed draft of an issue, for the harness.
+function documentProject({ config = {}, text = draftText() } = {}) {
+  const r = makeRepo();
+  r.write('README.md', '# Project\n');
+  r.write(CONFIG, JSON.stringify({ mode: 'auto', ...config }));
+  r.write(DRAFT, text);
+  r.commit('draft');
+  return r;
+}
+
 const ask = (r, phase, document, extra = {}) =>
   computeState(r.dir, { role: 'author', phase, document, ...extra });
 const askSpec = (r, extra) => ask(r, 'spec', SPEC, { commit: r.head(), ...extra });
@@ -103,5 +113,5 @@ function run(r, fake, extra = {}, options = {}) {
 
 module.exports = {
   SPEC, PLAN, CONFIG, autoProject, ask, askSpec, askPlan, codes, specReviewPath, answer, run,
-  DRAFT, draftText, askDocument, documentReviewPath, fakeReview, edit, changesAnswered, approvalAnswered,
+  DRAFT, draftText, askDocument, documentProject, documentReviewPath, fakeReview, edit, changesAnswered, approvalAnswered,
 };

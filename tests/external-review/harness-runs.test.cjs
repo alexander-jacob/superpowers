@@ -9,6 +9,7 @@ const path = require('node:path');
 const { reviewText, SKILL_DIR } = require('./helpers/repo.cjs');
 const {
   PLAN, autoProject, ask, askSpec, codes, specReviewPath, answer, run,
+  DRAFT, documentProject, askDocument, documentReviewPath,
 } = require('./helpers/auto-project.cjs');
 const { fakeCodex, fakeClaude } = require('./helpers/fake-codex.cjs');
 const { liveLock } = require(path.join(SKILL_DIR, 'scripts/lib/lock.cjs'));
@@ -565,4 +566,36 @@ test('claude: a progress message first and the closing line last is clean', asyn
   assert.deepEqual([result.outcome, result.clean, result.reasons, result.moved], ['ended', true, [], null]);
   assert.equal(result.lastMessage, GOOD);
   assert.ok(isThere(inProject(r, REVIEW)));
+});
+
+// --- A single document ---
+
+const DOCUMENT_GOOD = 'Review 1 of the document: approved. P0: 0, P1: 0, P2: 0, P3: 0.';
+
+test('a document: a closing line with another verdict or other counts is not clean', async () => {
+  const lines = [
+    DOCUMENT_GOOD.replace('approved', 'changes-required').replace('P2: 0', 'P2: 1'),
+    DOCUMENT_GOOD.replace('P3: 0', 'P3: 2'),
+  ];
+  for (const lastMessage of lines) {
+    const r = documentProject();
+    const fake = fakeCodex({ review: {}, lastMessage });
+    const result = await run(r, fake, { phase: 'document', document: DRAFT });
+    assertNotClean(r, result, ['closing-line-differs'], lastMessage);
+    assert.ok(messageOf(result, 'closing-line-differs').includes(DOCUMENT_GOOD), lastMessage);
+    assertMoved(r, result, reviewText({ phase: 'document', round: 1, commit: r.head(), verdict: 'approved' }), lastMessage);
+    assert.equal(result.reviewFile, documentReviewPath(1));
+    assert.equal(isThere(inProject(r, documentReviewPath(1))), false);
+  }
+});
+
+test('a document: a run that also edits another file is not clean, and the folder is gone', async () => {
+  const r = documentProject();
+  const fake = fakeCodex({ review: {}, edit: { path: 'README.md', text: 'edited\n' } });
+  const result = await run(r, fake, { phase: 'document', document: DRAFT });
+  assert.equal(result.clean, false);
+  assert.ok(result.reasons.some((reason) => reason.code === 'project-changed'), JSON.stringify(result.reasons));
+  assert.equal(isThere(inProject(r, documentReviewPath(1))), false);
+  assert.equal(isThere(inProject(r, path.dirname(documentReviewPath(1)))), false);
+  assert.equal(askDocument(r).turn, 'reviewer');
 });

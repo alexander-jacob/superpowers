@@ -10,6 +10,7 @@ const path = require('node:path');
 const { makeRepo, reviewText, ownSkill, SKILL_DIR } = require('./helpers/repo.cjs');
 const {
   SPEC, PLAN, CONFIG, autoProject, ask, askSpec, codes, specReviewPath, answer, run,
+  DRAFT, draftText, documentProject, askDocument, documentReviewPath, approvalAnswered,
 } = require('./helpers/auto-project.cjs');
 const { fakeCodex, fakeClaude, claudeArgs } = require('./helpers/fake-codex.cjs');
 const { lockFile, claimFile, liveLock } = require(path.join(SKILL_DIR, 'scripts/lib/lock.cjs'));
@@ -898,4 +899,52 @@ test('claude: start-failed without claude on the PATH', async () => {
   const r = autoProject();
   const fake = fakeCodex({ review: {} });
   assertStartFailed(r, fake, await run(r, fake, { cli: 'codex' }), 'claude', 'ENOENT');
+});
+
+// --- A single document ---
+
+test('a document: a clean run with the closing line of the stand-in', async () => {
+  const r = documentProject();
+  const fake = fakeCodex({ review: {} });
+  const result = await run(r, fake, { phase: 'document', document: DRAFT });
+  assertClean(result);
+  assert.deepEqual([result.phase, result.round, result.reviewFile], ['document', 1, documentReviewPath(1)]);
+  assert.equal(result.lastMessage, `${LINE(1, 'document', 'approved', [0, 0, 0, 0])}\nWritten to ${documentReviewPath(1)}.`);
+  assert.equal(fake.argv(1).at(-1), `$superpowers:external-review review document ${DRAFT} ${r.head()} skill=${ownSkill}`);
+  const state = askDocument(r);
+  assert.deepEqual([state.turn, state.review.valid, state.reviewFile], ['author', true, documentReviewPath(1)]);
+});
+
+test('a document: not started when the draft has no purpose', async () => {
+  const r = documentProject({ text: draftText({ purpose: null }) });
+  const fake = fakeCodex({ review: {} });
+  const result = await run(r, fake, { phase: 'document', document: DRAFT });
+  assertNotStarted(r, fake, result, 'no-round-due');
+  assert.ok(codes(result.state).includes('purpose-missing'));
+});
+
+test('a document: not started after the approval', async () => {
+  const r = documentProject();
+  approvalAnswered(r, 1);
+  const fake = fakeCodex({ review: {} });
+  assertNotStarted(r, fake, await run(r, fake, { phase: 'document', document: DRAFT }), 'no-round-due');
+});
+
+test('a document: not started when its mode is manual and the others are auto', async () => {
+  const r = documentProject({ config: { mode: { spec: 'auto', plan: 'auto', implementation: 'auto', document: 'manual' } } });
+  const fake = fakeCodex({ review: {} });
+  assertNotStarted(r, fake, await run(r, fake, { phase: 'document', document: DRAFT }), 'no-round-due');
+});
+
+test('check-review.cjs reads a review of a document, and --base is a usage error', () => {
+  const r = documentProject();
+  const commit = r.head();
+  const file = approvalAnswered(r, 1);
+  const check = (...extra) => spawnSync(process.execPath, [path.join(SKILL_DIR, 'scripts/check-review.cjs'), file,
+    '--phase', 'document', '--round', '1', '--commit', commit, '-C', r.dir, ...extra], { encoding: 'utf8' });
+  const good = check();
+  assert.equal(good.status, 0, good.stderr);
+  const out = JSON.parse(good.stdout);
+  assert.deepEqual([out.valid, out.answered], [true, true]);
+  assert.equal(check('--base', commit).status, 2);
 });
