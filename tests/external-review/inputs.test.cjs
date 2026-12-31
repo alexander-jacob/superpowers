@@ -250,3 +250,48 @@ for (const name of ['über.md', 'the brief.md']) {
     assert.deepEqual(changedInputs(repo.dir, 'spec', SPEC_ONLY, from, to), [file]);
   });
 }
+
+const ISSUE = 'drafts/issue.md';
+const STEPS = 'drafts/steps.md';
+const CRASH = 'notes/crash.md';
+const DOC = { document: ISSUE };
+const issueText = '# Issue\n\n**Sources:** [steps](steps.md), [crash](../notes/crash.md)\n';
+
+// A committed document with two sources and an unrelated file, and that commit.
+function documentRepo(t) {
+  const repo = makeRepo();
+  t.after(() => repo.cleanup());
+  repo.write(ISSUE, issueText);
+  repo.write(STEPS, 'Step one.\n');
+  repo.write(CRASH, 'Crash log.\n');
+  repo.write('README.md', 'Readme.\n');
+  return { repo, first: repo.commit('first') };
+}
+
+test('a document covers itself and its sources, and nothing else', (t) => {
+  const { repo, first } = documentRepo(t);
+  repo.write(ISSUE, `${issueText}\nMore.\n`);
+  repo.write(STEPS, 'Step two.\n');
+  repo.write(CRASH, 'Crash log 2.\n');
+  repo.write('README.md', 'Readme 2.\n');
+  repo.commit('second');
+  assert.deepEqual(changedInputs(repo.dir, 'document', DOC, first, 'HEAD'), [ISSUE, STEPS, CRASH].sort());
+});
+
+test('a source the commit lacks is missing', (t) => {
+  const repo = makeRepo();
+  t.after(() => repo.cleanup());
+  repo.write(ISSUE, issueText);
+  repo.write(STEPS, 'Step one.\n');
+  const early = repo.commit('early');
+  repo.write(CRASH, 'Crash log.\n');
+  repo.commit('crash');
+  assert.deepEqual(missingInputs(repo.dir, 'document', DOC, early), [CRASH]);
+  assert.deepEqual(missingInputs(repo.dir, 'document', DOC, 'HEAD'), []);
+});
+
+test('an unstaged edit of a source is an uncommitted input of the document', (t) => {
+  const { repo } = documentRepo(t);
+  repo.write(CRASH, 'Edited.\n');
+  assert.deepEqual(uncommittedInputs(repo.dir, 'document', DOC), { staged: [], unstaged: [CRASH] });
+});

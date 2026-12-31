@@ -11,6 +11,7 @@ const OPT_OUT_LINE = 'External review: off for this change. <!-- external-review
 
 const SPEC_PREFIX = '**Spec:**';
 const SOURCES_PREFIX = '**Sources:**';
+const PURPOSE_PREFIX = '**Purpose:**';
 const REVIEW_NAME = { spec: 'review', plan: 'plan-review', implementation: 'implementation-review',
   document: 'document-review' };
 // The file name of a review of any phase.
@@ -240,6 +241,17 @@ function sourcesOfSpec(specText, specPath) {
   return [...links.map((link) => resolveLink(specPath, link)), unread].filter((file) => file !== null);
 }
 
+// What a document says its purpose is: the text after the first Purpose line, or null
+// without the line or when nothing follows it.
+const purposeOf = (text) => lineAfter(text, PURPOSE_PREFIX) || null;
+
+// The metadata lines, Purpose before Sources, that start more than one line.
+function duplicatedMetadata(text) {
+  const { lines } = outsideFences(text);
+  return [PURPOSE_PREFIX, SOURCES_PREFIX]
+    .filter((prefix) => lines.filter((l) => l.text.startsWith(prefix)).length > 1);
+}
+
 // With a tab or four spaces before it, the line can be an indented code block.
 const hasOptOut = (specText) =>
   outsideFences(specText).lines.some((l) => l.text.replace(/^ {1,3}/, '').trimEnd() === OPT_OUT_LINE);
@@ -271,4 +283,5 @@ function plansOfSpec(top, spec) {
 module.exports = {
   reviewPath, nameFault, oldReviewName, listReviews, isSpecialFile, readAt,
   specOfPlan, unreadSpecLink, sourcesOfSpec, OPT_OUT_LINE, hasOptOut, plansOfSpec,
+  PURPOSE_PREFIX, purposeOf, duplicatedMetadata,
 };

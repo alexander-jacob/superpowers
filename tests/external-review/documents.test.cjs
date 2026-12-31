@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { makeRepo, reviewText } = require('./helpers/repo.cjs');
 const {
-  reviewPath, listReviews, readAt, specOfPlan, sourcesOfSpec, OPT_OUT_LINE, hasOptOut, plansOfSpec,
+  reviewPath, listReviews, readAt, specOfPlan, sourcesOfSpec, OPT_OUT_LINE, hasOptOut, plansOfSpec, purposeOf, duplicatedMetadata,
 } = require('../../skills/external-review/scripts/lib/documents.cjs');
 
 const SPEC = 'docs/superpowers/specs/2026-12-22-foo-design.md';
@@ -392,4 +392,23 @@ test('plans of a spec ignores a file that only quotes the line in a fence', () =
   repo.write('docs/notes.md', `# Notes\n\n${fenced(`**Spec:** ${SPEC}`)}`);
   repo.commit('notes');
   assert.deepEqual(plansOfSpec(repo.dir, SPEC), []);
+});
+
+const COMMENT = '<!-- external-review\n**Purpose:** A maintainer can reproduce the crash.\n**Sources:** [log](../notes/crash.md)\n-->\n';
+test('purpose and sources are read inside a comment', () => {
+  assert.equal(purposeOf(`# Issue\n\n${COMMENT}`), 'A maintainer can reproduce the crash.');
+  assert.deepEqual(sourcesOfSpec(`# Issue\n\n${COMMENT}`, 'drafts/issue.md'), ['notes/crash.md']);
+});
+test('a purpose that is empty or only in a code block is none', () => {
+  assert.equal(purposeOf('**Purpose:**   \n'), null);
+  assert.equal(purposeOf('```\n**Purpose:** x\n```\n'), null);
+  assert.equal(purposeOf('# Issue\n'), null);
+});
+test('the first purpose line counts', () => {
+  assert.equal(purposeOf('**Purpose:** one\n**Purpose:** two\n'), 'one');
+});
+test('lines of one kind that stand twice are named', () => {
+  assert.deepEqual(duplicatedMetadata(`**Sources:** [a](a.md)\n${COMMENT}`), ['**Sources:**']);
+  assert.deepEqual(duplicatedMetadata(`**Purpose:** x\n**Sources:** [a](a.md)\n${COMMENT}`), ['**Purpose:**', '**Sources:**']);
+  assert.deepEqual(duplicatedMetadata(`${COMMENT}\n\`\`\`\n**Purpose:** quoted\n\`\`\`\n`), []);
 });

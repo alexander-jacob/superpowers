@@ -25,11 +25,12 @@ function isReviewFile(file, { spec, plan }) {
 // working tree).
 function coveredBy(top, phase, docs, commits) {
   if (phase === 'implementation') return (file) => !isReviewFile(file, docs);
-  const paths = new Set(phase === 'plan' ? [docs.plan, docs.spec] : [docs.spec]);
-  if (phase === 'spec') {
+  const own = phase === 'document' ? docs.document : docs.spec;
+  const paths = new Set(phase === 'plan' ? [docs.plan, docs.spec] : [own]);
+  if (phase === 'spec' || phase === 'document') {
     for (const commit of commits) {
-      const text = readAt(top, commit, docs.spec) ?? '';
-      for (const source of sourcesOfSpec(text, docs.spec)) paths.add(source);
+      const text = readAt(top, commit, own) ?? '';
+      for (const source of sourcesOfSpec(text, own)) paths.add(source);
     }
   }
   return (file) => paths.has(file);
@@ -48,11 +49,12 @@ function uncommittedInputs(top, phase, docs) {
   };
 }
 
-// The spec, the plan and the sources the phase needs that the commit lacks.
+// The spec or document, the plan and the sources the phase needs that the commit lacks.
 function missingInputs(top, phase, docs, commit) {
-  const needed = phase === 'spec' ? [docs.spec] : [docs.spec, docs.plan];
-  if (phase === 'spec') {
-    needed.push(...sourcesOfSpec(readAt(top, commit, docs.spec) ?? '', docs.spec));
+  const own = phase === 'document' ? docs.document : docs.spec;
+  const needed = phase === 'spec' || phase === 'document' ? [own] : [docs.spec, docs.plan];
+  if (phase === 'spec' || phase === 'document') {
+    needed.push(...sourcesOfSpec(readAt(top, commit, own) ?? '', own));
   }
   return needed.filter((file) => file !== null && readAt(top, commit, file) === null);
 }
