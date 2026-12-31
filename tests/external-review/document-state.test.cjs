@@ -271,13 +271,14 @@ test('a record whose reason quotes a parenthesis', () => {
 test('a link beside a file whose name starts with a colon', () => {
   const r = makeRepo();
   r.write(CONFIG, '{}');
-  r.write('drafts/:report.md', draftText());
-  fs.symlinkSync(':report.md', path.join(r.dir, 'drafts/report.md'));
-  r.git('add', '--', 'drafts/report.md');
+  // At the top folder: only there Git reads the colon as the start of a pathspec.
+  r.write(':report.md', draftText());
+  fs.symlinkSync(':report.md', path.join(r.dir, 'report.md'));
+  r.git('add', '--', 'report.md');
   r.commit('draft');
   const request = (document) => ({ role: 'author', phase: 'document', document, commit: r.head() });
-  assert.deepEqual(computeState(r.dir, request('drafts/:report.md')).problems, []);
-  assert.throws(() => computeState(r.dir, request('drafts/report.md')), /is a link/);
+  assert.deepEqual(computeState(r.dir, request(':report.md')).problems, []);
+  assert.throws(() => computeState(r.dir, request('report.md')), /is a link/);
 });
 
 test('a file where a folder of the document\'s path should be', () => {
