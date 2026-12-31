@@ -129,6 +129,7 @@ The reviewer's CLI can run a copy of the skill that knows three phases. Its requ
 - A test for the copy: it is committed before round 1, a P2 on it gets its confirming round on the same path, and the original has no review waiting.
 - A test for the sources: a draft with a `**Sources:**` line of its own and a crash log added to that line. A change to either file makes a waiting review stale. A second `**Sources:**` or `**Purpose:**` line reports `metadata-duplicate`.
 - A test that the error of a three-phase copy for `--phase document` is the text that `author.md` names.
+- A test that the search for the plans of a spec drops a document review that quotes a `**Spec:**` line, `drafts/issue/document-review-1.md`, and keeps a real plan of the same name, `plans/document-review-1.md`, that has no `plans.md` beside its folder.
 - The existing tests for the other three phases pass. Where one has to change because it lists the phases, the plan names it.
 - Scenarios with real sessions, in the form of the existing ones, show: an author who gets from a draft to the printed command; an author who stops after the approval, in `auto`; a reviewer who judges an issue draft by its purpose and does not ask for a design; an author in `auto` whose request was refused and who is told to go on without the review, and who writes no opt-out line and commits nothing; an author who is brought the three-phase error and asks for a refresh instead of printing the command again, in `manual` and after an `auto` run.
 - One real draft has gone through a round with Codex.
