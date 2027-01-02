@@ -454,3 +454,20 @@ test('an unresolved product choice stops fixes during review', () => {
   assert.match(beforeFixes.replace(/\s+/g, ' '),
     /any unresolved product choice, stop before any fix\. Explain the consequences and ask/i);
 });
+
+test('auto-advance guide pairs a valid example with launch limits', () => {
+  const { parseConfig } = require(path.join(skill, 'scripts/lib/config.cjs'));
+  const guide = read('../../review/docs/install.md');
+  const section = guide.split('### Auto-advance\n')[1]?.split(/^#{2,3} /m)[0] ?? '';
+  const example = /^\x60{3}json\n([\s\S]*?)^\x60{3}$/m.exec(section)?.[1];
+  assert.ok(example);
+  const c = parseConfig(example).config;
+  assert.equal(c.mode.spec, 'auto');
+  assert.equal(c.mode.plan, 'auto');
+  assert.equal(c.mode.implementation, 'auto');
+  assert.deepEqual(c.auto_advance, { approve_spec: true, approve_plan: true });
+  assert.deepEqual(c.maxCycles, { spec: 8, plan: 8, implementation: 12, document: 4 });
+  assert.match(section, /Auto-advance this feature through implementation review\./);
+  assert.match(section, /each reviewer launch/i);
+  assert.match(section, /Ask me before implementing/i);
+});

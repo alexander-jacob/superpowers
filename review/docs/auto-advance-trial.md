@@ -1,0 +1,47 @@
+# Auto-advance trial, 2027-01-02
+
+One uninterrupted session reached the step 8 menu without another message after activation. The author missed the activation reply and reported both approvals late.
+
+## Setup
+
+Claude Code 2.1.358 (`claude-sonnet-5-6`), Node 24.21.0 and Git 2.43.0 on Linux. A fresh headless author loaded this checkout at `d765607ca53b13aa8c365975c34e32c3624eae9e` as its only Superpowers plugin. The external-review fingerprint was `59f8d2839057`.
+
+The harness started [a Codex stand-in](../../tests/external-review/helpers/fake-codex.cjs) on a temporary `PATH`. It ran the state script from the same checkout and returned scripted approvals with a separate queue summary for each phase. This exercises the handoffs and review files. It cannot establish how a live Codex reviewer would judge the work or when a Codex author would prompt for permission.
+
+The [queue scenario](../../tests/external-review/scenarios/advance-handoff.md#early-end-to-end-trials) started with an empty commit on `main` (`d01ea6a`), then committed the [example settings](install.md#auto-advance), intent, ignore rules, test script and one baseline test on a local branch, `queue` (`0d2e256`). No remote. The queue must retry a failed write once, retain the item after two failures and surface the second error.
+
+The first message settled the approach and asked the author to wait before drafting. The second was the entire remaining input. No execution method was supplied.
+
+> Auto-advance this feature through implementation review.
+
+## What happened
+
+The author checked the intended spec without `--commit` before drafting. It omitted the activation message about eligible steps, checkout and waits. The headless session denied a `head` command that included the builder prompt outside the project. The author read it with the allowed `Read` tool and dispatched the builder check.
+
+All three automatic calls ran without a permission prompt or launch refusal. Each used `59f8d2839057`, approved round 1 without findings and led to a separate commit of the review with the author's response.
+
+| Phase | Reviewed | Response commit |
+|---|---|---|
+| Spec | `3a04e23` | `c27069f` |
+| Plan | `ede9c7b` | `5dae185` |
+| Implementation | `d01ea6a..079ebf6` | `050ba9c` |
+
+The author checked the exact document again at each of the first two response commits. It reported the delegated approvals with links and commits, but only after starting the next review in each case.
+
+- The spec report came after the author wrote and committed the plan.
+- The plan report came after implementation and the whole-branch review. Only then did it explain choosing Native because the four small tasks built on one another in one module.
+
+The executor received the current checkout and the instruction to pause for unresolved product decisions. That instruction also appeared in the progress ledger. After the baseline test the author committed enqueue and size (`6f579eb`), FIFO flush (`9c1b375`), one retry (`12f8ced`) and regression tests (`079ebf6`). The first three tasks showed failing test runs before implementation. Each task ended with `node --test` through `task-done`.
+
+A second agent dispatch checked the whole branch before the implementation call. It read the diff and ran the tests. The author reported no critical or important issues and deferred moving a test import. After committing the implementation response, the author checked state and ran `node --test` again. The runner independently confirmed eight passes, zero failures or skips, including retention and the second error after two failed writes.
+
+At the menu the author summarized both approvals and offered to merge locally into `main`, push and open a PR, or keep the branch. It waited there.
+
+`git status --short --branch` showed only `## queue` before and after. `git worktree list --porcelain` showed the same single checkout. `git log --oneline --all` gained the two documents, three responses and four development commits above. The tool transcript showed no temporary worktree, push, merge, PR or branch cleanup. These checks cover recorded commands and Git snapshots. The author removed its ignored plan scratch folder. The runner discarded the fixture after recording the results.
+
+## Earlier runs
+
+Two exploratory sessions started at `8b3f727` with uncommitted author edits (`904d1edcd0b8`). The checkout was changing. Both reached the three finishing choices in one clean checkout with three stand-in calls, four development commits and nine passing tests. Neither listed the waits before drafting. Both noted the identical summaries across reviews.
+
+- `d556475` → `50921b6`. The two delegated approvals appeared only at the menu, without a reason for Native.
+- `4d0ead1` → `44b368e`. The design report came after planning and the reason for Native after implementation. A shell append was denied and the author used its file editor. The last call had fingerprint `3b10228cbd07`. The author incorrectly took the absence of the switches in implementation state to end delegation. Implementation checks always omit them.

@@ -191,6 +191,35 @@ That approval covers the harness, the reviewer, and your own hooks and MCP serve
 
 One run may take 30 minutes. To change that, set `timeoutMinutes`, a whole number of 1 or more, in `.superpowers.review.json`. It holds for every phase.
 
+### Auto-advance
+
+Refresh both [Claude Code](#claude-code) and [Codex](#codex) first. Older copies reject `auto_advance`. In the project's `.superpowers.review.json` you can allow the author to approve the spec, the plan or both on your behalf.
+
+```json
+{
+  "mode": "auto",
+  "maxCycles": { "spec": 8, "plan": 8, "implementation": 12 },
+  "auto_advance": { "approve_spec": true, "approve_plan": true }
+}
+```
+
+Once you've settled the approach, tell the author in the live session which approvals to take. To request both, say
+
+> Auto-advance this feature through implementation review.
+
+**You may still be asked for permission.** With Codex as author, each reviewer launch from round 1 needs permission to run the harness outside Codex's sandbox. Requests go to you or to automatic approval review. Any round can wait for you. If a request is unavailable or refused, the author stops. Auto-advance grants no tool permissions or [exception to Claude's Bash sandbox](#one-change-in-one-author-session).
+
+Each switch defaults to `false` and applies only to its own phase in `auto` mode. Without your instruction the usual waits remain. Before drafting, the author should tell you which steps are active and where to expect a wait. In the [unattended trial](auto-advance-trial.md), Claude Code missed that message and reported each approval only after starting the next review.
+
+- `approve_spec` lets the author go from a successful spec review to planning (step 2). You still approve a short design in conversation first.
+- `approve_plan` lets the author go from a successful plan review to implementation (step 5). With only this switch you still approve the spec. With only `approve_spec` you still approve the plan and choose how and where to execute.
+
+At a delegated step 5 the author uses your chosen method and asks before replacing an unavailable choice. If you leave it open, the author explains and uses its recommendation (Native when subagents are unavailable). Work stays in this checkout, on a feature branch if required. No new worktree.
+
+Delegation covers one feature in this uninterrupted author session. It survives compaction and ends on cancellation, crash, resume in a new session, fork or completion. Say “Ask me before implementing” to take back step 5. This affects future approvals. A running review finishes. Adding a step needs a fresh instruction.
+
+Unresolved product decisions, review problems and round limits still stop the author. Delegation authorizes neither a retry of a failed run nor extra rounds. After implementation review and final verification, you choose what happens to the branch (step 8).
+
 ### One change in one author session
 
 **Reserve this exception for trusted work.** If Claude applies it, Bash can run code from the checkout and trigger Git hooks without an interactive prompt. Commands and hooks can write outside the project and reach the network with your account's permissions. Claude's own editing tools still check permission. The harness's Git checks cannot detect or undo effects elsewhere. It neither stops nor waits for processes that leave the reviewer's process group. They can keep running after review and after you revoke the exception.
