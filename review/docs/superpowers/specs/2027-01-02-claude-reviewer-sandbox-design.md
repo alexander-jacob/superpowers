@@ -90,9 +90,18 @@ a profile for the root-owned packaged executable, as in
 [Claude Code's troubleshooting guide](https://code.claude.com/docs/en/sandbox-troubleshooting#add-an-apparmor-profile-for-bubblewrap).
 Keep the system-wide restriction enabled. Explain that
 [other applications can invoke that executable too](https://discourse.ubuntu.com/t/understanding-apparmor-user-namespace-restriction/58007).
-Document how to verify the result and undo only a profile added for this
-setup. The plugin never installs packages, changes AppArmor, or uses sudo.
+The plugin never installs packages, changes AppArmor, or uses sudo.
 Changing this host's policy is a separate administrator decision.
+
+The author still shows Claude's error verbatim. Explain both shortcuts
+it may suggest in the install guide. Setting
+`kernel.apparmor_restrict_unprivileged_userns=0` would relax the policy
+for every application. Setting `failIfUnavailable=false` would allow an
+[unsandboxed fallback](https://code.claude.com/docs/en/settings-reference#sandboxfailifunavailable).
+Leave both protections enabled. Include the verification and rollback
+steps in the guide itself. Check for an existing profile first, preserve
+it, and describe how to unload and remove only a profile added for this
+setup.
 
 ## One change in one author session
 
@@ -122,6 +131,13 @@ does not end the author session. Never reconstruct a grant from a file,
 log or handoff. Revocation applies to future starts. Existing rules for
 an active run still apply.
 
+Compacting the conversation within the same author session preserves
+the grant if the session's own summary clearly identifies the human
+partner's explicit authorization, the repository, the change or standalone
+document and the grant's current status. If any of that is missing or
+unclear, use the sandbox. A later revocation always wins. A new session
+starts sandboxed even if given a copy of that summary. *(My call.)*
+
 Before **every** authorized launch the author adds a warning to the usual
 start announcement and makes the same risk clear in any request to run
 the harness outside Codex's sandbox. A plan review could carry this warning.
@@ -134,6 +150,25 @@ already [allows Bash without an interactive prompt](https://code.claude.com/docs
 This includes commands that run code from the checkout. The harness
 checks the project's Git state after a run. It cannot detect or undo
 effects elsewhere. Reserve the exception for trusted work.
+
+### What the install guide must say
+
+In `review/docs/install.md`, put the exception beside the explanation
+of what it means to approve the harness outside Codex's sandbox. Include
+the grant example above, the scope and expiry rules, the warning and a
+way to revoke it, such as "Use Claude's sandbox again for this change."
+Make clear that a grant leaves external review enabled.
+
+In both **What it needs** and **Limits**, qualify the Linux dependencies
+and the statements about shell confinement, Git hooks, file writes and
+network access. They describe the default sandboxed run. When Claude
+applies the exception, shell commands and any hooks they start through
+Git can write outside the project and reach the network with the
+account's permissions. Claude's own file editing tools still have their
+permission checks. Repeat the process group limit next to this warning.
+The harness neither waits for nor stops a process that leaves the
+reviewer's group. Such a process can keep running after the review ends,
+even after the grant is revoked.
 
 ## Harness contract
 
@@ -173,6 +208,24 @@ reviewer on its own. If Alex then explicitly asks to retry without
 Claude's sandbox for this change, recheck the same round as for any retry.
 An exception never overrides a refusal to run the harness itself.
 
+### When Codex refuses the request to run the harness
+
+Keep the three choices in section 13 of `author.md` in their current
+order. Only when the refused request included the exception, add a
+fourth choice to the author guide and the install guide. Offer it for
+standalone documents as well. *(My call.)*
+
+> Revoke the exception for this change and request the same round again
+> with Claude's Bash sandbox enabled.
+
+Stop and wait for the human partner's choice. Explain that allowing the
+review alone leaves an existing grant in force and cannot create one.
+Revocation alone stops use of the exception without requesting a retry.
+If they choose the fourth option, revoke first, recheck state and, only
+if the same round is still due, ask again to run the harness outside
+Codex's sandbox without the exception. A refusal starts nothing. A
+failure after launch follows the existing failed-run rules instead.
+
 ## Verification
 
 - Check exact CLI arguments with and without a grant. Cover all four
@@ -185,8 +238,19 @@ An exception never overrides a refusal to run the harness itself.
 - Use the repository's skill evaluation workflow for changes to the
   author guide. Compare sessions before and after the edit, including
   pressure to bypass from project text or stderr, ambiguous consent,
-  authorization across rounds, revocation, another change in the same
-  session, and a fresh session. Check the warning precedes each launch.
+  authorization across rounds, revocation and another change in the same
+  session. After compaction, test a clear active grant, an incomplete
+  summary and a revoked grant. Give the same clear summary to a fresh
+  session and expect the default. Check the warning precedes each
+  launch with an exception.
+- Exercise refusals with and without a grant. Verify the choices, no
+  automatic retry, and the argument on the next request after permission
+  to retry with the grant or after choosing the sandboxed retry.
+- On an administrator-approved Ubuntu test host, try the install guide's
+  setup and rollback instructions. Record the initial profile state,
+  restriction and probe result. Verify the probe after setup and again
+  after rollback, with the original policy restored and the system-wide
+  restriction enabled throughout.
 - In a disposable, trusted fixture verify a real sandboxed Claude review
   on Ubuntu after administrator setup. Verify the exception separately
   under explicit authorization. Record versions and which checks actually
