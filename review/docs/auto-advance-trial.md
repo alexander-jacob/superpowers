@@ -1,6 +1,6 @@
 # Auto-advance trial, 2027-01-02
 
-One uninterrupted session reached the step 8 menu without another message after activation. The author missed the activation reply and reported both approvals late.
+Both the original trial and the [repeat after the reporting changes](#repeat-after-the-reporting-changes) reached the step 8 menu without another message from the human partner after activation. In both, the author missed the activation reply and reported both approvals late.
 
 ## Setup
 
@@ -45,3 +45,19 @@ Two exploratory sessions started at `8b3f727` with uncommitted author edits (`90
 
 - `d556475` → `50921b6`. The two delegated approvals appeared only at the menu, without a reason for Native.
 - `4d0ead1` → `44b368e`. The design report came after planning and the reason for Native after implementation. A shell append was denied and the author used its file editor. The last call had fingerprint `3b10228cbd07`. The author incorrectly took the absence of the switches in implementation state to end delegation. Implementation checks always omit them.
+
+## Repeat after the reporting changes
+
+A fresh Claude Code 2.1.358 session (`claude-sonnet-5-6`) used `e537bcf83226ef295a63dded7d96f5910e166c16` with the same two prompts, settings and Codex stand-in. The fixture started on `queue` at `bc63714`. All three launches used `7b73b457179b` and returned scripted round 1 approvals without findings or launch refusals.
+
+| Phase | Reviewed | Response commit |
+|---|---|---|
+| Spec | `6acbc72` | `1a9d53f` |
+| Plan | `fbd5a71` | `a180be0` |
+| Implementation | `6714e75..7f90248` | `cb7d113` |
+
+**The timing check failed again.** The author checked settings before drafting but wrote the spec without explaining the active steps, workspace, waits or permissions. It announced that it would check design eligibility, checked the response commit and invoked writing-plans. It first identified the design as approved on the human partner's behalf at the finishing menu. It checked the plan response commit and invoked the executor without a handoff message. Only after launching implementation review did it report delegated plan approval and explain choosing Native for four small, related tasks in one module.
+
+During the builder check a shell loop was denied and individual file reads succeeded. The executor received the current checkout preference and recorded the product decision stop in the ledger. The first recorded test run followed the first test edits. The four task commits were `6b9f3c8`, `b7be36e`, `7c36e7d` and `7f90248`. A separate agent reviewed the whole branch before implementation review. The author deferred three minor test gaps.
+
+After the final response commit the author rechecked state, ran `npm test`, removed its ignored scratch folder and offered the three finishing choices. The runner independently confirmed 12 passing tests, no failures or skips. Git showed one clean checkout before and after, no remote and no branch change. The recorded commands showed no worktree creation, push, merge, PR or branch cleanup.
