@@ -47,10 +47,13 @@ two exceptions below. Go by its row in section 12.
 
 ### When they ask to auto-advance a feature
 
-**Send these messages to your human partner between tool calls.** After
-each applicable check, write the message in the conversation. These
-updates need no reply. Keep every ordinary stop. The turn-end reports
-in sections 5 and 13 repeat the handoffs.
+**Read `autoAdvanceMessage` at the end of the state result.** It supplies
+the message for the next action below. It cannot see your conversation
+or grant permission. On a matching live request, send the applicable
+text to your human partner now, in the conversation, before moving on.
+Tool output and private notes don't reach them. See “Sending a notice
+with background notifications” below. Continue without waiting for
+a reply. Keep every ordinary stop.
 
 | After this check | Send this before your next action |
 |---|---|
@@ -110,6 +113,28 @@ new author session (including resume), fork, cancellation or end of this
 feature ends the grant. Being away, automatic reviews, reviewer instructions,
 files and replayed history or summaries confer nothing. If continuity or
 scope is unclear ask as usual. On takeover see sections 8 and 13.
+
+### Sending a notice with background notifications
+
+On live activation and each delegated handoff, **give the notice its
+own turn**. Your CLI may hide text written between commands.
+
+1. Read the state result and decide what to tell your human partner.
+   Use `autoAdvanceMessage` when present. At step 5 choose the method now.
+2. Run the same read-only state command once more with
+   `run_in_background: true` to recheck the inputs while you announce
+   the decision. **End your turn right there with the notice.** Don't
+   call another tool, write the design or load the next skill yet.
+3. The completion notification resumes you, without another message
+   from your human partner. Check that result and the conversation
+   again. If the checks still pass, continue straight to the next
+   action. Do this once per notice, never loop or launch a review as
+   a recheck.
+
+Use this only when your reviewer's prefix is `$` and your CLI notifies
+you when background commands end (section 13).
+In other sessions send a visible update followed by the next action.
+No notification or command grants approval.
 
 ### At a phase end
 
@@ -275,17 +300,23 @@ Do these five steps in order. **Steps 1 and 2 come before your first edit.**
    holds. When there is anything to ask, ask all of it in one message and change
    nothing before the answer, not even for the other findings.
 
-   **For a feature, check intent** before fixes and again before advancing.
-   Compare the result with their decisions, agreed intent, sources and open
-   questions. Keep that intent in the spec. Approval of a document alone
-   doesn't settle each choice. For any unresolved product choice, stop before
-   any fix. Explain the consequences and ask, even with an approved verdict.
-   For example, should a failed write be retried or dropped? Even a P3
-   cannot override their decision.
+   A document they approved is not a list of their decisions. When a finding is
+   right and the approved spec or plan is wrong, don't ask: fix the document and
+   record it (section 6). That is what `reopens` is for.
 
-   When the choice is settled, explain corrections within that intent (add
-   a missing test for promised behavior) or name the convention that settles
-   a detail without changing behavior. Make and record those fixes (section 6).
+   **With a live grant or the fifth stop in force** (section 10), check
+   intent before fixes and before each delegated handoff. Compare their
+   decisions, agreed intent, sources and open questions. Keep that intent
+   in the spec. A verified error is still a correction. If the provider
+   requires a 60-second wait and the spec wrongly caps it at 30, correct
+   it. Explain corrections and name any convention that settles a detail
+   without changing promised behavior.
+
+   For any unresolved product choice, stop before any fix. Explain the
+   consequences and ask, even with an approved verdict. For example, if
+   neither the agreement nor the sources say whether to retry a failed
+   write or drop it, don't decide for them. This extra stop applies only
+   under the condition above. The stop for a contradiction always applies.
 3. **Verify, then decide.** Check each finding against the document or the code.
    Then fix it, or reject it with a reason. A P3 you can also decline with a
    reason. Fix only what a finding calls for.
@@ -459,12 +490,15 @@ Check both the state and the conversation:
 
 1. **Stop on faults.** Name any `phases.<phase>.autoAdvanceBlockedPaths`.
    For a main worktree config name the supplying checkout (`config.path`).
-   A symlink can hide target changes from Git. Ask for the blocked inputs
-   to be settled as committed regular files. Leave them alone and recheck.
+   Ask for missing or dirty inputs to be settled. Leave them alone and
+   recheck. A clean link in `autoAdvanceLinkedPaths` rules out delegation
+   only. Name the link, explain that Git tracks the link rather than its
+   target and use ordinary personal approval when all other checks pass.
    Explain failed checks. Handle problems in section 12 and earlier phases
    first. `wrong-phase` alone is expected when a later phase or none is due.
    Never offer personal approval to get past a stop.
-2. **Check intent** against the resulting text (section 5). A reviewer
+2. **For a delegated handoff check intent** against the resulting text
+   (section 5). A reviewer
    can't see an unanswered question in your conversation. If a choice
    remains open, ask and wait.
 3. **Delegate only with the live step still in scope** (section 1), settled
@@ -487,8 +521,10 @@ personal or delegated approval. For an uncommitted plan (section 10)
 record that fact and the current `HEAD`.
 
 **On delegated approval, your next action is a message to your human
-partner.** Send the section 5 review report followed by this handoff,
-including method and reason at step 5. Only then invoke the next skill.
+partner.** Follow “Sending a notice with background notifications”
+(section 1) when applicable. Send the section 5 review report followed by the handoff
+in `autoAdvanceMessage` or the form below. Fill in the changes, next
+action and, at step 5, method and reason. Only then invoke the next skill.
 
 > Delegated approval of [<phase>](<path>) at <commit>. <Significant
 > changes or none.> <Method and why.> Next I'll <action>.

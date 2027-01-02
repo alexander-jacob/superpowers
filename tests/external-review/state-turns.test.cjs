@@ -1395,6 +1395,66 @@ function replaceWithLink(r, file) {
 }
 
 const brief = 'docs/superpowers/brief.md';
+test('a clean linked source only rules out delegation, including in manual mode', () => {
+  for (const config of [{ auto_advance: {} }, advanceConfig]) {
+    const r = project({ config, spec: '# Foo\n\n**Sources:** [brief](../brief.md)\n' });
+    r.write(brief, 'intent');
+    const target = replaceWithLink(r, brief);
+    for (const reviewed of [false, true]) {
+      if (reviewed) answeredReview(r, 'spec', SPEC, 1);
+      const s = askSpec(r, { cli: 'claude' });
+      assert.equal(eligible(s), false);
+      assert.equal(s.phases.spec.autoAdvanceBlockedPaths, undefined);
+      assert.deepEqual(s.phases.spec.autoAdvanceLinkedPaths, [brief]);
+      assert.equal(s.autoAdvanceMessage, undefined);
+    }
+    r.write(target, 'edited');
+    r.git('add', target);
+    r.write(target, 'intent');
+    assert.deepEqual(askSpec(r).phases.spec.autoAdvanceBlockedPaths, [brief]);
+    fs.unlinkSync(path.join(r.dir, target));
+    assert.deepEqual(askSpec(r).phases.spec.autoAdvanceBlockedPaths, [brief]);
+  }
+});
+
+test('auto-advance messages describe the actual settings without granting permission', () => {
+  const r = project({ config: advanceConfig });
+  const preflight = () => ask(r, 'spec', 'docs/superpowers/specs/new.md', { cli: 'codex' });
+  const s = preflight();
+  assert.deepEqual(codes(s), ['artifact-missing']);
+  assert.match(s.autoAdvanceMessage, /only if/i);
+  assert.match(s.autoAdvanceMessage, /step 2.*step 5.*this checkout/i);
+  assert.match(s.autoAdvanceMessage, /each reviewer launch.*outside.*round 1/i);
+  setConfig(r, { ...advanceConfig, mode: { spec: 'manual', plan: 'auto', implementation: 'off' } });
+  assert.match(preflight().autoAdvanceMessage, /step 2.*manual.*step 5.*auto/i);
+  setConfig(r, { mode: 'auto', auto_advance: {} });
+  assert.match(preflight().autoAdvanceMessage, /step 2.*wait.*step 5.*wait/i);
+  assert.equal(ask(r, 'spec', SPEC, { commitsOnly: true }).autoAdvanceMessage, undefined);
+  setConfig(r, {});
+  assert.equal(preflight().autoAdvanceMessage, undefined);
+});
+
+test('auto-advance messages name the eligible handoff only after the stable approval check', () => {
+  const r = project({ config: advanceConfig, plans: [PLAN] });
+  const spec = () => askSpec(r, { cli: 'claude' });
+  const plan = () => askPlan(r, { cli: 'claude' });
+  assert.equal(spec().autoAdvanceMessage, undefined);
+  answeredReview(r, 'spec', SPEC, 1);
+  const message = spec().autoAdvanceMessage;
+  assert.match(message, /only if.*delegated/i);
+  assert.ok(message.includes(SPEC) && message.includes(r.head()));
+  assert.equal(plan().autoAdvanceMessage, undefined);
+  answeredReview(r, 'plan', PLAN, 1);
+  const approved = plan().autoAdvanceMessage;
+  assert.ok(approved.includes(PLAN) && approved.includes(r.head()));
+  assert.match(approved, /method.*why/i);
+  assert.equal(askPlan(r, { commitsOnly: true }).autoAdvanceMessage, undefined);
+  const lock = takeLock(r.dir);
+  try { assert.equal(plan().autoAdvanceMessage, undefined); } finally { releaseLock(lock); }
+  r.write(PLAN, PLAN_TEXT + 'edit');
+  assert.equal(plan().autoAdvanceMessage, undefined);
+});
+
 for (const [phase, file] of [['spec', SPEC], ['plan', SPEC], ['plan', PLAN], ['plan', brief]]) {
   test(`handoff for the ${phase} blocks a link at ${file} when its target changes`, () => {
     const config = { ...advanceConfig, mode: { spec: 'auto', plan: phase === 'plan' ? 'auto' : 'off',

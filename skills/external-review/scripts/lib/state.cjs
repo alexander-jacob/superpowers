@@ -44,7 +44,7 @@ const {
 const { RequestError, outside, relativeTo, openRequest } = require('./request.cjs');
 const { liveLock } = require('./lock.cjs');
 const { changedInputs, uncommittedInputs, missingInputs } = require('./inputs.cjs');
-const { assessHandoff, isLink } = require('./auto-advance.cjs');
+const { assessHandoff, isLink, messageForAuthor } = require('./auto-advance.cjs');
 const {
   namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, assessDocument, requestFault, phaseNames,
   rolesInFeatures,
@@ -388,6 +388,10 @@ function completeState(opened, request) {
     }
     if (before === null && pending.every((review) => isUnchanged(top, review))) {
       if (handoff) Object.assign(state.phases[request.phase], handoff);
+      if (state.config.auto_advance && !request.commitsOnly && request.ownLockPid === undefined) {
+        const message = messageForAuthor(state, request.cli);
+        if (message) state.autoAdvanceMessage = message;
+      }
       return state;
     }
     if (attempt === ATTEMPTS) {

@@ -6,7 +6,7 @@ const path = require('node:path');
 const { CONFIG_NAME, configEdits } = require('./config.cjs');
 const { resolveCommit, tryGit } = require('./git.cjs');
 const { uncommittedInputs, missingInputs } = require('./inputs.cjs');
-const { outside } = require('./request.cjs');
+const { outside, relativeTo } = require('./request.cjs');
 
 const edited = ({ tracked, staged, unstaged }) => tracked && (staged || unstaged);
 const hasApproval = ({ approved, reopened }) => approved && !reopened;
@@ -23,6 +23,16 @@ function isLink(top, file) {
   return /^120000 /.test(tryGit(top, ['--literal-pathspecs', 'ls-tree', 'HEAD', '--', file]) ?? '');
 }
 
+// A clean link needs personal approval. A missing target or a tracked target
+// with staged or unstaged edits still needs attention before that approval.
+function linkNeedsWork(top, file) {
+  const link = path.join(top, file);
+  if (!fs.statSync(link, { throwIfNoEntry: false })?.isFile()) return true;
+  const target = relativeTo(top, fs.realpathSync.native(link));
+  if (outside(target)) return false; // No Git comparison in this checkout.
+  return tryGit(top, ['--literal-pathspecs', 'status', '--porcelain', '-uno', '--', target]) !== '';
+}
+
 function assessHandoff(top, { phase }, state) {
   const { config, documents, phases, problems, phase: due } = state;
   // A plan review covers the spec but not its sources. Check both sets of inputs
@@ -36,18 +46,21 @@ function assessHandoff(top, { phase }, state) {
     const missing = missingInputs(top, name, documents, 'HEAD');
     for (const file of [...staged, ...unstaged, ...missing]) blocked.add(file);
   }
-  // Git records the path a link points to. An edit to the target leaves that path unchanged.
-  const inputs = new Set([...required.map((name) => documents[name]), ...documents.sources]);
-  for (const file of inputs) {
-    if (!blocked.has(file) && isLink(top, file)) blocked.add(file);
+  const linked = new Set();
+  function checkLink(root, file) {
+    if (blocked.has(file) || !isLink(root, file)) return;
+    if (linkNeedsWork(root, file)) blocked.add(file);
+    else linked.add(file);
   }
+  const inputs = new Set([...required.map((name) => documents[name]), ...documents.sources]);
+  for (const file of inputs) checkLink(top, file);
   // config.edits describes this worktree even when the file came from the main one.
   const supplier = path.dirname(path.resolve(top, config.path));
   const edits = config.source === 'main' ? configEdits(supplier) : config.edits;
-  if ((config.source === 'main' && edited(edits)) || (edits.tracked && isLink(supplier, CONFIG_NAME))) {
-    blocked.add(CONFIG_NAME);
-  }
+  if (config.source === 'main' && edited(edits)) blocked.add(CONFIG_NAME);
+  if (edits.tracked) checkLink(supplier, CONFIG_NAME);
   if (blocked.size > 0) return { autoAdvanceEligible: false, autoAdvanceBlockedPaths: [...blocked] };
+  if (linked.size > 0) return { autoAdvanceEligible: false, autoAdvanceLinkedPaths: [...linked] };
 
   // The next implementation round needs its own limit check, with its own grant.
   const implementationCap = phase === 'plan' && due === 'implementation'
@@ -62,4 +75,35 @@ function assessHandoff(top, { phase }, state) {
   return { autoAdvanceEligible };
 }
 
-module.exports = { assessHandoff, isLink };
+// Give the author the text at the point of use. Only the conversation can
+// establish whether to send it, which steps are active and what changed.
+function messageForAuthor(state, cli) {
+  const { config, phases, request, problems } = state;
+  const phase = request.phase;
+  const delivery = cli === 'claude'
+    ? 'With background notifications, recheck state in the background and end this turn with the notice once. '
+    : 'Send a visible message before another tool call. ';
+  if (request.commit === null && problems.every(p => p.code === 'artifact-missing')) {
+    const step = (number, name) => {
+      const mode = phases[name].mode;
+      const enabled = config.auto_advance[`approve_${name}`];
+      const action = enabled && mode === 'auto' ? 'can delegate' : 'wait for you';
+      return `step ${number} (${name}): ${action} (mode ${mode}, approve_${name} ${enabled})`;
+    };
+    const permission = cli === 'codex'
+      ? 'Each reviewer launch needs permission outside the sandbox from round 1. Say who handles it if known.'
+      : 'Reviewer launches may need permission, starting with round 1.';
+    return 'Only if just asked to auto-advance, reply now. ' + delivery
+      + 'Apply the live request to these limits: ' + step(2, 'spec') + ', ' + step(5, 'plan') + '. '
+      + 'Delegated step 5 uses this checkout. Otherwise ask about the workspace. '
+      + 'Stop for manual reviews, open decisions, review problems and the final branch choice. ' + permission;
+  }
+  if (!phases[phase].autoAdvanceEligible || problems.some(p => p.code !== 'wrong-phase')) return;
+  const method = phase === 'plan' ? ' State the method and why.' : '';
+  return 'Only if this step is delegated live and all decisions are settled, report the review and handoff now. '
+    + delivery
+    + `Delegated approval of [${phase}](${state.documents[phase]}) at ${request.commit}. `
+    + 'State significant changes or none.' + method + ' Say what happens next.';
+}
+
+module.exports = { assessHandoff, isLink, messageForAuthor };

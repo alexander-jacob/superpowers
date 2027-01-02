@@ -449,10 +449,26 @@ test('delegated handoff uses author checks and reaches fix workers', () => {
   assert.match(authorSection(10), /progress\.md/);
 });
 
-test('an unresolved product choice stops fixes during review', () => {
+test('ordinary reviews correct verified errors, delegated reviews stop on unresolved choices', () => {
   const [beforeFixes] = authorSection(5).split('3. **Verify, then decide.**');
-  assert.match(beforeFixes.replace(/\s+/g, ' '),
+  const text = beforeFixes.replace(/\s+/g, ' ');
+  assert.match(text, /A document they approved is not a list of their decisions/);
+  assert.match(text, /When a finding is right and the approved spec or plan is wrong, don't ask/);
+  assert.match(text, /with a live grant.*fifth stop/i);
+  assert.match(text,
     /any unresolved product choice, stop before any fix\. Explain the consequences and ask/i);
+  assert.match(authorSection(8), /autoAdvanceLinkedPaths/);
+  assert.match(authorSection(1), /autoAdvanceMessage/);
+  assert.match(authorSection(8), /autoAdvanceMessage/);
+});
+
+test('Claude notices use one read-only recheck to resume without a reply', () => {
+  const activation = authorSection(1).replace(/\s+/g, ' ');
+  assert.match(read('SKILL.md'), /background state check/);
+  assert.match(activation, /same read-only state command.*run_in_background: true/);
+  assert.match(activation, /End your turn right there with the notice/);
+  assert.match(activation, /once per notice.*never loop/);
+  assert.match(authorSection(8), /Sending a notice with background notifications/);
 });
 
 test('auto-advance guide pairs a valid example with launch limits', () => {

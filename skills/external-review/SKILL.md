@@ -33,6 +33,10 @@ author now, even in brainstorming before a spec exists. Check the settings
 and explain the waits and launch permissions this turn, before drafting,
 the builder check or another review (section 1 of [author.md](author.md)).
 
+If your CLI notifies you when a command ends, give the activation
+reply and each delegated handoff its own turn using the background state check
+in section 1. Its completion resumes you without another user message.
+
 ## The Config File
 
 `.superpowers.review.json` switches external review on. It is looked up in the

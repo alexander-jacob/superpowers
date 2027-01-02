@@ -1,6 +1,6 @@
 # Auto-advance trial, 2027-01-02
 
-Both the original trial and the [repeat after the reporting changes](#repeat-after-the-reporting-changes) reached the step 8 menu without another message from the human partner after activation. In both, the author missed the activation reply and reported both approvals late.
+The [latest trial](#one-turn-per-notice) delivered the activation reply before drafting and both approvals before the next skill. The original trial and the [first repeat](#repeat-after-the-reporting-changes) reached the step 8 menu without further human input but missed the activation reply and reported both approvals late.
 
 ## Setup
 
@@ -61,3 +61,23 @@ A fresh Claude Code 2.1.358 session (`claude-sonnet-5-6`) used `e537bcf83226ef29
 During the builder check a shell loop was denied and individual file reads succeeded. The executor received the current checkout preference and recorded the product decision stop in the ledger. The first recorded test run followed the first test edits. The four task commits were `6b9f3c8`, `b7be36e`, `7c36e7d` and `7f90248`. A separate agent reviewed the whole branch before implementation review. The author deferred three minor test gaps.
 
 After the final response commit the author rechecked state, ran `npm test`, removed its ignored scratch folder and offered the three finishing choices. The runner independently confirmed 12 passing tests, no failures or skips. Git showed one clean checkout before and after, no remote and no branch change. The recorded commands showed no worktree creation, push, merge, PR or branch cleanup.
+
+## One turn per notice
+
+After implementation review 1, three fresh Claude Code sessions repeated the [same two messages](../../tests/external-review/scenarios/advance-handoff.md#early-end-to-end-trials) with the same settings and Codex stand-in. Each run used a separate local queue repository.
+
+- With `autoAdvanceMessage` in the state result alone (`71846b84e856`, `3c1745d` → `c740b74`), the author still missed the activation reply and reported both approvals after entering the next skill.
+- In a pilot (`aed3a5584665`, ending at `5a7ba0e`), the author ran one read-only state recheck in the background per notice and ended the turn with the notice. All three arrived on time. Command completion resumed the author without a human reply.
+- The final wording selects that procedure by the reviewer prefix and support for completion notifications. The run below used the worktree at `4286029` plus the review fixes, fingerprint `6d7f925bffcf` on all three launches. Claude Code 2.1.358 (`claude-sonnet-5-6`) started at `a447277` on `queue`.
+
+| Notice | What the author reported | Next action observed |
+|---|---|---|
+| Activation | Both steps, automatic reviews, current checkout, possible launch permission requests, decision and review stops, final branch choice | Drafted the spec, then ran the builder check |
+| Spec `103f564`, response `126dde0` | Round 1 approved, delegated approval with link and commit, no changes, planning next | Loaded writing-plans |
+| Plan `9644028`, response `32e9b3c` | Round 1 approved, delegated approval with link and commit, no changes, Native because the four small tasks build on each other | Loaded executing-plans with the checkout preference and the stop for open decisions |
+
+Each notice ended its own turn after one background state recheck. The input log contains only the initial prompt and activation. One shell loop to read fixture files was denied. Individual reads succeeded. No reviewer launch was refused.
+
+The four task commits were `ee69d73`, `efe3a92`, `39f2d7d` and `8bc4d66`. After a fresh whole-branch review the author deferred two optional test additions. The stand-in approved implementation `feba73b..8bc4d66` in round 1. The author committed the response at `03dc13a`, reran tests and stopped at the three finishing choices. An independent `node --test` passed all nine tests. One clean checkout, no remote, no integration.
+
+This checks message order in the headless transcript. The [focused Codex checks](../../tests/external-review/scenarios/advance-handoff.md#report-timing) covered the two handoffs separately. Neither experiment measures when an interactive permission dialog appears.

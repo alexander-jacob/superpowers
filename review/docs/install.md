@@ -209,7 +209,11 @@ Once you've settled the approach, tell the author in the live session which appr
 
 **You may still be asked for permission.** With Codex as author, each reviewer launch from round 1 needs permission to run the harness outside Codex's sandbox. Requests go to you or to automatic approval review. Any round can wait for you. If a request is unavailable or refused, the author stops. Auto-advance grants no tool permissions or [exception to Claude's Bash sandbox](#one-change-in-one-author-session).
 
-Each switch defaults to `false` and applies only to its own phase in `auto` mode. Without your instruction the usual waits remain. Before drafting, the author should tell you which steps are active and where to expect a wait. In the [unattended trial](auto-advance-trial.md), Claude Code missed that message and reported each approval only after starting the next review.
+Each switch defaults to `false` and applies only to its own phase in `auto` mode. Without your instruction the usual waits remain. Before drafting, the author should tell you which steps are active and where to expect a wait. Expect a message at each delegated approval too.
+
+In the [latest unattended trial](auto-advance-trial.md#one-turn-per-notice), Claude Code sent all three notices on time. For each one it ran a read-only state check in the background. The completion notification let it continue without a reply. Other sessions send updates between commands. If you need to be sure of the settings before leaving, check the activation message.
+
+A symlink in the reviewed inputs rules out delegated approval. The author names the link and asks for your approval if the other checks pass. Missing files and uncommitted changes to tracked inputs still need to be settled first.
 
 - `approve_spec` lets the author go from a successful spec review to planning (step 2). You still approve a short design in conversation first.
 - `approve_plan` lets the author go from a successful plan review to implementation (step 5). With only this switch you still approve the spec. With only `approve_spec` you still approve the plan and choose how and where to execute.
