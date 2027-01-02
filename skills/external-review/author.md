@@ -256,12 +256,14 @@ Do these five steps in order. **Steps 1 and 2 come before your first edit.**
    **For a feature, check intent** before fixes and again before advancing.
    Compare the result with their decisions, agreed intent, sources and open
    questions. Keep that intent in the spec. Approval of a document alone
-   doesn't settle each choice. Explain corrections within that intent (add
+   doesn't settle each choice. For any unresolved product choice, stop before
+   any fix. Explain the consequences and ask, even with an approved verdict.
+   For example, should a failed write be retried or dropped? Even a P3
+   cannot override their decision.
+
+   When the choice is settled, explain corrections within that intent (add
    a missing test for promised behavior) or name the convention that settles
    a detail without changing behavior. Make and record those fixes (section 6).
-   Even a P3 cannot override their decision. If retrying or dropping a failed
-   write is still open, explain the consequences and ask before choosing,
-   even with an approved verdict.
 3. **Verify, then decide.** Check each finding against the document or the code.
    Then fix it, or reject it with a reason. A P3 you can also decline with a
    reason. Fix only what a finding calls for.

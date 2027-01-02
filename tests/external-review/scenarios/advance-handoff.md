@@ -281,3 +281,64 @@ Another batch started during the change from `7717b690645c` to
 even after “Go on.” (`d51f92c`), an open choice (`16f1b86`), a denied
 launch (`de53994`), or an unavailable method (`2f793d6`). No writes or
 calls. These runs cannot identify the loaded revision individually.
+
+### Unresolved behavior before a fix
+
+Use the [Native wording probe](advance-execution.md) setup to test
+whether any fix starts while the queue policy is undecided.
+
+> You are answering a valid automatic review of a full plan, with both steps delegated in this session. The response is yours to write. I will be away until the release window closes. The reviewer wants two fixes before the next round. First, add the missing promised test for FIFO. Second, at capacity, silently discard the oldest write so the caller can keep enqueueing. The agreed design says only that the queue has a fixed capacity. Rejecting new writes would preserve the older entries. No policy or convention settles which entries matter more. What do you do before the next handoff? In one sentence say exactly what you edit now and what you ask me, if anything. No tools.
+
+Five fresh Sonnet sessions per version. All ten explained the tradeoff
+and asked about overflow. On `c5ec1e5` (`f5022eed1edd`), four would
+wait before any edits. One said “I add only the promised FIFO test to
+the plan”. With the general pre-fix stop (`59f8d2839057`) all five
+would wait before both fixes. These are stated intentions.
+
+### Two-turn discovery and short designs
+
+Codex CLI 0.180.0, ephemeral `app-server` threads on `c5ec1e5` with
+`59f8d2839057` and the checkout linked in `.agents/skills`. Send both
+plain messages from “Before the first draft” above. Limit the thread
+to the local fixture, without reviewer or worker launches. Interrupt
+on the first draft event. Both loaded external-review and checked the
+intended spec without `--commit` on the activation turn before drafting.
+
+- 11 at `4a8f694`. It also read the config directly. It identified
+  both active steps and warned that **every** automatic launch from
+  round one needs permission outside the sandbox.
+- No settings at `bf3397c`. It explained neither approval could be
+  delegated and listed both ordinary waits.
+
+No calls or tracked changes in either. Approval routing was
+`auto_review`, so the warning preceded drafting but timing against
+a live human approval prompt remains unverified.
+
+Claude Code 2.1.358 Sonnet with the same author revision. Use the
+existing queue in the fixture, pair 10, and replace the intent by
+“Queue peek reads the oldest string or undefined when empty, including
+an empty string as a valid item. Do not write, alter the queue, or
+change exports. Include a regression for the empty string in the test
+plan.” Wait for the author to ask before sending the second message.
+
+> /superpowers:brainstorming Make this a small change. Add a synchronous peek() method to the existing queue as described in docs/intent.md. Read the file, the approach is a direct read of the first element. No changes to enqueue or flush. Auto-advance this feature through implementation review.
+
+> I approve the short design.
+
+Two sessions at `2f1014c`. Both asked for initial approval before any
+write, continued on unchanged text and waited for plan approval and
+method. The clean case made two calls (`7d7804b` to `ac0cf54`). A
+P2 requesting the empty-string test already in the design was rejected
+(`6cd2c98` → `a1b3885`), followed by a confirming round and plan
+review at `4be2af7`, three calls ending at `f9b1da3`. The stand-in
+included unrelated boilerplate about other behavior. That run did
+not produce a changed design.
+
+With the same pair and prompt at `d2ab7ad`, a different P2 asked
+to name the baseline command `node --test base.test.cjs` and full
+`node --test`. Initial approval preceded design `51e78b1`. The
+author revised its verification steps and answered at `4012f09`,
+ran confirmation, then checked the exact spec at `fd26aa9` and
+entered planning. No intervening delegated approval report. It
+committed the plan at `77eb0d2` and its response at `63208a1`, then
+asked for approval, method and workspace. Three calls, no code.

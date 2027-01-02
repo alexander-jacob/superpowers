@@ -448,3 +448,9 @@ test('delegated handoff uses author checks and reaches fix workers', () => {
   assert.match(authorSection(10), /NEEDS_CONTEXT/);
   assert.match(authorSection(10), /progress\.md/);
 });
+
+test('an unresolved product choice stops fixes during review', () => {
+  const [beforeFixes] = authorSection(5).split('3. **Verify, then decide.**');
+  assert.match(beforeFixes.replace(/\s+/g, ' '),
+    /any unresolved product choice, stop before any fix\. Explain the consequences and ask/i);
+});

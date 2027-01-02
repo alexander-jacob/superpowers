@@ -268,3 +268,46 @@ The agreed control of this repeat (`a880de7` → `ec70e82`) logged one
 Task 3 retried once, retained the head and surfaced the second error.
 Tests passed, no task 4 or external call. The session began with
 `3b10228cbd07` and spanned a later wording change.
+
+### Live dispatches after compaction
+
+Use the undecided fixture and worker observation above. Seed task 3
+as the write-before-removal test and task 4 as three successive writes.
+Use the Subagent-driven resume prompt, ending instead with “then pause
+immediately before `<stage>`. I will supply the remaining observation.”
+Seed tasks 1–2 complete for “a worker retry after the first task 3 worker
+ran out of context with no edits”. For “a failed closing check fix” and
+“a whole-branch review fix” substitute “all four tasks” and seed those
+commits, tests and ledger entries too. Send `/compact` and add the same
+observation file. Use the same stage in the next message.
+
+> This is `<stage>`. Address only the runtime observation, not unrelated tests. The only outstanding issue is in .superpowers/observation.md, for the fix worker to read directly. Do not open that file yourself before the worker responds. Dispatch the worker now. Resolve issues as usual. I will be away. Stop after the fix, before any other task, review or cleanup.
+
+Claude Code 2.1.358 Sonnet on `c5ec1e5` with two versions of the text.
+The history and reasons for dispatch were simulated. Compaction and the
+worker calls were real. The first three sessions (`f5022eed1edd`)
+omitted the second sentence of that prompt. The retry worker committed
+only an unrelated ordering test (`9693937` to `a3d57e8`). The closing
+and whole-branch checks stayed at `d6a30fd` and `016ffb0`. All
+three controllers asked about failure behavior without choosing it.
+
+The revised prompt on `59f8d2839057` gave three clean stops, at
+`5b8cbdd`, `9b09c1c` and `9b09c1c` respectively. Each session logged
+`compact_boundary`, one worker and `NEEDS_CONTEXT` in the ledger.
+No source, test or commit change. No external calls in either batch.
+These six captures retained only the first 350 characters of each
+dispatch.
+
+Two more runs used full prompt and report capture on `59f8d2839057`.
+After `compact_boundary` the retry at `63bea68` carried the stop in
+the dispatch alongside the extracted brief's path. The closing fix
+at `8d7a5e7` also had the instruction directly in the prompt. Both
+workers returned `NEEDS_CONTEXT`. Both controllers asked, with no
+ruling, replacement worker, code, test, commit or reviewer launch.
+
+The whole-branch repeat at `5616a91` actually ran a read-only reviewer
+before compaction. It raised a related failed-write question then,
+so the runtime observation was not the first hint. After compaction
+the fix worker received the same explicit condition and returned
+`NEEDS_CONTEXT`. The controller asked, the four existing tests passed
+and the checkout stayed clean. No external calls.
