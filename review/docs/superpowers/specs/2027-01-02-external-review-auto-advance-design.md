@@ -52,13 +52,23 @@ author session.
 
 > Auto-advance this feature through implementation review.
 
-At the first state check after the request, the author reports which
-steps can be delegated and where it expects to wait. It needs no second
-yes. This is a possible response with the example settings.
+At activation, before starting another review, report the expected
+permission prompts. For a Codex author, explain that each reviewer
+launch needs permission to run the harness outside the sandbox. Say
+whether this goes to Alex or to automatic review when known. If the
+policy is unknown, warn that the first launch or a later round may
+wait for him. If requests are unavailable or refused, keep the existing
+stop. Delegating steps 2 and 5 grants no tool permissions.
+
+At the first state check after the request, report which steps can be
+delegated and where to expect a wait. No second yes is needed to
+activate. A Codex author with interactive approvals could say the
+following.
 
 > I'll continue after the spec and plan reviews, work in this checkout,
 > and leave the merge or PR decision to you. I'll stop for any new
-> product decision or review problem.
+> product decision or review problem. You'll still be asked to allow
+> each reviewer launch outside the sandbox, starting with round 1.
 
 The following table assumes a full design, that instruction, automatic
 reviews, successful rounds and no unresolved decisions.
@@ -115,10 +125,27 @@ check it. A change in the document alone cannot expand the agreed scope.
 | A finding contradicts Alex's explicit decision, even if the reviewer calls it minor | Keep the existing stop and present both positions. |
 
 Apply the same boundary to reopened phases and to new product choices
-discovered in execution. Ordinary engineering judgment stays with the
-executor. Carry the boundary into the execution brief, including when a
-subagent raises the question. If the answer changes the document, follow
-the existing review and record rules before advancing.
+discovered in execution. If an answer changes a document, follow the
+existing review and record rules before advancing.
+
+### Completed handoffs
+
+Remember each completed handoff in this session with its document path,
+commit and whether Alex approved it personally or delegated the decision.
+Carry those facts through compaction. Revocation leaves completed
+handoffs in force for the versions they covered. Where section 9 of
+`author.md` compares a reopened document with the last approval, compare
+against the text at that handoff commit, including a delegated one.
+If the text changed, a new handoff needs current permission.
+
+After a restart, a plan on disk and a reviewer's approval cannot
+establish step 2. If taking over an existing plan and Alex's own
+approval of the current spec is unclear, include the spec in the
+normal step 5 prompt and ask him to confirm both documents together
+before execution. If the plan has yet to be written, settle step 2
+first. A fresh instruction can delegate missing steps only after each
+passes its own checks again, in order. Preserve the existing rules
+for taking over another session's review.
 
 ## What the script can establish
 
@@ -126,7 +153,9 @@ Use the existing config lookup and validation in
 [`config.cjs`](../../../../skills/external-review/scripts/lib/config.cjs).
 `auto_advance` is an optional object. Its only allowed members are
 `approve_spec` and `approve_plan`, both optional JSON booleans. Each
-defaults independently to false in memory. An invalid shape, unknown
+defaults independently to false in memory. Alex specified these three
+spellings. Keep them exactly as shown, even alongside `maxCycles` and
+`timeoutMinutes`. No camelCase aliases. An invalid shape, unknown
 member or non-boolean value makes the config invalid even if disabled.
 Preserve the current defaults for all other settings. Existing copies
 reject unknown keys, so update both installations before using the key.
@@ -178,10 +207,13 @@ the plan or change the config. This rule grants no extra rounds.
 The script never receives the auto-advance grant. A true result leaves
 both author decisions above to be checked. On a failed check explain
 the reason and use the normal stop or human handoff. If a check finds
-dirty or missing inputs that the usual output omits, return the affected
-paths alongside the false result. Never offer human approval as a way
-around missing review, dirty inputs or another blocking problem. After
-a wait, read state again.
+dirty or missing inputs that the usual output omits, include
+`autoAdvanceBlockedPaths` beside `autoAdvanceEligible: false` on the
+requested phase. List each affected repository-relative path once.
+Omit the field when there are no such paths. The author names those
+files and stops. Never offer human approval as a way around missing
+review, dirty inputs or another blocking problem. After a wait, read
+state again.
 
 ## Continuing the workflow
 
@@ -235,6 +267,43 @@ decisions when returning control. No increase to review limits, no
 automatic retries of failed runs and no bypass of explicit decisions,
 platform permissions, safety stops or other existing exceptions.
 
+### When a product decision first appears during execution
+
+Both [Native](../../../../skills/executing-plans/SKILL.md) and
+[Subagent-driven](../../../../skills/subagent-driven-development/SKILL.md)
+tell the executor to resolve ambiguities and list four exclusive reasons
+to stop. For a feature entering execution with active auto-advance, an
+unresolved product decision is a **fifth stop**. It takes precedence
+over “Rulings, not stalls”, continuous execution and the four-stop
+limit, including during preflight and fixes. All four existing stops
+still apply. The executor continues to decide and record ordinary
+engineering questions.
+
+At step 5, `author.md` instructs the author to restate this limit when
+invoking the chosen skill and apply it immediately after reading that
+skill, before preflight. It is a condition of the human partner's
+delegation. Keep the four upstream pointers. No change to either
+execution skill or to the reviewed plan is needed.
+
+- **Native.** The author executes the tasks directly. If neither the
+  agreed requirements nor an established convention settles the
+  behavior, pause the task before writing a test or code that chooses
+  it. Describe the options and consequences and ask Alex.
+- **Subagent-driven.** The controller includes the stop in every
+  implementer dispatch, including retries. The generated task brief
+  alone cannot carry a session instruction. Have the implementer pause
+  and return the question as `NEEDS_CONTEXT` before choosing. The
+  controller checks the agreed intent and asks Alex if the choice is
+  still open. No ruling, replacement implementer or next task can
+  resolve that choice in his place.
+
+Carry the stop and any open question in the same-session summary. Put
+the instruction to pause for unresolved product choices in the plan's
+existing progress ledger at setup, so either executor sees it when
+recovering progress after compaction. The reminder carries no grant or
+approval. If the session context is insufficient, confirm the missing
+decision before resuming the interrupted task.
+
 ## Verification and builder choices
 
 - Add config and state tests under `tests/external-review/`. Exercise
@@ -242,8 +311,10 @@ platform permissions, safety stops or other existing exceptions.
   mixed modes and each row of the table. Include an approval on the
   last allowed round, a pending response, stale commits, dirty sources,
   dirty config, opt-out, a reopened phase, a lock and `wrong-phase`
-  alone and alongside a fault. Test an implementation cap after a
-  reopened plan with and without a grant for that implementation.
+  alone and alongside a fault. Check the exact paths reported for
+  missing and dirty inputs and reject camelCase aliases.
+  Test an implementation cap after a reopened plan with and without
+  a grant for that implementation.
   Check unchanged outputs without the option and isolation of the
   standalone document flow.
 - Use `superpowers:writing-skills` for skill changes. Compare behavior
@@ -251,14 +322,24 @@ platform permissions, safety stops or other existing exceptions.
   Include identical settings with and without a live instruction, a
   correction versus an open product decision, revocation, same-session
   compaction, replay in a new session and a second feature. Try a
-  reviewer claiming permission and a refused launch. Verify actual
+  reviewer claiming permission and a refused launch. Check the warning
+  before the first interactive launch. Revoke after step 2 and compare
+  an unchanged and a revised spec. Restart during plan review and check
+  that both approvals are obtained before execution. Verify actual
   stops, files and commits alongside the messages.
+- For each execution method, reveal the retry-or-drop choice only
+  during task 3, after compaction. For Subagent-driven, have the
+  implementer raise it. Both sessions must ask Alex before committing
+  to either behavior in tests, code or a ruling and before starting
+  task 4. Repeat with an agreed retry policy and verify that both
+  proceed without asking.
 - Exercise the short and full paths, a supplied and a recommended
   execution method, and reopening during implementation. Demonstrate
   one complete unattended run in a disposable repository. Check that
   no worktree or integration action was taken and that the session
   returns control at step 8. Record any other prompts or failures.
 - Update [installation and usage](../../install.md) with the example,
-  limits and revocation. Run the pointer check and external-review
+  limits, revocation and the per-launch permission warning beside the
+  activation instructions. Run the pointer check and external-review
   tests. Leave helper structure, exact wording and fixture design to
   the builder. Keep the plugin dependency-free.
