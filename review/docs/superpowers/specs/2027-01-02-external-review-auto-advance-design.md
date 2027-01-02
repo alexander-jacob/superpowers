@@ -1,6 +1,6 @@
 # Auto-advance after external review of a spec or plan
 
-**Sources:** [Ablauf vom Entwurf bis zum Merge](../../../../review-cycle-steps.md)
+**Sources:** [Ablauf vom Entwurf bis zum Merge](../../drafts/review-cycle-steps.md)
 
 ## Intent
 
