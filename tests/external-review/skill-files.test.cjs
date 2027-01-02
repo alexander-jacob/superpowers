@@ -236,6 +236,16 @@ test('sandbox exception is scoped and visible before launch', () => {
   assert.ok(guide.includes("Use Claude's sandbox again for this change."));
 });
 
+test('way 4 checks the refused review path as well as the grant scope', () => {
+  const section = authorSection(13).replace(/\s+/g, ' ');
+  const rule = section.split('**For way 4, revoke first.**')[1]?.split('**Wait for their choice')[0];
+  assert.ok(rule);
+  assert.match(rule, /same repository and the same feature or standalone document request/);
+  assert.match(rule, /match `documents\.spec` and, for plan and implementation, `documents\.plan` too/);
+  assert.match(rule, /For a standalone document, match `documents\.document`/);
+  assert.match(rule, /Otherwise say what changed and stay stopped/);
+});
+
 test('author.md keeps the first three ways on after a rejected request, and the third is theirs to say', () => {
   const section = authorSection(13).replace(/\s+/g, ' ');
   assert.doesNotMatch(section, /has said how to go on/);

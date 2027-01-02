@@ -682,10 +682,14 @@ the sandbox instead.
   is still due, ask for the same run again. Allowing the review alone leaves the
   sandbox decision as it was. Revoking the exception alone requests no retry.
 
-  **For way 4, revoke first.** Run the state script again. Ask to run the harness
-  outside the sandbox without the option only for the same target (`documents.spec`
-  or `documents.document`), `phase` and `round` still due in `auto` mode, with
-  `turn` `reviewer` and no `problems`. Otherwise say what changed and stay stopped.
+  **For way 4, revoke first.** Run the state script again and compare with the
+  refused request. Require the same repository and the same feature or standalone
+  document request. For a feature, match `documents.spec` and, for plan and
+  implementation, `documents.plan` too. For a standalone document, match
+  `documents.document`. Ask to run the harness outside the sandbox without the
+  option only when all these match and the same `phase` and `round` are still
+  due in `auto` mode, with `turn` `reviewer` and no `problems`. Otherwise say
+  what changed and stay stopped.
   **Wait for their choice before doing any of this.**
 - **Your session does not let you ask:** say that. Say that a request was refused only
   when it was.
