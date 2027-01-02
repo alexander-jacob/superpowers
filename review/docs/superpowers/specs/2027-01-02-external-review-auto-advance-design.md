@@ -215,6 +215,13 @@ files and stops. Never offer human approval as a way around missing
 review, dirty inputs or another blocking problem. After a wait, read
 state again.
 
+When no inputs are blocked, `autoAdvanceLinkedPaths` on the requested
+phase lists any symlinks in the checked inputs, which rule out delegation
+but allow personal approval if the other checks pass.
+The optional top-level `autoAdvanceMessage` supplies the author with a
+draft activation or handoff notice to adapt to the live request and send
+in the conversation, without granting permission or proving delivery.
+
 ## Continuing the workflow
 
 Use the existing [pointers](../../pointers.md) for both design paths

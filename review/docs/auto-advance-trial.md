@@ -1,6 +1,6 @@
 # Auto-advance trial, 2027-01-02
 
-The [latest trial](#one-turn-per-notice) delivered the activation reply before drafting and both approvals before the next skill. The original trial and the [first repeat](#repeat-after-the-reporting-changes) reached the step 8 menu without further human input but missed the activation reply and reported both approvals late.
+The [latest trial](#checking-the-visible-messages) delivered the activation reply before drafting and both approvals before the next skill. The original trial and the [first repeat](#repeat-after-the-reporting-changes) reached the step 8 menu without further human input but missed the activation reply and reported both approvals late.
 
 ## Setup
 
@@ -81,3 +81,17 @@ Each notice ended its own turn after one background state recheck. The input log
 The four task commits were `ee69d73`, `efe3a92`, `39f2d7d` and `8bc4d66`. After a fresh whole-branch review the author deferred two optional test additions. The stand-in approved implementation `feba73b..8bc4d66` in round 1. The author committed the response at `03dc13a`, reran tests and stopped at the three finishing choices. An independent `node --test` passed all nine tests. One clean checkout, no remote, no integration.
 
 This checks message order in the headless transcript. The [focused Codex checks](../../tests/external-review/scenarios/advance-handoff.md#report-timing) covered the two handoffs separately. Neither experiment measures when an interactive permission dialog appears.
+
+## Checking the visible messages
+
+Implementation review 2 found turns that ended on time but only referred to a notice. The state script now supplies draft text. The author fills in the details in the final reply after the background call and checks that reply on resuming.
+
+In [eleven fresh sessions](../../tests/external-review/scenarios/advance-handoff.md#complete-notices-in-the-visible-replies) with activation in the first prompt, all eleven activation replies, four spec handoffs and four plan handoffs contained the required details. The local baseline also passed in four sessions. The reviewer observed incomplete replies with that earlier version.
+
+Separately, a fresh Claude Code 2.1.358 session (`claude-sonnet-5-6`) repeated the two-message queue trial at `6d4e259` plus the round 2 changes, fingerprint `0118a5053100`. It started at `e2f46a1` on `queue` with the same Codex stand-in. Only the visible final message after each recheck counted.
+
+- Before drafting, the author named both approvals, method selection, the current checkout, automatic reviews, possible permission prompts from round 1 and the remaining waits.
+- Spec `76ee2e5`, response `c33ed77`. Before writing-plans the author reported the review, linked the delegated approval at that commit, said the design was unchanged and named the next action.
+- Plan `60d168a`, response `2b69407`. Before executing-plans the author did the same and explained choosing Native because the four tasks were small, sequential and shared a file.
+
+The headless session denied one shell loop reading fixture files. All three reviewer launches succeeded. After four task commits and a fresh whole-branch review, the stand-in approved `9bde82b..559216d` and the author committed its response at `2593e2d`. The session stopped at the three finishing choices with no further human input. The runner verified eight passing tests, a single clean checkout on `queue` and no remote. No integration took place. Interactive permission timing remains untested.

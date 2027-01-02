@@ -466,7 +466,9 @@ test('Claude notices use one read-only recheck to resume without a reply', () =>
   const activation = authorSection(1).replace(/\s+/g, ' ');
   assert.match(read('SKILL.md'), /background state check/);
   assert.match(activation, /same read-only state command.*run_in_background: true/);
-  assert.match(activation, /End your turn right there with the notice/);
+  assert.match(activation, /after the background call.*complete notice/i);
+  assert.match(activation, /the notice is above/i);
+  assert.match(activation, /last visible message.*missing.*send the complete notice/i);
   assert.match(activation, /once per notice.*never loop/);
   assert.match(authorSection(8), /Sending a notice with background notifications/);
 });

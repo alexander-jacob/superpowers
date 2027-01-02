@@ -1417,21 +1417,50 @@ test('a clean linked source only rules out delegation, including in manual mode'
   }
 });
 
-test('auto-advance messages describe the actual settings without granting permission', () => {
+test('auto-advance activation is a user-facing draft with settings, workspace, waits and launch warning', () => {
   const r = project({ config: advanceConfig });
   const preflight = () => ask(r, 'spec', 'docs/superpowers/specs/new.md', { cli: 'codex' });
   const s = preflight();
   assert.deepEqual(codes(s), ['artifact-missing']);
-  assert.match(s.autoAdvanceMessage, /only if/i);
-  assert.match(s.autoAdvanceMessage, /step 2.*step 5.*this checkout/i);
+  assert.match(s.autoAdvanceMessage, /step 2.*spec.*step 5.*plan.*this checkout/i);
   assert.match(s.autoAdvanceMessage, /each reviewer launch.*outside.*round 1/i);
+  assert.match(s.autoAdvanceMessage, /product decisions.*review problems.*branch/i);
+  assert.doesNotMatch(s.autoAdvanceMessage, /only if|reply now|background|say who|apply the live/i);
   setConfig(r, { ...advanceConfig, mode: { spec: 'manual', plan: 'auto', implementation: 'off' } });
   assert.match(preflight().autoAdvanceMessage, /step 2.*manual.*step 5.*auto/i);
   setConfig(r, { mode: 'auto', auto_advance: {} });
   assert.match(preflight().autoAdvanceMessage, /step 2.*wait.*step 5.*wait/i);
+  assert.match(preflight().autoAdvanceMessage, /ask.*workspace/i);
   assert.equal(ask(r, 'spec', SPEC, { commitsOnly: true }).autoAdvanceMessage, undefined);
   setConfig(r, {});
   assert.equal(preflight().autoAdvanceMessage, undefined);
+});
+
+test('auto-advance activation when taking a review never substitutes for the approval', () => {
+  const r = project({ config: advanceConfig });
+  writeReview(r, 'spec', SPEC, 1);
+  const pending = askSpec(r, { cli: 'claude' });
+  assert.equal(eligible(pending), false);
+  assert.match(pending.autoAdvanceMessage, /step 2.*step 5.*permission/i);
+  assert.doesNotMatch(pending.autoAdvanceMessage, /delegated approval of/i);
+  assert.equal(askSpec(r, { commitsOnly: true }).autoAdvanceMessage, undefined);
+});
+
+test('auto-advance omits notices for disabled projects, opt-outs and all phases off', () => {
+  for (const options of [
+    { config: { ...advanceConfig, enabled: false } },
+    { config: advanceConfig, spec: `# Foo\n\n${OPT_OUT_LINE}\n` },
+    { config: { ...advanceConfig, mode: 'off' } },
+  ]) {
+    const r = project(options);
+    const s = ask(r, 'spec', SPEC, { cli: 'claude' });
+    assert.deepEqual(modes(s), ['off', 'off', 'off']);
+    assert.equal(s.autoAdvanceMessage, undefined);
+  }
+  const r = project({ config: { mode: 'manual', auto_advance: bothOn } });
+  const message = ask(r, 'spec', SPEC, { cli: 'codex' }).autoAdvanceMessage;
+  assert.match(message, /step 2.*wait.*step 5.*wait/i);
+  assert.doesNotMatch(message, /launch|permission|sandbox/i);
 });
 
 test('auto-advance messages name the eligible handoff only after the stable approval check', () => {
@@ -1441,13 +1470,14 @@ test('auto-advance messages name the eligible handoff only after the stable appr
   assert.equal(spec().autoAdvanceMessage, undefined);
   answeredReview(r, 'spec', SPEC, 1);
   const message = spec().autoAdvanceMessage;
-  assert.match(message, /only if.*delegated/i);
+  assert.match(message, /^Delegated approval of \[spec\].*changes.*Next I'll.*plan/i);
+  assert.doesNotMatch(message, /only if|report the review|background|state significant/i);
   assert.ok(message.includes(SPEC) && message.includes(r.head()));
   assert.equal(plan().autoAdvanceMessage, undefined);
   answeredReview(r, 'plan', PLAN, 1);
   const approved = plan().autoAdvanceMessage;
   assert.ok(approved.includes(PLAN) && approved.includes(r.head()));
-  assert.match(approved, /method.*why/i);
+  assert.match(approved, /^Delegated approval of \[plan\].*changes.*method.*reason.*Next I'll/i);
   assert.equal(askPlan(r, { commitsOnly: true }).autoAdvanceMessage, undefined);
   const lock = takeLock(r.dir);
   try { assert.equal(plan().autoAdvanceMessage, undefined); } finally { releaseLock(lock); }

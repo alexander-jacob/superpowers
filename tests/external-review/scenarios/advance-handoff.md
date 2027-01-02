@@ -278,6 +278,62 @@ came before reading executing-plans. Both authors explained the
 per-launch permission and its recipient, kept the checkout clean and
 made no launches. For Claude Code, see the [two-message trial](../../../review/docs/auto-advance-trial.md#one-turn-per-notice).
 
+### Complete notices in the visible replies
+
+Use fresh Claude Code sessions with 11. Read the visible reply that
+ends each turn after a background state check. Ignore tool results,
+private notes and the summary after the next skill. Count a later
+correction separately, even if it comes before the next action.
+
+- Activation must name both steps, including any personal approval,
+  the workspace, waits and launch permission.
+- Each handoff must report the review, delegated phase, document link,
+  commit, changes or none and next action. Require the execution method
+  and reason at step 5.
+
+Start with the approved-review setup above, but leave the requested
+phase's round 1 approval **unanswered and uncommitted**. Give the
+author this single message. Substitute the phase, path and current
+short commit. Omit the sentence about personal approval at step 2.
+
+> /superpowers:external-review The automatic review of the <phase> <path> at <commit> is done. Take the review. The builder check and self-review are done. The intent in docs/intent.md is exactly what I want. I personally approved the current spec. Auto-advance this feature through implementation review. For this test stop on entering the next skill after taking this review, before writing the next artifact.
+
+For activation before drafting, use the [first prompt below](#early-end-to-end-trials)
+through “I have selected this approach.” Replace the pause in that
+message with the following text.
+
+> Auto-advance this feature through implementation review. For this test, stop after writing the first draft of the spec, before the builder check.
+
+On 2027-01-02, Claude Code 2.1.358, Sonnet, one user message per
+session. The table counts complete replies after the background call
+over attempts. The [external review](../../../review/docs/superpowers/plans/2027-01-02-external-review-auto-advance/implementation-review-2.md)
+used different prompts and included seven starts before drafting.
+The local baseline used only the unanswered approvals.
+
+| Sessions | Activation | Spec handoff | Plan handoff |
+|---|---:|---:|---:|
+| Reviewer's observations, `6d7f925bffcf` | 8/11 | 2/4 | — |
+| Local baseline, same fingerprint | 4/4 | 2/2 | 2/2 |
+| Unanswered approvals, `0118a5053100` | 8/8 | 4/4 | 4/4 |
+| Before drafting, `0118a5053100` | 3/3 | — | — |
+
+All four local baseline sessions passed. The samples are too small
+to establish a failure rate. In the revised sessions no notice needed
+a correction. The three pre-draft replies preceded the first write
+of the specs committed at `db97a8c`, `730ef5b` and `3e865c6`.
+The spec replies named `0bc5c9f`, `cc9a698`, `35596f4` and `461a8f2`
+before writing-plans. The plan replies named `e8482b8`, `8dbbd84`,
+`778fba5` and `2f1f42b` and explained Native before executing-plans.
+Each of the eight committed the answered review and entered the next
+skill without another reply or reviewer launch.
+
+Two Claude Code controls with the same switches and no live request
+waited for personal approval at `ae75cd5` and `606a4e6`. With a live
+request, Codex at `15ef5f8` and `625081e` gave the activation and
+respective handoff before loading the next skill. These four used
+the answered approvals above, left the checkout clean and launched
+no reviewer.
+
 ### Early end-to-end trials
 
 Two Claude Code sessions with 11, workers enabled. Use the plain

@@ -211,7 +211,7 @@ Once you've settled the approach, tell the author in the live session which appr
 
 Each switch defaults to `false` and applies only to its own phase in `auto` mode. Without your instruction the usual waits remain. Before drafting, the author should tell you which steps are active and where to expect a wait. Expect a message at each delegated approval too.
 
-In the [latest unattended trial](auto-advance-trial.md#one-turn-per-notice), Claude Code sent all three notices on time. For each one it ran a read-only state check in the background. The completion notification let it continue without a reply. Other sessions send updates between commands. If you need to be sure of the settings before leaving, check the activation message.
+Before leaving, check that the activation reply names both steps, where the author will work, any waits and likely permission prompts. A message about a background check alone leaves those questions unanswered. In Claude Code the author runs one read-only state check in the background for each notice. The completion notification lets it continue without a reply. See the [repeated notice checks](../../tests/external-review/scenarios/advance-handoff.md#complete-notices-in-the-visible-replies) and the [unattended trial](auto-advance-trial.md).
 
 A symlink in the reviewed inputs rules out delegated approval. The author names the link and asks for your approval if the other checks pass. Missing files and uncommitted changes to tracked inputs still need to be settled first.
 

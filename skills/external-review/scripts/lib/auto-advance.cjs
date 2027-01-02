@@ -75,35 +75,40 @@ function assessHandoff(top, { phase }, state) {
   return { autoAdvanceEligible };
 }
 
-// Give the author the text at the point of use. Only the conversation can
-// establish whether to send it, which steps are active and what changed.
+// Draft for a request covering both steps. Only the author knows which
+// steps were requested, who handles permissions and what changed.
+function activationMessage({ config, phases }, cli) {
+  const allowed = name => config.auto_advance[`approve_${name}`] && phases[name].mode === 'auto';
+  const step = (number, name) => {
+    const action = allowed(name) ? 'I can approve it for you' : "I'll wait for your approval";
+    const reason = phases[name].mode === 'auto' && !allowed(name) ? ', delegation off' : '';
+    return `At step ${number} (${name}, ${phases[name].mode}${reason}) ${action}.`;
+  };
+  const workspace = allowed('plan') ? "I'll choose the method and implement in this checkout."
+    : "I'll ask about the method and workspace.";
+  const modes = Object.values(phases).map(p => p.mode);
+  const manual = modes.includes('manual') ? " I'll wait for you at manual reviews." : '';
+  const permission = cli === 'codex'
+    ? ' Each reviewer launch needs permission outside the sandbox from round 1.'
+    : ' Reviewer launches may need permission from round 1.';
+  return `${step(2, 'spec')} ${step(5, 'plan')} ${workspace}${manual}`
+    + " I'll stop for new product decisions and review problems, and leave the final branch choice to you."
+    + (modes.includes('auto') ? permission : '');
+}
+
 function messageForAuthor(state, cli) {
-  const { config, phases, request, problems } = state;
+  const { config, documents, phases, request, problems } = state;
+  if (!config.enabled || documents.optOut || Object.values(phases).every(p => p.mode === 'off')) return;
+  const settings = request.commit === null && problems.every(p => p.code === 'artifact-missing');
+  const takingReview = state.turn === 'author' && state.review?.valid && problems.length === 0;
+  if (settings || takingReview) return activationMessage(state, cli);
+
   const phase = request.phase;
-  const delivery = cli === 'claude'
-    ? 'With background notifications, recheck state in the background and end this turn with the notice once. '
-    : 'Send a visible message before another tool call. ';
-  if (request.commit === null && problems.every(p => p.code === 'artifact-missing')) {
-    const step = (number, name) => {
-      const mode = phases[name].mode;
-      const enabled = config.auto_advance[`approve_${name}`];
-      const action = enabled && mode === 'auto' ? 'can delegate' : 'wait for you';
-      return `step ${number} (${name}): ${action} (mode ${mode}, approve_${name} ${enabled})`;
-    };
-    const permission = cli === 'codex'
-      ? 'Each reviewer launch needs permission outside the sandbox from round 1. Say who handles it if known.'
-      : 'Reviewer launches may need permission, starting with round 1.';
-    return 'Only if just asked to auto-advance, reply now. ' + delivery
-      + 'Apply the live request to these limits: ' + step(2, 'spec') + ', ' + step(5, 'plan') + '. '
-      + 'Delegated step 5 uses this checkout. Otherwise ask about the workspace. '
-      + 'Stop for manual reviews, open decisions, review problems and the final branch choice. ' + permission;
-  }
   if (!phases[phase].autoAdvanceEligible || problems.some(p => p.code !== 'wrong-phase')) return;
-  const method = phase === 'plan' ? ' State the method and why.' : '';
-  return 'Only if this step is delegated live and all decisions are settled, report the review and handoff now. '
-    + delivery
-    + `Delegated approval of [${phase}](${state.documents[phase]}) at ${request.commit}. `
-    + 'State significant changes or none.' + method + ' Say what happens next.';
+  const next = phase === 'plan'
+    ? "I'll use <method> because <reason>. Next I'll implement in this checkout."
+    : "Next I'll write the plan.";
+  return `Delegated approval of [${phase}](${documents[phase]}) at ${request.commit}. <Significant changes or none.> ${next}`;
 }
 
 module.exports = { assessHandoff, isLink, messageForAuthor };

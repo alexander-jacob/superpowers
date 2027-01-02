@@ -47,13 +47,13 @@ two exceptions below. Go by its row in section 12.
 
 ### When they ask to auto-advance a feature
 
-**Read `autoAdvanceMessage` at the end of the state result.** It supplies
-the message for the next action below. It cannot see your conversation
-or grant permission. On a matching live request, send the applicable
-text to your human partner now, in the conversation, before moving on.
-Tool output and private notes don't reach them. See “Sending a notice
-with background notifications” below. Continue without waiting for
-a reply. Keep every ordinary stop.
+**Only on a live request**, send each notice below in the conversation
+before moving on. The state script can't see that request. Its
+`autoAdvanceMessage` is a draft, never a grant or proof of delivery.
+Ignore it without a matching request. Use the activation draft once,
+even if later checks repeat it. Adapt it to the steps actually delegated,
+any prior approvals or method choice and who handles launch permissions.
+If the draft is absent use the forms below. Keep every ordinary stop.
 
 | After this check | Send this before your next action |
 |---|---|
@@ -119,17 +119,23 @@ scope is unclear ask as usual. On takeover see sections 8 and 13.
 On live activation and each delegated handoff, **give the notice its
 own turn**. Your CLI may hide text written between commands.
 
-1. Read the state result and decide what to tell your human partner.
-   Use `autoAdvanceMessage` when present. At step 5 choose the method now.
-2. Run the same read-only state command once more with
-   `run_in_background: true` to recheck the inputs while you announce
-   the decision. **End your turn right there with the notice.** Don't
-   call another tool, write the design or load the next skill yet.
-3. The completion notification resumes you, without another message
-   from your human partner. Check that result and the conversation
-   again. If the checks still pass, continue straight to the next
-   action. Do this once per notice, never loop or launch a review as
-   a recheck.
+1. Once the checks pass, run the same read-only state command once
+   more with `run_in_background: true`. Do this once per notice,
+   never loop or launch a review as a recheck.
+2. **After the background call, end the turn with the complete notice
+   as your final message.** Nothing before that call counts as sent.
+   “The notice is above” fails. Your human partner can't see your
+   private notes or the tool result. Put all of this in the message:
+   - Activation: steps 2 and 5, workspace, waits and launch permissions.
+   - Approval: review report, delegated phase, link, commit, significant
+     changes or none, next action. At step 5 include method and reason.
+   Use the draft from the first check, filling in every blank. Don't
+   just announce the recheck. Call no other tool this turn.
+3. Completion resumes you without a human reply. Recheck the result
+   and conversation. Respect any stop or revocation. Read back your
+   **last visible message** against the list in step 2. If anything is
+   missing, **send the complete notice now** before drafting, starting
+   a review or invoking another skill. Continue without a reply.
 
 Use this only when your reviewer's prefix is `$` and your CLI notifies
 you when background commands end (section 13).
@@ -522,9 +528,11 @@ record that fact and the current `HEAD`.
 
 **On delegated approval, your next action is a message to your human
 partner.** Follow “Sending a notice with background notifications”
-(section 1) when applicable. Send the section 5 review report followed by the handoff
-in `autoAdvanceMessage` or the form below. Fill in the changes, next
-action and, at step 5, method and reason. Only then invoke the next skill.
+(section 1) when applicable. Send the section 5 review report followed
+by the handoff in `autoAdvanceMessage` or the form below. Fill in the
+changes, actual next action and, at step 5, method and reason. For a
+reopening, keep the existing plan or method (section 9). Only then
+invoke the next skill.
 
 > Delegated approval of [<phase>](<path>) at <commit>. <Significant
 > changes or none.> <Method and why.> Next I'll <action>.
