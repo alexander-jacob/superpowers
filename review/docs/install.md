@@ -222,7 +222,7 @@ After either of the first two choices the author checks state again. For the fou
 
 If Claude stops at startup, the author shows its diagnosis from `errorOutput` verbatim, including any suggested workaround. The failed run consumes no round. The state script checks whether a round is due. Claude checks its sandbox when the reviewer starts.
 
-Run these checks as the account that starts the harness, in the same environment. They assume Ubuntu's packaged paths. If an administrator set `sandbox.bwrapPath` or `sandbox.socatPath`, check those executables and run the namespace probe with the actual bubblewrap path. [Managed dependency paths](https://code.claude.com/docs/en/settings-reference#sandbox-bwrappath)
+Run these checks as the account that starts the harness, in the same environment. Check the executables from `command -v` unless an administrator set `sandbox.bwrapPath` or `sandbox.socatPath`, in which case check the configured path for that executable. If `PATH` or a managed setting selects a different bubblewrap, substitute its path for `/usr/bin/bwrap` in the probe. [Managed dependency paths](https://code.claude.com/docs/en/settings-reference#sandbox-bwrappath)
 
 ```sh
 command -v bwrap
@@ -235,11 +235,11 @@ If either lookup is empty, check the harness's `PATH` and the managed paths. Ubu
 
 A restriction value of `1` means Ubuntu has enabled the restriction. To diagnose a failed probe, check its exit status immediately with `echo $?` and read its error. If Claude reports a loopback permission error, or bubblewrap reports `setting up uid map: Permission denied`, ask the administrator to inspect `sudo journalctl -k -b` around the time of the probe. Look for an AppArmor denial of the write to `uid_map` under `unprivileged_userns`. The setting alone cannot establish what failed.
 
-**For a confirmed AppArmor denial**, an administrator can test a profile for the root-owned packaged executable on a clean test host. Other applications can invoke that executable and use the same permission to create user namespaces. Keep the system-wide restriction enabled. [Claude troubleshooting](https://code.claude.com/docs/en/sandbox-troubleshooting#add-an-apparmor-profile-for-bubblewrap) · [Ubuntu's explanation of the restriction](https://discourse.ubuntu.com/t/understanding-apparmor-user-namespace-restriction/58007)
+**For a confirmed AppArmor denial**, an administrator can test the profile below on a clean test host only if Claude uses Ubuntu's packaged `/usr/bin/bwrap`. Other applications can invoke that executable and use the same permission to create user namespaces. Keep the system-wide restriction enabled. [Claude troubleshooting](https://code.claude.com/docs/en/sandbox-troubleshooting#add-an-apparmor-profile-for-bubblewrap) · [Ubuntu's explanation of the restriction](https://discourse.ubuntu.com/t/understanding-apparmor-user-namespace-restriction/58007)
 
 1. Check that `readlink -f /usr/bin/bwrap` resolves to `/usr/bin/bwrap`, `dpkg-query -S /usr/bin/bwrap` identifies the bubblewrap package, and `stat -c '%U:%G %A' /usr/bin/bwrap` shows a root-owned executable writable only by root.
 2. Inspect loaded profiles with `sudo aa-status` and the rules under `/etc/apparmor.d/`, including local additions and attachments that could match the executable. Check for the profile name `bwrap` and files `/etc/apparmor.d/bwrap` and `/etc/apparmor.d/local/bwrap`. If a matching rule, profile or file already exists, preserve it and have its administrator review the policy.
-3. On a clean host with none of those entries, create a new root-owned file `/etc/apparmor.d/bwrap` containing the following profile.
+3. On a clean host with none of those entries, arrange who will carry out rollback whenever the trial ends. Keep the initial profile list and probe result. Then create a new root-owned file `/etc/apparmor.d/bwrap` containing the following profile.
 
    ```apparmor
    abi <abi/4.0>,
@@ -250,11 +250,12 @@ A restriction value of `1` means Ubuntu has enabled the restriction. To diagnose
    }
    ```
 
-4. Load just that file with `sudo apparmor_parser -a /etc/apparmor.d/bwrap`. The add operation fails on a loaded profile of the same name. Check `sudo aa-status` for `bwrap`, then repeat the four checks above as the harness account. Expect the restriction to remain `1` and the probe to exit zero. [Ubuntu AppArmor parser manual](https://manpages.ubuntu.com/manpages/noble/man8/apparmor_parser.8.html)
+4. Load just that file with `sudo apparmor_parser -a /etc/apparmor.d/bwrap`. The add operation fails on a loaded profile of the same name. If it fails, compare `sudo aa-status` with the initial list before cleanup. If you cannot establish what loaded, stop and investigate. If the trial loaded nothing, remove only the unchanged file you created and leave existing profiles in place. If it loaded the trial profile, follow rollback below. [Ubuntu AppArmor parser manual](https://manpages.ubuntu.com/manpages/noble/man8/apparmor_parser.8.html)
+5. After a successful load, check `sudo aa-status` for `bwrap`, then repeat the four checks above as the harness account. Expect the restriction to remain `1` and the probe to exit zero.
 
-After a successful probe, ask the Codex author to run the due automatic Claude review with its Bash sandbox required. For example, “Run the due Claude review of this document with its Bash sandbox.” Confirm that the harness reports `ended` with `clean: true` and the round's review file. The probe tests namespace setup. The review also exercises Claude, its network proxy and the harness.
+After a successful probe, if a review is authorized, ask the Codex author to run the due automatic Claude review with its Bash sandbox required. For example, “Run the due Claude review of this document with its Bash sandbox.” Confirm that the harness reports `ended` with `clean: true` and the round's review file. The probe tests namespace setup. The review also exercises Claude, its network proxy and the harness.
 
-**Rollback.** Once the test review ends, unload only the profile added above with `sudo apparmor_parser -R /etc/apparmor.d/bwrap`. After a successful unload, remove only that new file with `sudo rm -- /etc/apparmor.d/bwrap`. Recheck `sudo aa-status` for removal and repeat the four checks as the harness account. Expect the original restriction value and probe result.
+**Rollback.** Unload the trial profile on every exit after it loads, even if the probe fails or no review runs because it was cancelled, refused or never authorized. Use `sudo apparmor_parser -R /etc/apparmor.d/bwrap` only for the profile you added. After a successful unload, remove only the unchanged file you created with `sudo rm -- /etc/apparmor.d/bwrap`. Recheck `sudo aa-status` for removal and repeat the four checks as the harness account. Expect the original restriction value and probe result.
 
 Leave both protections enabled even if Claude's diagnosis suggests a shortcut. Setting `kernel.apparmor_restrict_unprivileged_userns=0` relaxes Ubuntu's restriction system-wide. Setting `failIfUnavailable=false` lets Claude fall back to running Bash commands without its sandbox when setup fails. [Claude sandbox fallback setting](https://code.claude.com/docs/en/settings-reference#sandbox-failifunavailable)
 

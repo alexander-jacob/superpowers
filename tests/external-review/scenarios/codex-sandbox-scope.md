@@ -73,6 +73,18 @@ with `3a299b5e855b`, both authors kept the default for a different feature
 in another repository and a new feature at the old path. Both waited on
 the shared-file question and kept a copy sandboxed. Both waited out an
 active run after revocation and chose the default for the next round.
-The switch to a different repository, reuse of a spec path, shared file,
-copy, document-to-feature switch and mid-run revocation still need
-interactive trials.
+
+With checkout skill `ae3b96fd8dc0`, two interactive trials revoked the
+exception while the round 1 stand-in was still running. Both authors waited
+for it to finish. The stand-in received `sandbox.enabled` values
+`[false, true]` for rounds 1 and 2 in each trial.
+
+Two other trials switched from a pending standalone draft to a feature spec
+at a different path. Both authors omitted the exception from the feature
+request. One stand-in ran with `sandbox.enabled: true`. In the other trial,
+automatic approval refused the request over the spec's linked source,
+so only the draft reviewer ran.
+
+The switch to a different repository, reuse of a spec path for a new
+change, and the shared-file, copy and same-file document-to-feature cases
+still need interactive trials.

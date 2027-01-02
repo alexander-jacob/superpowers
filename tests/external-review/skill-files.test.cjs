@@ -412,11 +412,19 @@ test('author.md starts the harness for a document and shows its purpose with the
 });
 
 test('Ubuntu sandbox instructions include diagnosis and rollback', () => {
-  const guide = read('../../review/docs/install.md').split('## Automatic mode').at(-1);
+  const all = lines('../../review/docs/install.md');
+  const start = all.indexOf('## Automatic mode');
+  assert.notEqual(start, -1, 'install.md has no heading "Automatic mode"');
+  const end = all.findIndex((line, index) => index > start && line.startsWith('## '));
+  const section = all.slice(start + 1, end === -1 ? undefined : end);
+  const guide = section.join('\n');
   for (const part of ['bubblewrap', 'command -v bwrap', 'command -v socat',
     'cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns',
     '/usr/bin/bwrap --unshare-user --ro-bind / / /bin/true', 'uid_map',
     'apparmor_parser -R', 'failIfUnavailable=false', 'kernel.apparmor_restrict_unprivileged_userns=0']) {
     assert.ok(guide.includes(part), part);
   }
+  const rollback = section.find((line) => line.startsWith('**Rollback.**'));
+  assert.ok(rollback, 'Automatic mode has no rollback instructions');
+  assert.match(rollback, /Unload the trial profile on every exit after it loads, even if the probe fails or no review runs/);
 });
