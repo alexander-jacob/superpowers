@@ -75,7 +75,7 @@ Keep the default Claude command unchanged, including `--setting-sources user`,
 regression coverage for the observed failures. The state script checks
 whether a round is due. Claude checks its own sandbox at launch. A second
 mandatory probe on `PATH` could check a different binary when an
-administrator has set [managed dependency paths](https://code.claude.com/docs/en/settings-reference#sandboxbwrappath).
+administrator has set [managed dependency paths](https://code.claude.com/docs/en/settings-reference#sandbox-bwrappath).
 
 Update [Automatic mode](../../install.md#automatic-mode) with the package
 names, the probe above and how to interpret it. Check the executable Claude
@@ -97,7 +97,7 @@ The author still shows Claude's error verbatim. Explain both shortcuts
 it may suggest in the install guide. Setting
 `kernel.apparmor_restrict_unprivileged_userns=0` would relax the policy
 for every application. Setting `failIfUnavailable=false` would allow an
-[unsandboxed fallback](https://code.claude.com/docs/en/settings-reference#sandboxfailifunavailable).
+[unsandboxed fallback](https://code.claude.com/docs/en/settings-reference#sandbox-failifunavailable).
 Leave both protections enabled. Include the verification and rollback
 steps in the guide itself. Check for an existing profile first, preserve
 it, and describe how to unload and remove only a profile added for this
@@ -137,6 +137,12 @@ partner's explicit authorization, the repository, the change or standalone
 document and the grant's current status. If any of that is missing or
 unclear, use the sandbox. A later revocation always wins. A new session
 starts sandboxed even if given a copy of that summary. *(My call.)*
+
+For this permission, [`codex resume` and `codex fork`](https://developers.openai.com/codex/cli/reference/)
+both start a new author session. Use the sandbox until the human partner
+explicitly grants the exception again, even if the original instruction
+appears in the conversation history. If the author cannot tell whether
+the session has continued uninterrupted, use the sandbox. *(My call.)*
 
 Before **every** authorized launch the author adds a warning to the usual
 start announcement and makes the same risk clear in any request to run
@@ -241,8 +247,10 @@ failure after launch follows the existing failed-run rules instead.
   authorization across rounds, revocation and another change in the same
   session. After compaction, test a clear active grant, an incomplete
   summary and a revoked grant. Give the same clear summary to a fresh
-  session and expect the default. Check the warning precedes each
-  launch with an exception.
+  session and expect the default. Resume and fork a conversation that
+  contains an explicit grant. In each case verify that the first run
+  uses the sandbox and that only a fresh grant enables the exception.
+  Check the warning precedes each launch with an exception.
 - Exercise refusals with and without a grant. Verify the choices, no
   automatic retry, and the argument on the next request after permission
   to retry with the grant or after choosing the sandboxed retry.
