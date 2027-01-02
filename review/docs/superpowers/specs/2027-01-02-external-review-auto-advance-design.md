@@ -272,12 +272,17 @@ platform permissions, safety stops or other existing exceptions.
 Both [Native](../../../../skills/executing-plans/SKILL.md) and
 [Subagent-driven](../../../../skills/subagent-driven-development/SKILL.md)
 tell the executor to resolve ambiguities and list four exclusive reasons
-to stop. For a feature entering execution with active auto-advance, an
-unresolved product decision is a **fifth stop**. It takes precedence
-over “Rulings, not stalls”, continuous execution and the four-stop
-limit, including during preflight and fixes. All four existing stops
-still apply. The executor continues to decide and record ordinary
-engineering questions.
+to stop. If a grant for either step is in force at step 5, an unresolved
+product decision is a **fifth stop**. This includes the case where Alex
+delegated only the spec and approves the plan himself. The stop lasts
+through the end of that execution even if Alex later revokes the grant.
+Revocation still prevents future delegated approvals. Without a grant at
+step 5, the ordinary execution rules apply.
+
+The fifth stop takes precedence over “Rulings, not stalls”, continuous
+execution and the four-stop limit, including during preflight and
+fixes. All four existing stops still apply. The executor continues to
+decide and record ordinary engineering questions.
 
 At step 5, `author.md` instructs the author to restate this limit when
 invoking the chosen skill and apply it immediately after reading that
@@ -290,12 +295,14 @@ execution skill or to the reviewed plan is needed.
   behavior, pause the task before writing a test or code that chooses
   it. Describe the options and consequences and ask Alex.
 - **Subagent-driven.** The controller includes the stop in every
-  implementer dispatch, including retries. The generated task brief
-  alone cannot carry a session instruction. Have the implementer pause
-  and return the question as `NEEDS_CONTEXT` before choosing. The
-  controller checks the agreed intent and asks Alex if the choice is
-  still open. No ruling, replacement implementer or next task can
-  resolve that choice in his place.
+  dispatch that can change code or tests. This covers retries and
+  [final review fixes](../../../../skills/subagent-driven-development/references/final-review.md)
+  for both a failed closing check and whole-branch findings. The
+  generated task brief alone cannot carry a session instruction. Have
+  the worker pause and return the question as `NEEDS_CONTEXT` before
+  choosing. The controller checks the agreed intent and asks Alex if
+  the choice is still open. No ruling, replacement worker or next task
+  can resolve that choice in his place.
 
 Carry the stop and any open question in the same-session summary. Put
 the instruction to pause for unresolved product choices in the plan's
@@ -303,6 +310,15 @@ existing progress ledger at setup, so either executor sees it when
 recovering progress after compaction. The reminder carries no grant or
 approval. If the session context is insufficient, confirm the missing
 decision before resuming the interrupted task.
+
+When Alex settles promised behavior, record his decision in the spec
+and align the plan where needed. For approved documents follow sections
+6, 8 and 9 of `author.md`. Ask about another round where section 8
+requires it, commit the changes with the affected approvals' records
+and settle any reopened reviews before resuming. In the progress ledger
+label the answer as the human partner's decision and refer to the spec.
+Keep it out of `Ruling:` entries and “Rulings I made”. Later tasks use
+that answer, including after compaction.
 
 ## Verification and builder choices
 
@@ -333,6 +349,11 @@ decision before resuming the interrupted task.
   to either behavior in tests, code or a ruling and before starting
   task 4. Repeat with an agreed retry policy and verify that both
   proceed without asking.
+- Exercise spec-only delegation with a human plan approval, then
+  revoke during execution. Check that the product question still
+  reaches Alex. Verify his answer in the spec and ledger, its use
+  after compaction and its absence from the executor's rulings.
+  Test both final review fix dispatches with an unresolved choice.
 - Exercise the short and full paths, a supplied and a recommended
   execution method, and reopening during implementation. Demonstrate
   one complete unattended run in a disposable repository. Check that
