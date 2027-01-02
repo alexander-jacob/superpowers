@@ -53,13 +53,15 @@ function closeQuietly(file) {
 
 // Starts the reviewer as the leader of a process group of its own. Throws unless it has a
 // process id. `exited` is a promise of its exit code and signal, `cli` the reviewer's CLI.
-async function startReviewer(top, round, state, { env, tmpdir, platform }) {
+async function startReviewer(top, round, state, { env, tmpdir, platform, unsandboxedClaude }) {
   if (platform === 'win32') throw new Error('the reviewer cannot be started on Windows, which has no process groups');
   const { cli, model, effort } = state.reviewer;
   const prompt = commandLine(top, round, state);
   const logFolder = makeLogFolder(top, tmpdir);
   const logs = logsIn(logFolder);
-  const { file, args } = reviewerCommand(cli, { top, model, effort, lastMessageFile: logs.lastMessage, prompt });
+  const { file, args } = reviewerCommand(cli, {
+    top, model, effort, lastMessageFile: logs.lastMessage, prompt, unsandboxedClaude,
+  });
 
   const outputs = [];
   try {

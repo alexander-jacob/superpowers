@@ -3,6 +3,7 @@
 // prints as JSON how the run ended.
 // usage: node run-reviewer.cjs --cli claude|codex --phase <phase> --document <path>
 //   (--commit <id> | --base <id> --head <id>) [--extra-rounds <n>] [-C <dir>]
+//   [--unsandboxed-claude-for <value>]
 // --cli is the author's CLI, as for state.cjs.
 
 const fs = require('node:fs');
@@ -28,15 +29,20 @@ function readArguments(argv) {
       base: { type: 'string' },
       head: { type: 'string' },
       'extra-rounds': { type: 'string' },
+      'unsandboxed-claude-for': { type: 'string', multiple: true },
       dir: { type: 'string', short: 'C' },
     },
   });
-  const { dir = '.', 'extra-rounds': extraRounds = '0', ...request } = values;
+  const { dir = '.', 'extra-rounds': extraRounds = '0', 'unsandboxed-claude-for': scopes = [], ...request } = values;
+  const [unsandboxedClaudeFor] = scopes;
+  if (scopes.length > 1 || unsandboxedClaudeFor === '') {
+    throw new Error('--unsandboxed-claude-for takes one nonempty value');
+  }
   if (!/^\d+$/.test(extraRounds)) throw new Error('--extra-rounds must be a whole number of 0 or more');
   if (!fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
     throw new Error(`-C ${dir} is not a folder`);
   }
-  return { dir, request: { ...request, extraRounds: Number(extraRounds) } };
+  return { dir, request: { ...request, extraRounds: Number(extraRounds) }, unsandboxedClaudeFor };
 }
 
 // The same start as in state.cjs, which has the reasons. It cannot be shared, because a
@@ -107,8 +113,8 @@ function loadHarness() {
 async function main(argv) {
   try {
     const { runReviewer } = loadHarness();
-    const { dir, request } = readArguments(argv);
-    console.log(JSON.stringify(await runReviewer(dir, request, { skillDir: SKILL_DIR }), null, 2));
+    const { dir, request, unsandboxedClaudeFor } = readArguments(argv);
+    console.log(JSON.stringify(await runReviewer(dir, request, { skillDir: SKILL_DIR, unsandboxedClaudeFor }), null, 2));
   } catch (error) {
     console.error(`run-reviewer.cjs: ${error.message.trim().replace(/\s*\n\s*/g, ' ')}`);
     process.exitCode = 2;

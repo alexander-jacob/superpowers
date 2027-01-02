@@ -8,9 +8,12 @@ const { readWhole, readResultLines } = require('./last-message.cjs');
 // A setting goes to the CLI as it stands, also an empty string.
 const option = (name, value) => (value === undefined ? [] : [name, value]);
 
-// Claude Code as the reviewer runs its commands in its own sandbox and cannot leave it, and
-// it does not start when the sandbox is missing.
-const CLAUDE_SETTINGS = '{"sandbox":{"enabled":true,"allowUnsandboxedCommands":false,"failIfUnavailable":true}}';
+// Ask Claude to require its sandbox unless the harness validated an exception for this run.
+function claudeSettings(unsandboxedClaude) {
+  return JSON.stringify({
+    sandbox: { enabled: unsandboxedClaude !== true, allowUnsandboxedCommands: false, failIfUnavailable: true },
+  });
+}
 
 const REVIEWERS = {
   codex: {
@@ -27,8 +30,8 @@ const REVIEWERS = {
     prefix: '/',
     // Only the user's settings: those of the project could start hooks and servers of the
     // project, which run outside the sandbox. It works in the folder it is started in.
-    args: ({ model, effort, prompt }) => [
-      '-p', prompt, '--setting-sources', 'user', '--settings', CLAUDE_SETTINGS,
+    args: ({ model, effort, prompt, unsandboxedClaude }) => [
+      '-p', prompt, '--setting-sources', 'user', '--settings', claudeSettings(unsandboxedClaude),
       '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash', 'Read', 'Glob', 'Grep',
       '--no-session-persistence', '--output-format', 'stream-json', '--verbose',
       ...option('--model', model), ...option('--effort', effort),

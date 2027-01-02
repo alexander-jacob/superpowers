@@ -62,7 +62,8 @@ function obstacle(top, { phase }, state) {
 // started; everything else is in the result.
 async function runReviewer(cwd, request, options) {
   const {
-    skillDir, env = process.env, tmpdir = os.tmpdir(), timeoutMs, pollMs = 200, platform = process.platform,
+    skillDir, env = process.env, tmpdir = os.tmpdir(), timeoutMs, unsandboxedClaudeFor, pollMs = 200,
+    platform = process.platform,
   } = options;
   if (request.cli === undefined) throw new RequestError('the CLI of the author is missing');
   const { top } = tops(cwd);
@@ -80,7 +81,7 @@ async function runReviewer(cwd, request, options) {
   try {
     if (!claimed) {
       return await runLocked(top, request, () => askState({ ownLockPid: process.pid }),
-        { env: reviewerGitEnv(env), tmpdir, timeoutMs, pollMs, platform });
+        { env: reviewerGitEnv(env), tmpdir, timeoutMs, unsandboxedClaudeFor, pollMs, platform });
     }
   } finally {
     release(lock);
@@ -116,7 +117,19 @@ function documentOf(phase, documents) {
   return phase === 'spec' ? documents.spec : documents.plan;
 }
 
-async function runLocked(top, request, askState, { timeoutMs, pollMs, ...start }) {
+// A feature's spec identifies it even when the file under review is its plan.
+function useClaudeException(state, value) {
+  if (value === undefined) return false;
+  const expected = state.phase === 'document'
+    ? 'document:' + state.documents.document
+    : 'feature:' + state.documents.spec;
+  if (state.reviewer.cli !== 'claude' || value !== expected) {
+    throw new RequestError('--unsandboxed-claude-for must match the feature or document due for Claude review');
+  }
+  return true;
+}
+
+async function runLocked(top, request, askState, { timeoutMs, unsandboxedClaudeFor, pollMs, ...start }) {
   const state = askState();
   const { phase } = request;
   if (phase === 'implementation' ? request.head === undefined : request.commit === undefined) {
@@ -124,6 +137,7 @@ async function runLocked(top, request, askState, { timeoutMs, pollMs, ...start }
   }
   const inTheWay = obstacle(top, request, state);
   if (inTheWay) return { outcome: 'not-started', reason: 'no-round-due', state, ...inTheWay };
+  const unsandboxedClaude = useClaudeException(state, unsandboxedClaudeFor);
 
   const { round, reviewFile, documents, config: { timeoutMinutes } } = state;
   const due = {
@@ -140,7 +154,7 @@ async function runLocked(top, request, askState, { timeoutMs, pollMs, ...start }
   try {
     let reviewer;
     try {
-      reviewer = await startReviewer(top, due, state, start);
+      reviewer = await startReviewer(top, due, state, { ...start, unsandboxedClaude });
     } catch (error) {
       return { outcome: 'start-failed', error: error.message };
     }

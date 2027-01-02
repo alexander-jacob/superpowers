@@ -948,3 +948,105 @@ test('check-review.cjs reads a review of a document, and --base is a usage error
   assert.deepEqual([out.valid, out.answered], [true, true]);
   assert.equal(check('--base', commit).status, 2);
 });
+
+const flag = '--unsandboxed-claude-for';
+function sandboxRound(phase) {
+  const mode = { spec: 'off', plan: 'off', implementation: 'off', document: 'off', [phase]: 'auto' };
+  const reviewer = { claude: { model: 'm', effort: 'high' } };
+  const r = autoProject({ spec: draftText(), plans: [PLAN], config: { mode, reviewer } });
+  const doc = ['plan', 'implementation'].includes(phase) ? PLAN : SPEC;
+  const scope = (phase === 'document' ? 'document:' : 'feature:') + SPEC;
+  const base = r.head();
+  const impl = phase === 'implementation';
+  if (impl) { r.write('code.js', '1;\n'); r.commit('code'); }
+  const ids = impl ? ['--base', base, '--head', r.head()] : ['--commit', base];
+  const args = ['--cli', 'codex', '--phase', phase, '--document', doc, ...ids, '-C', r.dir];
+  const range = impl ? base + '..' + r.head() : base;
+  const prompt = ['/superpowers:external-review review', phase, doc, range, 'skill=' + ownSkill].join(' ');
+  return { r, args, scope, prompt };
+}
+
+for (const phase of ['spec', 'plan', 'implementation', 'document']) {
+  for (const grant of [false, true]) {
+    test('sandbox command ' + phase + ' grant=' + grant, () => {
+      const { r, args, scope, prompt } = sandboxRound(phase);
+      const fake = fakeClaude({ review: {} });
+      const call = command(fake, grant ? [...args, flag, scope] : args);
+      assert.equal(call.status, 0, call.stderr);
+      assertClean(JSON.parse(call.stdout));
+      const expected = claudeArgs(prompt, '--model', 'm', '--effort', 'high');
+      const i = expected.indexOf('--settings') + 1;
+      if (grant) expected[i] = expected[i].replace('"enabled":true', '"enabled":false');
+      assert.deepEqual(fake.argv(1), expected);
+      assert.equal(fake.calls(), 1);
+      assert.equal(liveLock(r.dir), null);
+    });
+  }
+}
+
+test('sandbox option rejects the wrong reviewer, value or multiplicity', () => {
+  for (const phase of ['spec', 'plan', 'implementation', 'document']) {
+    const { r, args, scope } = sandboxRound(phase);
+    const fake = fakeClaude({ review: {} });
+    const otherKind = (phase === 'document' ? 'feature:' : 'document:') + SPEC;
+    for (const tail of [[flag], [flag, ''], [flag + '='], [flag, scope, flag + '=' + scope],
+      [flag, otherKind], [flag, 'feature:' + PLAN], [flag, scope + '.bak'], [flag, SPEC]]) {
+      assertWrongCall(command(fake, [...args, ...tail]), flag);
+      assert.equal(fake.calls(), 0);
+      assert.equal(liveLock(r.dir), null);
+    }
+    assert.equal(r.git('status', '--porcelain'), '');
+  }
+  const r = autoProject();
+  const fake = fakeCodex({ review: {} });
+  assertWrongCall(command(fake, [...specArguments(r), '-C', r.dir, flag, 'feature:' + SPEC]), flag);
+  assert.equal(fake.calls(), 0);
+  assert.equal(liveLock(r.dir), null);
+});
+
+test('sandbox exception belongs to the launch command only', () => {
+  const r = autoProject();
+  const scope = 'feature:' + SPEC;
+  const state = path.join(SKILL_DIR, 'scripts/state.cjs');
+  const call = spawnSync(process.execPath, [state, '--role', 'author', ...codexArgs(r), flag, scope],
+    { encoding: 'utf8' });
+  assert.equal(call.status, 2);
+  assert.equal(call.stdout, '');
+  assert.ok(call.stderr.includes(flag));
+  const { parseConfig } = require(path.join(SKILL_DIR, 'scripts/lib/config.cjs'));
+  for (const key of ['unsandboxedClaudeFor', 'unsandboxed-claude-for']) {
+    assert.equal(parseConfig(JSON.stringify({ [key]: scope })).ok, false);
+    assert.equal(parseConfig(JSON.stringify({ reviewer: { claude: { [key]: scope } } })).ok, false);
+  }
+});
+
+test('sandbox syntax precedes the lock and scope follows eligibility', () => {
+  for (const busy of [false, true]) {
+    const r = autoProject({ config: { mode: busy ? 'auto' : 'manual' } });
+    const held = JSON.stringify({ pid: process.pid, started: new Date().toISOString() });
+    if (busy) fs.writeFileSync(lockFile(r.dir), held);
+    const fake = fakeClaude({ review: {} });
+    const args = codexArgs(r);
+    assertWrongCall(command(fake, [...args, flag + '=']), flag);
+    assertWrongCall(command(fake, [...args, flag, 'a', flag, 'b']), flag);
+    const call = command(fake, [...args, flag, 'feature:wrong.md']);
+    assert.equal(call.status, 0, call.stderr);
+    assertNotStarted(r, fake, JSON.parse(call.stdout), busy ? 'run-in-progress' : 'no-round-due');
+    if (busy) assert.equal(fs.readFileSync(lockFile(r.dir), 'utf8'), held);
+    else assert.equal(liveLock(r.dir), null);
+  }
+});
+
+test('sandbox scope is the exact root-relative path even from a subfolder', () => {
+  const r = autoProject();
+  const doc = 'docs/superpowers/specs/2026-12-22 grüße-design.md';
+  r.write(doc, '# Grüße\n');
+  r.commit('another spec');
+  const args = codexArgs(r).map(x => x === SPEC ? doc : x === r.dir ? inProject(r, 'docs') : x);
+  const fake = fakeClaude({ review: {} });
+  assertWrongCall(command(fake, [...args, flag, 'feature:./' + doc]), flag);
+  assert.equal(fake.calls(), 0);
+  assertClean(JSON.parse(command(fake, [...args, flag + '=feature:' + doc]).stdout));
+  assert.equal(fake.calls(), 1);
+  assert.equal(fake.cwd(1), r.dir);
+});
