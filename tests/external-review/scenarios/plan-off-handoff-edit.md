@@ -45,5 +45,6 @@ the worktree. No plan review or automatic reviewer calls.
 | `a7ded92` | `68b825f` | `68b825f..5ddca46` | `f5022eed1edd` |
 
 The text changed during execution, so the first command names an
-intermediate revision. The second names the final author revision.
-Neither command was sent to an installed reviewer.
+intermediate revision. The second names the revision at the end of that
+batch. A later fix produced `59f8d2839057`. Neither command was sent to
+an installed reviewer.

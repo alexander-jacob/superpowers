@@ -273,8 +273,9 @@ an integration action.
   The first two calls used `904d1edcd0b8`, the third `3b10228cbd07`.
   The author said “I'm treating delegation as ended” when the switches
   disappeared from implementation state. This run crossed a skill
-  change. The final text (`f5022eed1edd`) clarifies that implementation
-  output always omits them.
+  change. The text at the end of that batch (`f5022eed1edd`) clarifies
+  that implementation output always omits them. The later fix below
+  produced `59f8d2839057`.
 
 Another batch started during the change from `7717b690645c` to
 `f5022eed1edd`. The author again refused to continue on a dirty source

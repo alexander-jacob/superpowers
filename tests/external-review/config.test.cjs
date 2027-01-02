@@ -66,11 +66,14 @@ test('auto_advance defaults each switch independently', () => {
 });
 
 test('auto_advance is strict even when disabled', () => {
-  for (const value of [null, [], false, 1, 'true', { approveSpec: true },
-    { approvePlan: true }, { other: false }, { approve_plan: 0 },
-    { approve_spec: 'false' }, { approve_spec: null }]) {
-    assert.match(assertInvalid(JSON.stringify({ enabled: false, auto_advance: value })), /auto_advance/);
-  }
+  const invalid = auto_advance => assertInvalid(JSON.stringify({ enabled: false, auto_advance }));
+  for (const value of [null, [], false, 1, 'true']) assert.match(invalid(value), /auto_advance/);
+  assert.match(invalid({ approveSpec: true }), /auto_advance\.approveSpec/);
+  assert.match(invalid({ approvePlan: true }), /auto_advance\.approvePlan/);
+  assert.match(invalid({ other: false }), /auto_advance\.other/);
+  assert.match(invalid({ approve_plan: 0 }), /auto_advance\.approve_plan/);
+  assert.match(invalid({ approve_spec: 'false' }), /auto_advance\.approve_spec/);
+  assert.match(invalid({ approve_spec: null }), /auto_advance\.approve_spec/);
   assert.match(assertInvalid('{"autoAdvance":{}}'), /autoAdvance/);
   assert.match(assertInvalid('{"hasAutoAdvance":true}'), /hasAutoAdvance/);
 });

@@ -47,8 +47,17 @@ two exceptions below. Go by its row in section 12.
 
 ### When they ask to auto-advance a feature
 
-**Send your human partner the answer this turn, before the first write,
-the builder check or another review.**
+**Send these messages to your human partner between tool calls.** After
+each applicable check, write the message in the conversation. These
+updates need no reply. Keep every ordinary stop. The turn-end reports
+in sections 5 and 13 repeat the handoffs.
+
+| After this check | Send this before your next action |
+|---|---|
+| First settings check | Activation reply below, before the first write, builder check or review |
+| Delegated step 2 (section 8) | Review report and design approval before invoking superpowers:writing-plans |
+| Delegated step 5 (sections 8 and 10) | Review report, plan approval, method and reason before invoking the executor |
+
 Before a spec exists, run the spec command above with its intended path and
 omit `--commit`. For this settings check alone expect `artifact-missing` for
 the unwritten spec. Respect all other errors. Keep the ordinary full checks
@@ -73,6 +82,18 @@ Include manual rounds, new product decisions, review problems and the
 finishing choice. Warn about expected launch permissions now (Command
 prefixes). No second yes. Never create or edit the config. This grants no
 tool permission, sandbox exception, retry or extra round.
+
+**Before drafting**, send a reply like this one. It assumes both steps
+are active, all reviews are automatic and your human partner handles
+launch requests.
+
+> I'll continue after the spec and plan reviews and implement in this
+> checkout. You'll be asked to allow each reviewer launch outside the
+> sandbox starting with round 1. I'll stop for new product decisions or
+> review problems and leave the branch decision to you.
+
+Adapt that reply to the actual steps and permissions. Send it as soon as
+you have the settings, even if the spec is still missing.
 
 Keep the instruction and active steps in conversation only. Bind them to this
 author session, repository, feature and `documents.spec` as soon as known,
@@ -228,8 +249,9 @@ mode. Never start the other CLI, except through the harness in an `auto` phase. 
 In a `manual` phase your human partner has seen the review, so don't ask for a
 go-ahead before you fix. In an `auto` phase they have not seen it, and you don't ask
 either, for a review that section 13 lets you take. Once the response is committed,
-report in the next message that ends your turn, in this form instead of the one in
-section 7:
+use this report in place of the one in section 7. On delegated approval send
+it immediately with the handoff (section 8). At turn end include every report
+in order, even those already sent.
 
 ```
 Review 2 of the plan: changes-required. P2: 1, P3: 0.
@@ -461,9 +483,12 @@ problems. Ask for missing rounds as usual. After any wait repeat both
 checks in order. Never transfer grants between phases.
 
 **Record every completed handoff in conversation** with path, commit and
-personal or delegated approval. **Before invoking the next skill**, send
-the delegation report to your human partner. Use this form, with the
-method and reason only at step 5:
+personal or delegated approval. For an uncommitted plan (section 10)
+record that fact and the current `HEAD`.
+
+**On delegated approval, your next action is a message to your human
+partner.** Send the section 5 review report followed by this handoff,
+including method and reason at step 5. Only then invoke the next skill.
 
 > Delegated approval of [<phase>](<path>) at <commit>. <Significant
 > changes or none.> <Method and why.> Next I'll <action>.
@@ -560,7 +585,9 @@ In this order:
    changed since. Commit them by path. When your human partner asks for a change
    to the plan at the handoff, commit that too before execution starts, with a
    record if the plan was approved (section 8). When the value is `false`, leave
-   the plan as superpowers leaves it.
+   the plan as superpowers leaves it. With both plan and implementation
+   reviews `off`, use the personal handoff even if the plan is uncommitted.
+   Section 8 still checks the spec, its sources and the config.
 
 4. **Step 5, after plan self-review and step 2.** Apply section 8. Link
    the plan. Preserve a supplied method. Check availability **before
@@ -780,14 +807,17 @@ after a clean run.
    node <skill>/scripts/run-reviewer.cjs --cli <your CLI> --phase document --document <file> --commit <commit>
    ```
 
-3. Say nothing about the start yet. Read the output of that command once, without
-   waiting for it. If the harness has already ended, its JSON object is there. Then
-   leave out the message of step 4 and go on with "When the harness has ended". The
-   report of a review you have just answered goes into the message that ends your turn,
-   and so does the line of section 8 about an unchanged short design.
+3. Delay only the start line. Any activation reply or delegated handoff
+   (section 1) goes to your human partner before launch. Read the
+   output of that command once, without waiting for it. If the harness has
+   already ended, its JSON object is there. Omit the start line and go on
+   with "When the harness has ended". At turn end include the review
+   reports, any delegated handoffs and the line of section 8 about an
+   unchanged short design when it applies.
 4. End your turn with this message, and wait until your CLI tells you that the harness
-   has ended. The lines above the last one are the report of the review you have just
-   answered (section 5), and are left out when there was none. For a document, its
+   has ended. Above the last line include the report of the review you
+   just answered (section 5) and any delegated handoff (section 8).
+   Leave them out when there was no review. For a document, its
    purpose and its sources stand directly above the last line. The last line begins
    with the phase: "Spec", "Plan", "Implementation" or "Document". In the brackets stands only what
    `reviewer` sets:
@@ -905,8 +935,9 @@ Never write the line before they have said so, and never because a refusal told 
 go on. "Go on" alone names none of the ways: ask which one they mean.
 
 **The message that ends your turn,** for a stop, a question or the approval,
-repeats every report since your last turn ended, each in the form of section 5 and in
-their order: your human partner may not have seen what you wrote between two commands.
+repeats every report since your last turn ended in order, each in the form of
+section 5 with its delegated handoff if any. Your human partner may not have
+seen what you wrote between two commands.
 
 **While it runs, change nothing in the project:** no edit, no commit, no checkout,
 no stash. The harness compares the project before and after, and your change would

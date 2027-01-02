@@ -27,7 +27,9 @@ function assessHandoff(top, { phase }, state) {
   const { config, documents, phases, problems, phase: due } = state;
   // A plan review covers the spec but not its sources. Check both sets of inputs
   // even when the ordinary turn checks have moved on to the next phase.
-  const required = phase === 'plan' ? ['spec', 'plan'] : ['spec'];
+  // With both later reviews off, the ordinary personal handoff can leave the plan uncommitted.
+  const needsPlan = phase === 'plan' && (phases.plan.mode !== 'off' || documents.commitBeforeExecution);
+  const required = needsPlan ? ['spec', 'plan'] : ['spec'];
   const blocked = new Set();
   for (const name of required) {
     const { staged, unstaged } = uncommittedInputs(top, name, documents);

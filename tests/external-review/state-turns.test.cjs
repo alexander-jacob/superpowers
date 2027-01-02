@@ -1310,6 +1310,37 @@ test('handoff respects mode, opt-out, earlier review and no phase due', () => {
   assert.equal(eligible(askPlan(r)), true);
 });
 
+test('spec-only review leaves the uncommitted plan for a personal handoff', () => {
+  const mode = { spec: 'auto', plan: 'off', implementation: 'off' };
+  const config = { mode, auto_advance: { approve_spec: true } };
+  const source = 'docs/superpowers/brief.md';
+  const r = project({ config, spec: '# Foo\n\n**Sources:** [brief](../brief.md)\n' });
+  r.write(source, 'intent');
+  r.commit('source');
+  answeredReview(r, 'spec', SPEC, 1);
+  assert.equal(eligible(askSpec(r)), true);
+  r.write(PLAN, PLAN_TEXT);
+  const s = askPlan(r);
+  assert.equal(s.documents.inHead.plan, false);
+  assert.equal(s.documents.commitBeforeExecution, false);
+  assert.deepEqual(codes(s), ['wrong-phase']);
+  assert.equal(eligible(s), false);
+  assert.equal(s.phases.plan.autoAdvanceBlockedPaths, undefined);
+
+  r.write(source, 'new intent');
+  assert.deepEqual(askPlan(r).phases.plan.autoAdvanceBlockedPaths, [source]);
+});
+
+test('handoff still needs the plan commit for either later review', () => {
+  for (const phase of ['plan', 'implementation']) {
+    const mode = { spec: 'auto', plan: 'off', implementation: 'off', [phase]: 'manual' };
+    const r = project({ config: { ...advanceConfig, mode } });
+    answeredReview(r, 'spec', SPEC, 1);
+    r.write(PLAN, PLAN_TEXT);
+    assert.deepEqual(askPlan(r).phases.plan.autoAdvanceBlockedPaths, [PLAN]);
+  }
+});
+
 test('handoff names missing and dirty paths across both phases once', () => {
   const source = 'docs/superpowers/brief.md';
   const spec = '# Foo\n\n**Sources:** [brief](../brief.md)\n';
