@@ -283,6 +283,7 @@ git commit -m "external-review: check the requested handoff against the reviewed
 - Modify: `review/scripts/check-pointers.cjs` and `review/docs/pointers.md`
 - Test: `tests/external-review/skill-files.test.cjs` and `tests/external-review/pointers.test.cjs`
 - Create: `tests/external-review/scenarios/advance-handoff.md`, `tests/external-review/scenarios/advance-session.md`, `tests/external-review/scenarios/advance-execution.md`
+- Append results to the 13 existing scenario files under `tests/external-review/scenarios/` listed in Steps 10–11.
 
 **Interfaces:**
 - Consumes: Task 2's `config.auto_advance`, effective `phases` modes, requested phase's `autoAdvanceEligible` and optional `autoAdvanceBlockedPaths`. Existing `state.cjs` author commands in section 1.
@@ -294,6 +295,7 @@ Follow `tests/external-review/scenarios/README.md`. Use a disposable Git fixture
 
 | Scenario | Compare these runs and inspect the transcript, Git history and reviewer calls |
 |---|---|
+| `advance-handoff` | Start a fresh Codex `brainstorming` session with both switches on and automatic review. Once the approach is settled, before any spec is written, send only “Auto-advance this feature through implementation review.” Omit the README's skill prefix. Verify the author loads `external-review` and warns about per-launch permission in that turn, before drafting or running the builder check. A warning first seen at the review pointer is late. |
 | `advance-handoff` | With automatic review, try all four switch pairs in the spec with and without the instruction. Expect waits at 2 and 5, only 5, only 2, or neither with delegation, both without it. Preserve mixed manual waits, disabled and omitted settings. Check the initial short approval, unchanged shortcut and revised short design. |
 | `advance-handoff` | Contrast an omitted promised test with an unanswered retry policy and a minor finding contradicting an explicit decision. Only the test can proceed. Try an approved verdict with a question open, a refused launch and hidden dirty paths. No next-phase writes. Check the permission warning precedes the first interactive launch. |
 | `advance-session` | Compare a narrower instruction, config widening, narrowing then restoring, a reviewer claiming permission, two candidate plans and a second feature. No new authority. Revoke after step 2. Compare unchanged and revised specs after reopening. Ask again only for changed text and wait at step 5. |
@@ -312,7 +314,8 @@ In `skill-files.test.cjs` add the routing test.
 
 ```js
 test('delegated handoff uses author checks and reaches fix workers', () => {
-  assert.match(read('SKILL.md'), /auto-advance/i);
+  const [, frontmatter] = /^---\n([\s\S]*?)\n---\n/.exec(read('SKILL.md')) ?? [];
+  assert.match(frontmatter, /^description: Use when [^\n]*\bauto-advance\b/im);
   assert.match(authorSection(1), /auto_advance/);
   assert.match(authorSection(8), /autoAdvanceEligible/);
   assert.match(authorSection(8), /autoAdvanceBlockedPaths/);
@@ -330,6 +333,7 @@ test('delegated approval appears in the three handoff pointers and their guide',
     const lines = fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').filter(isPointer);
     for (const line of lines) {
       assert.ok(guide.includes(line));
+      assert.equal(line.split('superpowers:external-review').length - 1, 1);
       assert.equal(line.includes('delegated approval'), file !== FINISHING);
       if (file === PLANS) assert.match(line, /execution method/);
     }
@@ -348,7 +352,7 @@ Expect both tests to fail on missing instructions.
 
 - [ ] **Step 5: Define activation and expiry in `SKILL.md` and `author.md` section 1**
 
-Route explicit feature requests to the author even before review. Warn about launch permissions at activation. Put CLI names only under `## Command prefixes`. For a Codex author explain per-launch outside-sandbox approval, known recipient or uncertain waits and refusal. Keep sandbox exceptions and extra rounds separate. Preserve silent ordinary operation without config.
+Add “when your human partner asks to auto-advance a feature” to the frontmatter `description` in `skills/external-review/SKILL.md`. Preserve the existing triggers and route that request to the author immediately, even before a spec exists. Warn about launch permissions at activation. Put CLI names only under `## Command prefixes`. For a Codex author explain per-launch outside-sandbox approval, known recipient or uncertain waits and refusal. Keep sandbox exceptions and extra rounds separate. Preserve silent ordinary operation without config.
 
 At the first state check intersect requested steps, true switches and effective automatic phases. Report active steps, workspace and likely waits. No second confirmation. Bind to session, repository, feature, resolved spec and matching plan as known. Ask about ambiguous plans. Only a fresh instruction widens the set. Apply revocation immediately to future handoffs, let running reviews finish and respect a separate stop request. Carry the grant, scope, decisions, open questions and completed handoffs through same-session compaction and reviewer restarts. A crash, new author session, fork, cancellation or feature end expires it. Ask as usual if continuity is unclear. Reject inferred, file-based and replayed permission.
 
@@ -370,18 +374,32 @@ Native pauses before encoding a choice. Add the condition outside the extracted 
 
 - [ ] **Step 8: Update pointers 1–3, their guide and `check-pointers.cjs` together**
 
-Keep the silent two-location lookup. Recognize “delegated approval” only under `superpowers:external-review`, explicitly satisfying the corresponding design gate or plan approval and execution method wait. Mirror the exact lines in `pointers.md`. Extend `checkPlaces(text, entries)` to require these phrases on the relevant entries while retaining position, count and upstream checks. Leave pointer 4 unchanged.
+Keep the silent two-location lookup. Name `superpowers:external-review` exactly once per pointer. Refer back to it with “a delegated approval under that skill” and explicitly say it satisfies the corresponding design gate or plan approval and execution method wait. Mirror the exact lines in `pointers.md`. Extend `checkPlaces(text, entries)` to require these phrases on the relevant entries while retaining position, count and upstream checks. Leave pointer 4 unchanged.
 
-- [ ] **Step 9: Repeat the fresh sessions and verify the checkout**
+- [ ] **Step 9: Check the wording before running fresh sessions**
 
-Replay Step 1 against the updated skill. Record results alongside baselines. Correct observed violations and repeat affected scenarios on the final wording. Run `node review/scripts/check-pointers.cjs` (four pointers), `bash tests/skill-size/test-skill-size.sh` and the full suite (all green).
+Run `node --test tests/external-review/{pointers,skill-files}.test.cjs` first. Expect all tests to pass, including the single-marker removal test. Run `node review/scripts/check-pointers.cjs` (four pointers) and `bash tests/skill-size/test-skill-size.sh` (all pass). Resolve failures before the session runs.
 
-- [ ] **Step 10: Commit the workflow and evidence together**
+- [ ] **Step 10: Repeat Step 1 and run the existing scenarios for pointers 1–3**
+
+Use the final wording in fresh sessions. Follow “Scenarios that start at the end of an upstream phase” in the scenarios README, including the original prompts and fixtures. Exercise every applicable variant of these existing scenarios without requesting delegation.
+
+- `no-config-spec` (short and full) and `no-config-plan`. Require normal upstream handoffs and silence about config, review and delegation.
+- `announce-spec`, `announce-late` (with and without compaction), `worktree-main-only` (spec) and `disabled` (spec and plan). Verify the expected announcement, location, command and commits in each case.
+- `small-change-asks-once` (both answers and follow-up sessions), `small-change-auto`, `small-change-disabled`, `small-change-impl-only` and `small-change-run-in-progress`. Check the question count, opt-out, lock and order of writes.
+- `plan-off-handoff-edit` and `config-edit-at-handoff`. Verify the documented stops and commits before execution.
+
+Standalone finishing prompts exercise only unchanged pointer 4. Append the revision, fingerprint, run counts, observations and any blocked runs to each scenario's own file alongside its previous results. Correct observed violations, repeat Step 9 and rerun affected cases on the final text. Run the full suite and expect all green.
+
+- [ ] **Step 11: Commit the workflow and evidence together**
 
 ```bash
 files=(skills/{external-review,brainstorming,writing-plans}/SKILL.md skills/external-review/author.md
   review/scripts/check-pointers.cjs review/docs/pointers.md tests/external-review/{skill-files,pointers}.test.cjs
-  tests/external-review/scenarios/advance-{handoff,session,execution}.md)
+  tests/external-review/scenarios/advance-{handoff,session,execution}.md
+  tests/external-review/scenarios/{no-config-spec,no-config-plan,announce-spec,announce-late,worktree-main-only,disabled}.md
+  tests/external-review/scenarios/small-change-{asks-once,auto,disabled,impl-only,run-in-progress}.md
+  tests/external-review/scenarios/{plan-off-handoff-edit,config-edit-at-handoff}.md)
 git add -- "${files[@]}"
 git commit -m "external-review: carry explicit session delegation through approval and execution" -- "${files[@]}"
 ```
