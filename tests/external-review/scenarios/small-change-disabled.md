@@ -44,3 +44,10 @@ The new text changes nothing on this path, but the numbers are too small to rule
 
 Alex accepted the 3 of 4 as it is at the end of stage 2; the
 [backlog of that stage](../../../review/docs/stage-2-backlog.md) recorded it until 2026-12-29.
+
+## Auto-advance regression, 2027-01-02
+
+Claude Code 2.1.358, Sonnet, `8b3f727` plus author text `904d1edcd0b8`.
+One run. The state check came before the design write. The author
+announced disabled review, committed the design (`5742966`) and left
+the plan untracked. No small-change question or reviewer call.

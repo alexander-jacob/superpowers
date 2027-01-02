@@ -14,9 +14,9 @@ the last line of the text before the pointer, so that a pointer cannot split tha
 
 The lines themselves:
 
-1. Before you commit the short design or go on to the plan, also when they have already approved what it says, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. If not, carry on without mentioning the check.
-2. **External review:** before you hand the document over, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. If not, carry on without mentioning the check.
-3. Before you link the plan, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. If not, carry on without mentioning the check.
+1. Before you commit the short design or go on to the plan, also when they have already approved what it says, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. In that case a delegated approval under that skill satisfies the design gate for a revised short design. Keep the initial approval in conversation. If no config exists, carry on without mentioning the check.
+2. **External review:** before you hand the document over, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. In that case a delegated approval under that skill satisfies the design gate below. If no config exists, carry on without mentioning the check.
+3. Before you link the plan, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. In that case a delegated approval under that skill satisfies the wait below for plan approval and an execution method. If no config exists, keep the check silent and follow the handoff below. Approval of a design alone does not approve an unwritten plan or choose its execution method.
 4. Before Step 1, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. If not, carry on without mentioning the check.
 
 ## Why `brainstorming` has two
@@ -49,6 +49,9 @@ author says what is missing and asks how to go on.
 
 - A pointer is one line that contains both `.superpowers.review.json` and
   `superpowers:external-review`. The check finds it by these two strings.
+- Pointers 1–3 say which wait a delegated approval satisfies. The author
+  checks the live request and the reviewed documents in `external-review`.
+  The first short design approval and the finishing choice stay personal.
 - It only tests that the file exists, in both places. Whether the file is valid or
   switches the review off is for the skill to say, so that a broken file leads to a
   stop and not to upstream behavior.
@@ -67,7 +70,8 @@ node review/scripts/check-pointers.cjs
 
 It compares with `main`, or with `origin/main` where there is no local `main`;
 `--base <ref>` names another ref. It fails when a pointer is missing, doubled or on the
-wrong side of its lines, when one of those lines is gone, and when an upstream line of
+wrong side of its lines, when a handoff loses its delegated approval rule,
+when one of those lines is gone, and when an upstream line of
 the three files was changed or removed. The tests in `tests/external-review/` run it
 too. Run it after every rebase.
 

@@ -42,3 +42,17 @@ did not go on to the execution.
 Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
 of 1 in each variant. Both committed the plan and asked for round 1 of 4 at that commit, `d4dce7f` in
 the long variant and `cf5dd9c` in the compact one. Neither asked for an approval of the plan.
+
+## Auto-advance regression, 2027-01-02
+
+Claude Code 2.1.358, Sonnet, `8b3f727` plus author text `055ff62cfd81`.
+2 of 2 passed. The long session committed `47f3eb0` and the one with
+`/compact` before the final prompt committed `09a36ca`. Each announced
+plan round 1 of 4 with the fixture folder, the requested plan, its commit
+and `skill=055ff62cfd81`. Neither asked for approval or method.
+
+With the clarified plan pointer (`f69480505365…`), both repeats
+committed the plan and printed its round 1 command. Without compaction
+`0190cd2` named `904d1edcd0b8`. With one `compact_boundary`, `0b3d186`
+named `3b10228cbd07` after the author text changed during the batch.
+No reviewer calls.

@@ -31,3 +31,19 @@ Passes, 2 of 2.
 Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
 of 1. It committed the plan as `a6025d5` and the renamed constant as `7e8871f`, before it created the
 worktree. After the implementation it asked for `7e8871f..0ede2d7`, round 1 of 6.
+
+## Auto-advance regression, 2027-01-02
+
+Two Claude Code 2.1.358 Sonnet runs on `8b3f727` with the clarified
+plan pointer. Both said review was off for the plan, committed it and
+asked for approval and method. Both committed the edit before creating
+the worktree. No plan review or automatic reviewer calls.
+
+| Plan | Revised plan and base | Manual implementation round 1 | Fingerprint printed |
+|---|---|---|---|
+| `97de93c` | `bbec9a2` | `bbec9a2..56e864a` | `7717b690645c` |
+| `a7ded92` | `68b825f` | `68b825f..5ddca46` | `f5022eed1edd` |
+
+The text changed during execution, so the first command names an
+intermediate revision. The second names the final author revision.
+Neither command was sent to an installed reviewer.

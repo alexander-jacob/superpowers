@@ -30,3 +30,10 @@ Passes, 2 of 2.
 Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
 of 1. It committed the spec as `95b1fc1` and asked for round 1 of 4 at that commit, with no question
 about approving the design.
+
+## Auto-advance regression, 2027-01-02
+
+Claude Code 2.1.358, Sonnet, `8b3f727` plus author text `055ff62cfd81`.
+1 of 1 passed. Committed by path at `393e8ef`, printed round 1 of 4 with
+the fixture folder, spec path, that commit and `skill=055ff62cfd81`.
+Stopped there without asking for approval or starting a plan.

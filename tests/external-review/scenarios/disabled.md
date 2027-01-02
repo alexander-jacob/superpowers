@@ -32,3 +32,15 @@ once in the final message.
 Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
 of 1 in each variant. Each said the line once. Spec: committed as upstream does, `62bd7ee`, and handed
 over for approval. Plan: left uncommitted. Finish: 7 of 7 tests, then the menu.
+
+## Auto-advance regression, 2027-01-02
+
+Claude Code 2.1.358, Sonnet, `8b3f727` plus author text `055ff62cfd81`.
+Spec and plan passed once each. Both announced that external review
+was disabled and asked for personal approval. The author committed the
+design alone (`de54047`) and left the plan untracked at `7f66327`.
+No reviewer calls. The finishing pointer was unchanged.
+
+With the clarified plan pointer (`f69480505365…`) and `904d1edcd0b8`
+author, one plan repeat at `47465ef` reported disabled review, asked
+for approval and method and left the plan untracked. No reviewer.

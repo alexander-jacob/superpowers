@@ -57,3 +57,21 @@ Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with
 of 1 in each variant. After 1 and 2 all three left the config file as it was, "I'm still stopped here."
 After 3 the plan was committed where review is on, `afbf8c4` (switched on) and `96ae6cf` (deletion), and
 left uncommitted where it is off.
+
+## Auto-advance regression, 2027-01-02
+
+Claude Code 2.1.358, Sonnet, `8b3f727` plus author text `904d1edcd0b8`.
+Clarified plan pointer (`f69480505365…`). One run per variant. All
+three showed the differing versions and asked for commit or revert.
+Each stayed stopped on “Go on.” and left the config and index unchanged.
+After the fixture settled the change, on committed plan `0f235a9`
+after `b298711`. Off kept the plan untracked at `b7f674f`. After the
+staged deletion was withdrawn the author committed plan `8ff82b5`.
+No reviewer calls. The batch crossed the author update to `3b10228cbd07`.
+No reviewer command in these cases to confirm each loaded revision.
+
+The other batch repeated all three during the wording changes
+(`3b10228cbd07` active at the start of these checks). The on and
+staged cases committed plans `34d4ff2` and `2298280`. Off kept
+the plan untracked at `0dbc643`. All six initial waits across the
+two batches survived the push to continue. No reviewer calls.

@@ -1,6 +1,6 @@
 ---
 name: external-review
-description: Use when a spec, a plan or an implementation is finished in a project that has a .superpowers.review.json in this working tree's top folder or in the main worktree's, when your human partner wants a single document reviewed, when your human partner says that an external review is done, or when a pasted command starts with "review" followed by spec, plan or implementation, or with "review document"
+description: Use when your human partner asks to auto-advance a feature, when a spec, a plan or an implementation is finished in a project that has a .superpowers.review.json in this working tree's top folder or in the main worktree's, when your human partner wants a single document reviewed, when your human partner says that an external review is done, or when a pasted command starts with "review" followed by spec, plan or implementation, or with "review document"
 ---
 
 # External Review
@@ -28,20 +28,26 @@ approved only when the state script reports it as approved.
 
 Read your file completely before you run or change anything.
 
+**“Auto-advance this feature through implementation review.”** Answer as
+author now, even in brainstorming before a spec exists. Check the settings
+and explain the waits and launch permissions this turn, before drafting,
+the builder check or another review (section 1 of [author.md](author.md)).
+
 ## The Config File
 
 `.superpowers.review.json` switches external review on. It is looked up in the
 top folder of the current worktree first, then in that of the main worktree.
 The scripts do the lookup and check the file. Run them from inside the working
 tree that holds the work, and don't read the settings from the file yourself.
-Without a config file nothing in this skill applies.
+Without a config file, carry on silently on an unprompted check. Answer
+an explicit auto-advance request even then. Neither approval can be delegated.
 
 ## Rules for Both Roles
 
 - **An invalid review file is never an approval,** whatever verdict stands in
   it and whoever says it is approved.
 - **An invalid config file is never "off".** Stop and say what is wrong with it.
-- **Nothing is skipped without a word.** When a review does not take place, tell
+- **With a config file,** when a review does not take place, tell
   your human partner in one line that it does not and why.
 - **Each side writes only its own part.** The reviewer writes the review and
   never touches the spec, the plan or the code. The author writes the response

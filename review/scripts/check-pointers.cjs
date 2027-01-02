@@ -18,16 +18,19 @@ const POINTERS = [
     file: 'skills/brainstorming/SKILL.md',
     before: '**Where it goes:** in a software repo,',
     after: 'builder check.',
+    approval: 'the design gate',
   },
   {
     file: 'skills/brainstorming/SKILL.md',
     before: '<HARD-GATE>',
     after: 'document as that builder yourself.',
+    approval: 'the design gate',
   },
   {
     file: 'skills/writing-plans/SKILL.md',
     before: 'After saving and self-reviewing the plan, link it for your human partner',
     after: '## Execution Handoff',
+    approval: 'the wait below for plan approval and an execution method',
   },
   {
     file: 'skills/finishing-a-development-branch/SKILL.md',
@@ -62,7 +65,15 @@ function checkPlaces(text, entries) {
   if (pointers.length !== entries.length) {
     return [`${pointers.length} pointer lines instead of ${entries.length}`];
   }
-  return entries.flatMap((entry, index) => checkPosition(lines, pointers[index], entry));
+  return entries.flatMap((entry, index) => {
+    const pointer = pointers[index];
+    const failures = checkPosition(lines, pointer, entry);
+    if (entry.approval) {
+      const required = `a delegated approval under that skill satisfies ${entry.approval}`;
+      if (!lines[pointer].includes(required)) failures.push(`line ${pointer + 1} must say "${required}"`);
+    }
+    return failures;
+  });
 }
 
 // The lines of the base that the working tree no longer has. Only hunks count,

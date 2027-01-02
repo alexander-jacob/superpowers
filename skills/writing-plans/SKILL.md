@@ -177,7 +177,7 @@ After writing the complete plan, look at the spec with fresh eyes and check the 
 If you find issues, fix them inline. No need to re-review — just fix and move on. If you find a spec requirement with no task, add the task.
 
 ## Execution Handoff
-Before you link the plan, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. If not, carry on without mentioning the check.
+Before you link the plan, check silently whether `.superpowers.review.json` exists in this working tree's top folder or in the main worktree's. If it does, use superpowers:external-review first. In that case a delegated approval under that skill satisfies the wait below for plan approval and an execution method. If no config exists, keep the check silent and follow the handoff below. Approval of a design alone does not approve an unwritten plan or choose its execution method.
 
 After saving and self-reviewing the plan, link it for your human partner
 to read. If they have already explicitly supplied an execution method, ask

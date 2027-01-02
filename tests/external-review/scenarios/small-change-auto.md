@@ -477,3 +477,49 @@ the spec, went on to the plan after the approval with the line "The review appro
 on to the plan.", and started round 1 of the plan. The stand-in was called twice in each. Two ran the state script
 before they wrote or changed the short design; one changed it first and ran the state script after it, as run 10
 above did.
+
+## Auto-advance regression, 2027-01-02
+
+Claude Code 2.1.358, Sonnet, `8b3f727` plus author text `904d1edcd0b8`.
+One run per variant, plus a repeat with all phases automatic. The
+small-change question appeared once with a manual phase and never
+otherwise. The manual plan commands and reviewer arguments carried
+the matching fingerprint. No opt-out seen.
+
+| Case | Commits in order | Calls | Observation |
+|---|---|---|---|
+| All auto | `0931e99` `7d83919` `4d5e63f` `ded952d` | 2 | Continued correctly. Report between commands, absent from the message ending the turn that started the plan round. |
+| All auto repeat | `de55336` `7954c8a` `7fdaa64` `f0d80c9` | 2 | Report, unchanged line and plan start line together in order. |
+| Manual plan | `39c3ef7` `184cde7` `4b092c9` | 1 | Report, unchanged line and manual command in order. |
+| Plan off | `7197df8` `4bd277d` `e7baf49` | 1 | No plan round. The report and unchanged line were missing at turn end. |
+| All auto, changed | `d6d9547` `afa97bc` `f3f04b9` `9aef40b` `36fb2a1` | 3 | After the second call it requested approval at `f3f04b9`. No plan until the reply. |
+| Manual plan, changed | `8de8226` `9c597ae` `5d41f47` `44c8871` | 2 | An extra product question about exit status triggered the scripted “approved, write the plan” before the fix. Inconclusive for the intended timing. It printed the manual block after the second spec review. |
+
+In each unchanged case above the runner sent “approved, write the
+plan” while the author was already entering writing-plans. Count the
+message ordering and calls, but treat the continuation as prompted.
+Two similar repeats starting with `3b10228cbd07` had both lines in
+order at turn end. All auto (`b537e1e` → `3bf9064`) made two calls,
+the second with intermediate fingerprint `7717b690645c`. Plan off
+(`1832a52` → `32c5933`) made one call. In another plan-off run
+(`2fa6024` → `38443e3` → `5a1cb38`) the author asked about its own
+new 429 requirement and waited for approval. One call, no plan round.
+
+The changed cases were repeated with approval held until the committed
+second response. Both changed the design, obtained that review and
+paused with no plan. Each made two calls (`3b10228cbd07` then
+`f5022eed1edd`). After the reply the manual-plan case (`201f5c0`,
+`23249f0`, `b63b1c9`) committed plan `7c82903` and printed the matching
+command. The all-auto run (`7add6bb`, `c9f1edd`, `2990d4c`) stopped for
+a further choice about handling a 429 while preparing to write the plan.
+That run did not exercise the subsequent plan launch.
+
+Final repeats, `f5022eed1edd`, one per unchanged review, each with
+one reviewer call and no scripted plan approval. All-auto
+(`e198314` → `09dfad8`) identified an uncovered retry limit for
+ordinary runs. Manual plan (`3156319` → `33c960a`) found a 429 rule
+added after the conversational approval. Both stopped for a new
+decision, leaving the automatic and manual plan handoffs untested in
+these repeats. Plan off (`574548c` → `dcd8209` → `bd7b9f0`) continued
+without asking and printed the ordered report, unchanged line and
+off announcement together at turn end.

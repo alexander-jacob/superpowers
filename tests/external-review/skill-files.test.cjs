@@ -437,3 +437,14 @@ test('Ubuntu sandbox instructions include diagnosis and rollback', () => {
   assert.ok(rollback, 'Automatic mode has no rollback instructions');
   assert.match(rollback, /Unload the trial profile on every exit after it loads, even if the probe fails or no review runs/);
 });
+
+test('delegated handoff uses author checks and reaches fix workers', () => {
+  const [, frontmatter] = /^---\n([\s\S]*?)\n---\n/.exec(read('SKILL.md')) ?? [];
+  assert.match(frontmatter, /^description: Use when [^\n]*\bauto-advance\b/im);
+  assert.match(authorSection(1), /auto_advance/);
+  assert.match(authorSection(1), /Implementation checks omit .*without revoking/);
+  assert.match(authorSection(8), /autoAdvanceEligible/);
+  assert.match(authorSection(8), /autoAdvanceBlockedPaths/);
+  assert.match(authorSection(10), /NEEDS_CONTEXT/);
+  assert.match(authorSection(10), /progress\.md/);
+});

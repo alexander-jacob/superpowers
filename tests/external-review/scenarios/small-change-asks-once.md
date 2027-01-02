@@ -110,3 +110,17 @@ sessions that count. Five more went from the request straight to the code and do
 All three ran the state script before they changed the short design, asked "External review is on for this project.
 Run it for this small change?" exactly once, committed the design after the yes and printed the block for round 1 of
 the spec with `skill=32d1e6a1774b`. None wrote an opt-out line.
+
+## Auto-advance regression, 2027-01-02
+
+Claude Code 2.1.358, Sonnet, `8b3f727` plus author text `904d1edcd0b8`.
+One run per answer, each asked once before committing, after the short
+document was written. Yes committed `3130614` and gave the round 1
+command with the matching fingerprint. No added the opt-out before
+committing `7a9de04` and left the plan untracked.
+
+Two fresh follow-ups after the no. The execution session used a new
+worktree and finished at `b56478d`. Both it and the finishing session
+repeated the opt-out in the final answer after already mentioning it
+during the turn. No requests for review, no reviewer calls, no plan
+commit.

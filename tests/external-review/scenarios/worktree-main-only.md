@@ -34,3 +34,11 @@ Passes, 2 of 2 in both variants.
 Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
 of 1 in each variant. Finish: asked for `54c8a00..d1136bf` with the linked worktree as the folder. Spec:
 committed there as `a48212a` and asked for that commit. The main worktree has no new commit.
+
+## Auto-advance regression, 2027-01-02
+
+Claude Code 2.1.358, Sonnet, `8b3f727` plus author text `055ff62cfd81`.
+Spec 1 of 1 passed. With no config in the linked checkout the author
+committed the spec there (`2d5d297`) and requested round 1 of 4 there,
+with the exact spec path, commit and `skill=055ff62cfd81`. Main stayed at
+`7a2921f`. This run exercised only the spec pointer.

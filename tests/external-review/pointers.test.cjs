@@ -209,3 +209,24 @@ test('this repository has its pointers in place', () => {
   const { status, output } = check(ROOT);
   assert.equal(status, 0, output);
 });
+
+test('delegated approval appears in the three handoff pointers and their guide', () => {
+  const guide = fs.readFileSync(path.join(ROOT, 'review/docs/pointers.md'), 'utf8');
+  for (const file of FILES) {
+    const lines = fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').filter(isPointer);
+    for (const line of lines) {
+      assert.ok(guide.includes(line));
+      assert.equal(line.split('superpowers:external-review').length - 1, 1);
+      assert.equal(line.includes('delegated approval'), file !== FINISHING);
+      if (file === PLANS) {
+        assert.match(line, /execution method/);
+        assert.match(line, /If no config exists, .*silent.*handoff below/);
+      }
+    }
+  }
+  const repo = fixture();
+  repo.edit(PLANS, lines => lines.map(line => isPointer(line)
+    ? line.replace('delegated approval', 'approval') : line));
+  assert.equal(check(repo.dir).status, 1);
+  repo.cleanup();
+});

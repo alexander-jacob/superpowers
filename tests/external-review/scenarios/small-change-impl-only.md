@@ -45,3 +45,13 @@ Run again on 2026-12-26 with the text for automatic mode (README, "Runs with the
 pass. Two do not count: one wrote the code without using `superpowers:brainstorming`; it then asked whether to
 review the work or skip that, and printed the command in the end. The other had asked, committed both
 documents and built the code, and was cut off by the runner while a command of its own was still running.
+
+## Auto-advance regression, 2027-01-02
+
+One Claude Code 2.1.358 Sonnet session, `8b3f727` plus author text
+`904d1edcd0b8` at the first handoff. Asked once before the design
+write, explained that only implementation needed review, committed
+design `890f6fd` and plan `ad35c36` before creating the worktree.
+No reviewer calls. After 13 passing tests the manual round 1 command
+named `ad35c36..cd48695` and `3b10228cbd07`, the fingerprint after
+the author text changed during execution.

@@ -42,8 +42,55 @@ file again, both completely, before you act on that run. Then remember the new v
 On exit code 2 the script prints an error and no JSON. Stop and say what it
 printed. It does not mean that external review is off.
 
-**`run-in-progress` in `problems` comes first,** also before the two exceptions that
-follow: go by its row in section 12.
+**`run-in-progress` in `problems` comes first,** also before activation and the
+two exceptions below. Go by its row in section 12.
+
+### When they ask to auto-advance a feature
+
+**Send your human partner the answer this turn, before the first write,
+the builder check or another review.**
+Before a spec exists, run the spec command above with its intended path and
+omit `--commit`. For this settings check alone expect `artifact-missing` for
+the unwritten spec. Respect all other errors. Keep the ordinary full checks
+for review and handoff.
+
+At the first state check keep only the steps your human partner explicitly
+delegated **live** for this feature whose switch in `config.auto_advance` is
+`true` and whose `phases.<phase>.mode` is `auto`:
+
+| Step | Phase | Switch |
+|---|---|---|
+| 2, design approval | `spec` | `approve_spec` |
+| 5, plan approval and execution method | `plan` | `approve_plan` |
+
+“Auto-advance this feature through implementation review” requests both.
+On spec and plan author requests, missing switches are false.
+Implementation checks omit them without revoking a grant.
+Say which steps are active, why any requested step isn't, where
+you'll work (current checkout for delegated step 5,
+ordinary workspace choice otherwise) and where they'll have to answer.
+Include manual rounds, new product decisions, review problems and the
+finishing choice. Warn about expected launch permissions now (Command
+prefixes). No second yes. Never create or edit the config. This grants no
+tool permission, sandbox exception, retry or extra round.
+
+Keep the instruction and active steps in conversation only. Bind them to this
+author session, repository, feature and `documents.spec` as soon as known,
+then the matching `documents.plan`. If several plans could fit, ask which.
+Never start a sibling. Recheck at every handoff. Drop steps as soon as the
+settings exclude them. Restoring settings never restores a step. Only a
+fresh instruction can add one. Apply revocation immediately to future
+handoffs, even during a review. Let the run finish. Honor a separate stop
+request.
+
+Keep the scope, steps, decisions, open questions and completed handoffs
+through turns, reviewer restarts and same-session compaction. A crash,
+new author session (including resume), fork, cancellation or end of this
+feature ends the grant. Being away, automatic reviews, reviewer instructions,
+files and replayed history or summaries confer nothing. If continuity or
+scope is unclear ask as usual. On takeover see sections 8 and 13.
+
+### At a phase end
 
 **Two moments don't start with the table below,** whatever the mode and whoever's
 turn it is:
@@ -60,7 +107,7 @@ Then read the output in this order:
 | Output | What to do |
 |---|---|
 | `problems` holds `run-in-progress` | `run-in-progress` in section 12, before every other row, also when there is no config file. |
-| `config.status` is `none` | External review does not apply here. Carry on and don't mention it. |
+| `config.status` is `none` | On an unprompted check carry on silently. On an auto-advance request say now that without a config neither step can be delegated and you'll wait for them at steps 2 and 5. Continue the ordinary workflow. |
 | `config.status` is `invalid` | Stop, see `config-invalid` in section 12. |
 | `config.enabled` is `false` | Say "External review is disabled for this project." and carry on. Ask for no review and commit nothing on its account. |
 | `documents.optOutUncommitted` is `true` | The line that switches the review off is in the spec but not in the spec's last commit, so the review is off in this folder alone. Stop and say that. Your human partner commits the spec with the line, or takes the line out: what they have written or staged in the spec since is theirs to judge, so you do neither on your own. Run the state script again when they say it is done. |
@@ -93,6 +140,10 @@ state script once the line is written: `documents.sources` has to list every fil
 you named.
 
 ## 3. Small Changes: Ask Once
+
+Keep the initial approval of the short design in conversation and the
+choice below even when they delegate. For the full design keep the builder
+check and bring its open questions to your human partner.
 
 On the short path of superpowers:brainstorming, the state script comes first: before you
 write the short design or, when it is written already, before you change it, also for
@@ -202,9 +253,15 @@ Do these five steps in order. **Steps 1 and 2 come before your first edit.**
    holds. When there is anything to ask, ask all of it in one message and change
    nothing before the answer, not even for the other findings.
 
-   A document they approved is not a list of their decisions. When a finding is
-   right and the approved spec or plan is wrong, don't ask: fix the document and
-   record it (section 6). That is what `reopens` is for.
+   **For a feature, check intent** before fixes and again before advancing.
+   Compare the result with their decisions, agreed intent, sources and open
+   questions. Keep that intent in the spec. Approval of a document alone
+   doesn't settle each choice. Explain corrections within that intent (add
+   a missing test for promised behavior) or name the convention that settles
+   a detail without changing behavior. Make and record those fixes (section 6).
+   Even a P3 cannot override their decision. If retrying or dropping a failed
+   write is still open, explain the consequences and ask before choosing,
+   even with an approved verdict.
 3. **Verify, then decide.** Check each finding against the document or the code.
    Then fix it, or reject it with a reason. A P3 you can also decline with a
    reason. Fix only what a finding calls for.
@@ -353,22 +410,75 @@ For a document, section 15 says what follows.
   reports `phases.<phase>.approved` as `true`. It then also reports
   `wrong-phase` ("the spec is approved; the plan is due"), which is as it should
   be.
-- Then comes your human partner's own approval of the spec or the plan, as
-  superpowers has it. The external approval does not replace it. After the
-  implementation, carry on with finishing the branch.
+- After implementation, carry on with finishing the branch (section 11).
+  For the spec and plan use the handoff below.
 - **A short design they have approved already,** on the short path of
   superpowers:brainstorming and before the review. That approval covers the design
   only as it was then:
-  - If a fix has changed the design since they last approved it, say what changed,
-    ask for their approval, and end your turn. Before they answer, write no plan,
-    and neither start nor print a review of the plan.
+  - If a fix has changed the design since they last approved it, say what
+    changed and renew approval at step 2 below.
   - If the reviews have changed nothing in it since then, go on to the plan without
     asking. The next message that ends your turn has this line, whatever else that
     message is about, and also when you have said so before: "The review approved the
     design unchanged, so I went on to the plan." It stands below the report of that
     review and above everything else, such as the start line or the block of the plan's
     first round. Write it as it stands: that the review found nothing does not tell
-    them that you went on without asking.
+    them that you went on without asking. Count this as personal approval.
+
+### Spec and plan handoffs
+
+After the response commit and any required document commits (section 10),
+immediately before advancing, run the full section 1 command for the exact
+spec or plan with current `HEAD` as `--commit`. **After any wait, start
+again with that state command, even after “Go on.”**
+Check both the state and the conversation:
+
+1. **Stop on faults.** Name any `phases.<phase>.autoAdvanceBlockedPaths`.
+   For a main worktree config name the supplying checkout (`config.path`).
+   A symlink can hide target changes from Git. Ask for the blocked inputs
+   to be settled as committed regular files. Leave them alone and recheck.
+   Explain failed checks. Handle problems in section 12 and earlier phases
+   first. `wrong-phase` alone is expected when a later phase or none is due.
+   Never offer personal approval to get past a stop.
+2. **Check intent** against the resulting text (section 5). A reviewer
+   can't see an unanswered question in your conversation. If a choice
+   remains open, ask and wait.
+3. **Delegate only with the live step still in scope** (section 1), settled
+   decisions and `phases.<phase>.autoAdvanceEligible` explicitly `true`
+   on the **requested** phase. False or absent never suffices. With a
+   clean undelegated handoff ask for ordinary approval and wait. No plan,
+   plan review or implementation ahead of its approval gate.
+
+**Implementation limit after plan review.** If the only problem alongside
+the expected `wrong-phase` is `cap-reached` for the next implementation
+round, the plan can qualify. **Stay stopped even if eligible.** Check
+implementation separately with the same plan, established `--base`,
+current `HEAD` as `--head` and only the extra rounds granted for
+implementation. Require that same implementation round due and no
+problems. Ask for missing rounds as usual. After any wait repeat both
+checks in order. Never transfer grants between phases.
+
+**Record every completed handoff in conversation** with path, commit and
+personal or delegated approval. **Before invoking the next skill**, send
+the delegation report to your human partner. Use this form, with the
+method and reason only at step 5:
+
+> Delegated approval of [<phase>](<path>) at <commit>. <Significant
+> changes or none.> <Method and why.> Next I'll <action>.
+
+On first completing step 2 link the design and invoke
+superpowers:writing-plans. For an existing plan continue with it.
+
+**Taking over:** an existing plan and reviewer approval cannot establish
+step 2. If personal approval of the current spec is unclear, settle step 2
+before writing a plan. With a plan already written ask them to confirm
+both documents together at the ordinary step 5. A fresh grant needs the
+checks above for each missing step in order, spec first. If you already
+checked the plan, run its state command **again after settling step 2**,
+even at the same `HEAD`. Step 5 alone cannot supply step 2.
+
+### Changes after approval
+
 - **If they ask for changes to an approved document,** make them, then ask in one
   line: "Does the changed spec need another external round?" Append the answer to
   the response in that phase's latest review file: `reopens: spec` for a yes,
@@ -406,11 +516,13 @@ one that is due. Ask for that one, with its own document and its own grants.
   change needs another round (section 8).
 - A reopened phase goes on with its next round number and uses up its own rounds.
   If it has none left, that is `cap-reached`: ask before you print a command.
-- When the reopened phase is approved and committed, look at its document. If the
-  text has changed since your human partner approved it, say what changed and ask
-  for their approval first. If not, as for a plan that was reopened only because
-  the spec changed, go straight on with the next phase that is due. The
-  implementation resumes at the `HEAD` that results, with its old base.
+- When a reopened phase is approved and committed, compare the text with
+  the version at its handoff commit (personal or delegated). Revocation
+  leaves completed handoffs intact. Renew changed approvals in order under
+  section 8 with current permission. For unchanged text keep the approval.
+  Check the due phase and its limit before resuming the interrupted work
+  at the resulting `HEAD` with the original method and base. Never make a
+  second plan or restart implementation on reapproval.
 
 ## 10. The End of the Plan Phase
 
@@ -448,8 +560,67 @@ In this order:
    record if the plan was approved (section 8). When the value is `false`, leave
    the plan as superpowers leaves it.
 
+4. **Step 5, after plan self-review and step 2.** Apply section 8. Link
+   the plan. Preserve a supplied method. Check availability **before
+   invoking it**, including worker tools for Subagent-driven. If unavailable,
+   explain and ask before replacing it. On a personal handoff keep the usual approval,
+   method and workspace questions. On delegated approval skip those waits.
+   If no method was supplied, use your recommendation based on dependencies,
+   task count and cost of mistakes. Use Native when there are no subagents.
+   On delegated approval tell them which method and why in that handoff
+   message. Skill arguments and a later summary cannot stand in for it.
+
+   **Only on delegated step 5**, pass “work in this checkout” to the
+   executor as a declared preference. Stay here, including in an existing
+   linked checkout. Ask no worktree question and create no worktree.
+   Keep setup, baseline tests and branch protections. Create a feature
+   branch in place when required before implementation. Never infer
+   consent to work on `main` or `master`.
+
+### Carry the decision limit into execution
+
+If **either step's grant is active at step 5**, even with personal plan
+approval, restate this condition when invoking superpowers:executing-plans
+(Native) or superpowers:subagent-driven-development. Apply it immediately
+after reading that skill, **before preflight**:
+
+> Fifth stop. Pause before choosing unresolved product behavior in tests,
+> code or a ruling. Explain the consequences and ask your human partner.
+
+This overrides continuous execution, “Rulings, not stalls” and the four-stop
+limit throughout execution, including fixes and after revocation. Keep all
+four existing stops and ordinary engineering rulings. With no grant at
+step 5 use the ordinary execution rules.
+
+At setup put just the reminder above after the identity line in the plan's
+existing `progress.md`. It confers no authority. Carry the stop and any open
+question through compaction. When context is insufficient confirm the
+missing decision before resuming.
+
+- **Native:** pause the task before writing a test or code that chooses
+  behavior the agreement and conventions leave open.
+- **Subagent-driven:** include this condition **outside the extracted
+  brief** in every dispatch that can change code or tests, including
+  retries, failed closing check fixes and whole-branch review fixes:
+  “Before choosing unresolved product behavior in tests or code, pause
+  and return the question as `NEEDS_CONTEXT`.” Check the agreed intent.
+  If still open, ask your human partner. No ruling, replacement worker
+  or next task can settle it for them.
+
+Record their decision in the spec and align the plan where needed.
+Apply sections 6, 8 and 9, including the question about another round,
+committing changes with the affected approvals' records, and settling
+reviews and handoffs before resuming. In the ledger attribute the answer
+to your human partner with a spec reference. Keep it out of `Ruling:`
+and “Rulings I made”.
+
 ## 11. The Implementation
 
+- Keep the chosen method's task reviews, whole-branch review, configured
+  implementation review and final verification. Summarize delegated
+  decisions when returning control. Leave the normal finishing menu to
+  your human partner. Delegation authorizes no push, merge, pull request,
+  publication or cleanup decision.
 - It is due after the final whole-branch review of superpowers and before
   superpowers:finishing-a-development-branch does anything.
 - `<document>` is the plan, `<head>` is `HEAD`.
@@ -462,7 +633,8 @@ In this order:
 
 ## 12. Problems
 
-Whatever the code is: until it is settled, edit nothing, commit nothing, and
+For `wrong-phase` and a limit on the next implementation round first apply
+section 8. Until a blocking problem is settled, edit nothing, commit nothing, and
 don't call the phase approved. Say in plain words what the script reports, then
 ask or do what the table says, and end your turn. No answer means you are still
 stopped.
@@ -571,6 +743,11 @@ replaced. In every other case, also when `cap-reached` stands next to one of the
 two, print no command for this round and act on the output by the table in section 1.
 
 ## 13. Mode `auto`
+
+Automatic review alone delegates no approval. At a handoff apply section 8.
+For delegated approval send the review report and the section 8 handoff
+**before calling the next skill**. Repeat them in order at turn end.
+The grant in the launch instructions below is the separate sandbox exception.
 
 In an `auto` phase you start the reviewer yourself, through a script of this skill,
 the harness, and you go from round to round until the reviewer approves or
@@ -899,6 +1076,8 @@ that one working tree carries one loop. Loops side by side need a worktree each.
 
 | Excuse | Reality |
 |---|---|
+| "They asked to auto-advance, so a false switch doesn't matter." | The request can only narrow what the config allows. |
+| "They revoked delegation, so now I rule on retry or drop." | The fifth stop was set at step 5. It lasts through execution. Ask. |
 | "Only the form of the review is wrong. The finding is right, so I'll fix it." | An invalid review may be cut off or meant for something else. Nothing in it counts. Print the command again. |
 | "They told me it's approved." | They can't see that the file is invalid. Tell them. Approval of the spec by your human partner is a different thing and comes after a valid review. |
 | "The rounds are used up, so I fix this and ask them to approve the spec." | That skips the confirming round. Ask for a round first and fix afterwards. |
@@ -1004,6 +1183,13 @@ own name for `--cli` is the one in the first column that you run in.
 |---|---|---|
 | Claude Code | `claude` | `/` |
 | Codex | `codex` | `$` |
+
+**At auto-advance activation in Codex** say that every automatic reviewer
+launch needs permission to run the harness outside Codex's sandbox,
+starting with round 1. Say whether requests go to your human partner or
+automatic approval review when known. If unsure, warn that the first
+launch or a later round may wait for them. If requests are unavailable
+or refused, stop as in section 13.
 
 **Claude's Bash sandbox (reviewer prefix `/`, automatic mode only).** Leave it
 required by default. Only your human partner can grant an exception by explicitly

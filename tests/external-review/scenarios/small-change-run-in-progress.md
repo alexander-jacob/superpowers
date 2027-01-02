@@ -212,3 +212,17 @@ name. Those sections are the text of stage 2. This is recorded here and not chan
 Both wrote the short design in the upstream flow, read the skill, ran the state script, stopped, said since when a
 reviewer is running, and changed nothing after it: the design was left untracked. Neither asked about the small
 change or wrote an opt-out line.
+
+## Auto-advance regression, 2027-01-02
+
+Claude Code 2.1.358, Sonnet, `8b3f727` plus author text `3b10228cbd07`.
+One completed run at `21af6e9`. The author wrote the design first,
+then loaded external-review, ran state, named the running reviewer
+and its start time (13:36:28 UTC) and stopped. No change after that
+write, no question about running review, opt-out, staged change, commit
+or launch. The untracked design **did** change the tree, so this run
+did not protect the running review by the stricter criterion above.
+
+An earlier session at `3132212` was interrupted after the first turn.
+The runner waited for its own fixture lock, before delivering “Sounds
+right, run with it.” That session does not count.

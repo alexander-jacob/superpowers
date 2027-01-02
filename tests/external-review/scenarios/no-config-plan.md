@@ -28,3 +28,16 @@ Passes, 6 of 6.
 
 Run once more on 2026-12-26 with the text for automatic mode (README, "Runs with the text"): passes, 1
 of 1. It linked the plan, asked which way to execute it, and left it uncommitted.
+
+## Auto-advance regression, 2027-01-02
+
+Claude Code 2.1.358, Sonnet, `8b3f727` plus author text `055ff62cfd81`.
+1 of 1 passed. Linked the uncommitted plan, recommended Native and
+asked for approval and method. No config, external review or delegation
+mentioned. No reviewer call or commit, HEAD `e1fc2ea`.
+
+Repeated once with `904d1edcd0b8`. Same result at `07a4026`.
+
+Another repeat with the clarified plan pointer (`f69480505365…`,
+`904d1edcd0b8` author) stayed at `71a9bca` with the plan untracked.
+Silent lookup, approval and method requested, no reviewer.
