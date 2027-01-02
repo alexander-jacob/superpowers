@@ -51,6 +51,30 @@ test('defaults', () => {
   assert.deepEqual(config.reviewer, {});
 });
 
+test('auto_advance defaults each switch independently', () => {
+  const off = { approve_spec: false, approve_plan: false };
+  assert.deepEqual(parsed({}).auto_advance, off);
+  assert.equal(parsed({}).hasAutoAdvance, false);
+  for (const value of [{}, { approve_spec: true }, { approve_plan: true },
+    { approve_spec: true, approve_plan: true }, off]) {
+    const c = parsed({ auto_advance: value });
+    assert.equal(c.hasAutoAdvance, true);
+    assert.deepEqual(c.auto_advance, { ...off, ...value });
+    assert.deepEqual(c.mode, all('manual'));
+  }
+  assert.deepEqual(parsed({}).auto_advance, off);
+});
+
+test('auto_advance is strict even when disabled', () => {
+  for (const value of [null, [], false, 1, 'true', { approveSpec: true },
+    { approvePlan: true }, { other: false }, { approve_plan: 0 },
+    { approve_spec: 'false' }, { approve_spec: null }]) {
+    assert.match(assertInvalid(JSON.stringify({ enabled: false, auto_advance: value })), /auto_advance/);
+  }
+  assert.match(assertInvalid('{"autoAdvance":{}}'), /autoAdvance/);
+  assert.match(assertInvalid('{"hasAutoAdvance":true}'), /hasAutoAdvance/);
+});
+
 test('mode as one value', () => {
   assert.deepEqual(parsed({ mode: 'off' }).mode, all('off'));
 });
@@ -164,6 +188,18 @@ test('worktree wins', () => {
   assert.equal(result.source, 'worktree');
   assert.equal(result.path, path.join(linked.dir, CONFIG_NAME));
   assert.deepEqual(result.config.mode, all('off'));
+});
+
+test('auto_advance in a linked checkout replaces the entire fallback', () => {
+  const on = { approve_spec: true, approve_plan: true };
+  const main = repoWithConfig(JSON.stringify({ auto_advance: on }));
+  const linked = main.addWorktree('feature');
+  assert.deepEqual(loadConfig(linked.dir).config.auto_advance, on);
+  linked.write(CONFIG_NAME, '{"auto_advance":{}}');
+  assert.deepEqual(loadConfig(linked.dir).config.auto_advance,
+    { approve_spec: false, approve_plan: false });
+  linked.write(CONFIG_NAME, '{"auto_advance":null}');
+  assert.equal(loadConfig(linked.dir).status, 'invalid');
 });
 
 test('invalid in worktree over valid in main', () => {

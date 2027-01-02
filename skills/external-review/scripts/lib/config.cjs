@@ -12,8 +12,9 @@ const CONFIG_NAME = '.superpowers.review.json';
 const MODES = ['manual', 'auto', 'off'];
 const DEFAULT_MAX_CYCLES = { spec: 4, plan: 4, implementation: 6, document: 4 };
 const DEFAULT_TIMEOUT_MINUTES = 30;
-const KEYS = ['enabled', 'mode', 'maxCycles', 'reviewer', 'timeoutMinutes'];
+const KEYS = ['enabled', 'mode', 'maxCycles', 'reviewer', 'timeoutMinutes', 'auto_advance'];
 const REVIEWER_KEYS = ['model', 'effort'];
+const AUTO_ADVANCE_KEYS = ['approve_spec', 'approve_plan'];
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -75,6 +76,13 @@ const readers = {
     if (!isCount(value)) errors.push('timeoutMinutes must be a whole number of 1 or more');
     config.timeoutMinutes = value;
   },
+  auto_advance(value, config, errors) {
+    config.hasAutoAdvance = true;
+    for (const [key, setting] of knownEntries(value, AUTO_ADVANCE_KEYS, 'auto_advance', errors)) {
+      if (typeof setting === 'boolean') config.auto_advance[key] = setting;
+      else errors.push(`auto_advance.${key} must be true or false`);
+    }
+  },
 };
 
 function parseConfig(text) {
@@ -91,6 +99,8 @@ function parseConfig(text) {
     maxCycles: { ...DEFAULT_MAX_CYCLES },
     reviewer: {},
     timeoutMinutes: DEFAULT_TIMEOUT_MINUTES,
+    auto_advance: { approve_spec: false, approve_plan: false },
+    hasAutoAdvance: false,
   };
   const errors = [];
   for (const [key, value] of knownEntries(data, KEYS, '', errors)) {
