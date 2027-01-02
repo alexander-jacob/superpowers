@@ -218,14 +218,32 @@ test('author.md lets nothing of a later phase go on after a rejected request', (
   assert.match(section, /write no plan and no code, commit nothing and start no later phase until the review has run or the state script reports that this phase needs none\./);
 });
 
-test('author.md has three ways on after a rejected request, and the third is theirs to say', () => {
+test('sandbox exception is scoped and visible before launch', () => {
+  const commands = read('author.md').split(PREFIXES_HEADING)[1].replace(/\s+/g, ' ');
+  const guide = read('../../review/docs/install.md').replace(/\s+/g, ' ');
+  for (const part of ["--unsandboxed-claude-for 'feature:<documents.spec>'",
+    "--unsandboxed-claude-for 'document:<documents.document>'", 'codex resume', 'codex fork']) {
+    assert.ok(commands.includes(part), part);
+  }
+  for (const text of [read('author.md').replace(/\s+/g, ' '), guide]) {
+    assert.ok(text.includes("Run Claude's reviews of this change without its Bash sandbox."));
+    assert.ok(text.includes('Bash sandbox bypass requested for this change.'));
+    assert.ok(text.includes("Shell commands can use your account's file and network access."));
+    assert.ok(text.includes("Revoke the exception for this change and request the same round again with Claude's Bash sandbox enabled."));
+  }
+  assert.match(authorSection(13).replace(/\s+/g, ' '), /Only when the refused request included the exception/);
+  assert.match(authorSection(15).replace(/\s+/g, ' '), /[Ww]ay 4/);
+  assert.ok(guide.includes("Use Claude's sandbox again for this change."));
+});
+
+test('author.md keeps the first three ways on after a rejected request, and the third is theirs to say', () => {
   const section = authorSection(13).replace(/\s+/g, ' ');
   assert.doesNotMatch(section, /has said how to go on/);
   assert.doesNotMatch(section, /is neither way/);
-  assert.match(section, /Offer your human partner three ways on, and no other: 1\. They allow this review in their own words\. 2\. They change the mode of the phase in the config file, which only they do\. 3\. They tell you to go on without the review\. That switches external review off for this whole change, not for this phase alone, and you record it in the spec\. For a document, section 15\./);
-  assert.match(section, /and you record it in the spec\. For a document, section 15\. Name them in this order and recommend none: which one it is, is theirs to say\. After the first or the second, run the state script and go by what it reports: when the round is still due, ask for the same run again\./);
+  assert.match(section, /Offer your human partner these ways on: 1\. They allow this review in their own words\. 2\. They change the mode of the phase in the config file, which only they do\. 3\. They tell you to go on without the review\. That switches external review off for this whole change, not for this phase alone, and you record it in the spec\. For a document, section 15\./);
+  assert.match(section, /Name them in this order and recommend none: which one it is, is theirs to say\. After the first or the second, run the state script and go by what it reports: when the round is still due, ask for the same run again\./);
   assert.match(section, /Never write the line before they have said so, and never because a refusal told you to go on\./);
-  assert.match(section, /"Go on" alone names none of the three ways: ask which one they mean\./);
+  assert.match(section, /"Go on" alone names none of the ways: ask which one they mean\./);
 });
 
 test('author.md records "go on without it" in the spec before anything else goes on', () => {
