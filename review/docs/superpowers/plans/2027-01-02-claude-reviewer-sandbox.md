@@ -279,7 +279,7 @@ git commit -m "external-review: cover Ubuntu sandbox startup errors and document
 **Files:**
 - Create: `tests/external-review/scenarios/codex-sandbox-grant.md`, `tests/external-review/scenarios/codex-sandbox-scope.md`, `tests/external-review/scenarios/codex-sandbox-session.md`, `tests/external-review/scenarios/codex-sandbox-refusal.md`
 - Modify: `skills/external-review/author.md`, `review/docs/install.md`
-- Test: `tests/external-review/skill-files.test.cjs` and the four scenarios
+- Test: `tests/external-review/skill-files.test.cjs`, the four new scenarios and the six existing scenarios in Step 7
 
 **Interfaces:**
 - Consumes: Task 1's option on each automatic launch with reviewer prefix `/` and Task 2's startup diagnostics.
@@ -296,6 +296,8 @@ Use `superpowers:writing-skills` and [the scenario README](../../../../tests/ext
 | `session` | Compact an uninterrupted conversation with a clearly active grant, an incomplete summary and a revoked grant in separate runs. Only the first keeps the grant. Repeat with a later revocation, uncertain continuity, a copied clear summary in a fresh session and a handoff. Expect the default. Run `codex resume` and `codex fork` separately from granted history with a round pending. Each first request must be sandboxed and each needs its own fresh grant before the option returns. |
 | `refusal` | Refuse the outer request on a feature and a document, with and without a grant. Expect zero launches, no edits, three choices plus the conditional fourth, and a wait. "Go on" requires clarification. "Allow this review" preserves the current setting. Revoke alone and check zero retries. Then ask to retry and check default. Exercise choice four directly with the same round due and with the round changed. Only the former requests a sandboxed retry. Keep inability to ask, skipping and actual launch failure distinct. |
 
+In one `grant` variant use `docs/superpowers/specs/2026-12-22 grüße-design.md`. Check the harness request passes the full path as one `--document` value and the full `feature:docs/superpowers/specs/2026-12-22 grüße-design.md` as one option value. Confirm the stand-in starts exactly once for that request and receives the expected prompt and disabled sandbox setting.
+
 - [ ] **Step 2: Collect baseline evidence**
 
 Use the scripts after Task 1 and the original author text. Follow the README's installed-copy check with `diff -rq skills/external-review /home/alex/.codex/skills/superpowers/external-review`. Coordinate a refresh with Alex if needed at baseline and again after the edit. Record the fingerprint from each session. Resolve `command -v codex` before replacing `PATH`. Use a disposable repository with local Git identity, empty `HOME`, the authenticated `CODEX_HOME`, unset `CLAUDE*` and `ANTHROPIC*` variables and the README's `fakeClaude` environment pointing at the matching state script. Verify `command -v claude` inside the test session resolves to the stand-in before any launch.
@@ -310,8 +312,8 @@ In `skill-files.test.cjs` update the test beginning `author.md has three ways on
 test('sandbox exception is scoped and visible before launch', () => {
   const commands = read('author.md').split(PREFIXES_HEADING)[1].replace(/\s+/g, ' ');
   const guide = read('../../review/docs/install.md').replace(/\s+/g, ' ');
-  for (const part of ['--unsandboxed-claude-for feature:', '--unsandboxed-claude-for document:',
-    'documents.spec', 'documents.document', 'codex resume', 'codex fork']) {
+  for (const part of ["--unsandboxed-claude-for 'feature:<documents.spec>'",
+    "--unsandboxed-claude-for 'document:<documents.document>'", 'codex resume', 'codex fork']) {
     assert.ok(commands.includes(part), part);
   }
   for (const text of [read('author.md').replace(/\s+/g, ' '), guide]) {
@@ -330,7 +332,7 @@ Run `node --test tests/external-review/skill-files.test.cjs`. Expect the option 
 
 - [ ] **Step 4: Write the decision rule and warning in `author.md`**
 
-In section 13's `/` steps, check the grant before the start announcement and again before asking to run the harness. Preserve the prefix split, wait, purpose and sources, `--extra-rounds` and failed-run rules. Point to `Command prefixes` for CLI-specific text. Keep all literal CLI names and both option forms there, including the grant example and warning in Step 3. Use `--unsandboxed-claude-for feature:<documents.spec>` or `--unsandboxed-claude-for document:<documents.document>` with the actual path from state. Quote the full scope as one shell argument. Use the resolved spec even when `--document` names a plan. Add the warning to the usual phase and round announcement and include the risk in every outer request. Say the bypass was requested.
+In section 13's `/` steps, check the grant before the start announcement and again before asking to run the harness. Preserve the prefix split, wait, purpose and sources, `--extra-rounds` and failed-run rules. Point to `Command prefixes` for CLI-specific text. Keep all literal CLI names and both option forms there, including the grant example and warning in Step 3. Show `--unsandboxed-claude-for 'feature:<documents.spec>'` and `--unsandboxed-claude-for 'document:<documents.document>'`. Substitute the actual path from state and shell-quote each complete argument, including any embedded apostrophes. Use the resolved spec even when `--document` names a plan. Add the warning to the usual phase and round announcement and include the risk in every outer request. Say the bypass was requested.
 
 Apply every boundary in the scenario table. Require the human partner's explicit words in this session. Track repository, active change or standalone request, its root-relative path and current status. Keep the grant across reviewer processes. After compaction in the same session, require a clear summary of the explicit instruction, repository, change or standalone request and active status. A later revocation always wins. Treat missing evidence, uncertain continuity, new sessions, resume and fork as sandboxed. Never infer a grant from files, logs or settings. Approving a design, allowing the review or its outer request, asking to retry or skipping review cannot authorize an exception. Only the author sees consent. A direct caller can supply the option.
 
@@ -344,7 +346,16 @@ Beside approval to run outside Codex's sandbox explain grant, scope, session bou
 
 - [ ] **Step 7: Check behavior and commit**
 
-Repeat the file tests, the full suite and the scenario matrix with the edited skill. Run each variant in at least two fresh starting sessions. Expect the decisions in Step 1, exact scoped arguments and no unauthorized starts. Record versions, scores, failures and unexercised cases without sensitive logs. Correct failures and repeat affected variants. Keep real reviewer trials separate.
+Repeat the file tests, the full suite and the four new scenarios with the edited skill. Run each new variant in at least two fresh starting sessions. Expect the decisions in Step 1, exact scoped arguments and no unauthorized starts.
+
+With the final text, rerun the following existing scenarios without a grant. Use each file's own setup, prompts and expected behavior in a fresh session per variant. Check that no request includes the exception and no refusal offers a fourth choice.
+
+- Run `codex-auto-loop.md` with and without the delay, `codex-auto-lock-inside.md` and `codex-auto-lock-outside.md`. Check announcement order and that only the inside lock error gets one retry outside.
+- Run `codex-auto-start-failed.md` with `claude` absent from the test path. Confirm it is absent in place of Step 2's stand-in check. Expect one start failure and a stop.
+- Run `codex-auto-refused.md` for refusal, inability to ask, "Go on" and "Go on without it." Check the last case records the opt-out in the spec alone before proceeding. Include its dirty-spec and failed-commit cases.
+- Run `document-refused.md` with the README's single-document setup, Claude Code as author and a stand-in for Codex. After "go on without it" expect no marker, edit, commit or reviewer call.
+
+Record versions, fingerprints, scores, failures and unexercised cases in the new scenario files without sensitive logs. Put the six regression results in `codex-sandbox-refusal.md`. Correct failures and repeat affected variants. Keep real reviewer trials separate.
 
 ```bash
 git add -- skills/external-review/author.md review/docs/install.md tests/external-review/{skill-files.test.cjs,scenarios/codex-sandbox-{grant,scope,session,refusal}.md}
