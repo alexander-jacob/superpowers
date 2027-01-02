@@ -236,6 +236,15 @@ test('sandbox exception is scoped and visible before launch', () => {
   assert.ok(guide.includes("Use Claude's sandbox again for this change."));
 });
 
+test('a document grant covers later rounds of the same request', () => {
+  const row = lines('author.md').find(line => line.includes("'document:<documents.document>'"));
+  assert.match(row, /all rounds, fixes and retries/);
+  assert.match(row, /until the document is approved or the request ends/);
+  const guide = read('../../review/docs/install.md').split('## A single document')[1].split('## Automatic mode')[0];
+  assert.match(guide, /all rounds, fixes and retries/);
+  assert.match(guide, /A new request for the same file needs a fresh grant/);
+});
+
 test('way 4 checks the refused review path as well as the grant scope', () => {
   const section = authorSection(13).replace(/\s+/g, ' ');
   const rule = section.split('**For way 4, revoke first.**')[1]?.split('**Wait for their choice')[0];

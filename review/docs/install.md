@@ -155,7 +155,9 @@ The comment stays in the raw text of the posted issue, so take it out when you p
 
 A file that is also the spec or a plan of a feature is one file: an edit to it, also the comment, is a change to that feature. The author asks you once, before round 1 and before any edit: review this file and record every edit in the feature, or review a copy of the draft at another path. A copy on the feature's branch still counts as a change to its implementation while that is under review or approved, so commit drafts on another branch then.
 
-A [Bash sandbox exception](#one-change-in-one-author-session) for a feature never covers a standalone document, even the same file. A grant for the document lasts only for this request in this author session. If the harness request included that exception and was refused, you can also revoke it and request the same document round again with Claude's Bash sandbox enabled.
+A [Bash sandbox exception](#one-change-in-one-author-session) for a feature never covers a standalone document, even the same file. A grant for a document covers all rounds, fixes and retries of that request in this author session. It expires on approval, revocation or the end of the request. A new request for the same file needs a fresh grant.
+
+If the harness request included that exception and was refused, you can also revoke it and request the same document round again with Claude's Bash sandbox enabled.
 
 When the request to run the harness is refused, "go on without it" means for a document: the author writes no opt-out line, changes and commits nothing, says "This document is not reviewed." and stops. Nothing is recorded, and a later request starts at the same round.
 
@@ -234,6 +236,8 @@ cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns
 If either lookup is empty, check the harness's `PATH` and the managed paths. Ubuntu supplies the executables in the `bubblewrap` and `socat` packages. An administrator can install missing packages with `sudo apt install bubblewrap socat`. All package and policy changes are administrator decisions. The plugin never invokes sudo or changes the host.
 
 A restriction value of `1` means Ubuntu has enabled the restriction. To diagnose a failed probe, check its exit status immediately with `echo $?` and read its error. If Claude reports a loopback permission error, or bubblewrap reports `setting up uid map: Permission denied`, ask the administrator to inspect `sudo journalctl -k -b` around the time of the probe. Look for an AppArmor denial of the write to `uid_map` under `unprivileged_userns`. The setting alone cannot establish what failed.
+
+**Verification status.** The [Ubuntu trial](claude-reviewer-sandbox-trial.md#outstanding-checks) checked only the syntax of the profile below. Loading it, running a sandboxed review, rolling back the profile and testing a live review with the exception remain unverified.
 
 **For a confirmed AppArmor denial**, an administrator can test the profile below on a clean test host only if Claude uses Ubuntu's packaged `/usr/bin/bwrap`. Other applications can invoke that executable and use the same permission to create user namespaces. Keep the system-wide restriction enabled. [Claude troubleshooting](https://code.claude.com/docs/en/sandbox-troubleshooting#add-an-apparmor-profile-for-bubblewrap) · [Ubuntu's explanation of the restriction](https://discourse.ubuntu.com/t/understanding-apparmor-user-namespace-restriction/58007)
 

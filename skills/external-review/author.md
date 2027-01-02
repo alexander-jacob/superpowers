@@ -1048,7 +1048,7 @@ runs, keep waiting as in section 13.
 | What the grant covers | Add once to each matching harness command |
 |---|---|
 | One feature, through fixes, retries, plan, execution worktree, implementation and reopened phases | `--unsandboxed-claude-for 'feature:<documents.spec>'` |
-| One standalone document request, even for a spec or plan (section 15 still applies) | `--unsandboxed-claude-for 'document:<documents.document>'` |
+| One standalone document request, including all rounds, fixes and retries until the document is approved or the request ends (section 15 still applies to a spec or plan) | `--unsandboxed-claude-for 'document:<documents.document>'` |
 
 Use the exact path from state. For a feature use the resolved spec even when
 `--document` names a plan. Shell-quote each complete argument, including the
