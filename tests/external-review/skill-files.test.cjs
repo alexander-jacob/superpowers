@@ -382,3 +382,13 @@ test('author.md starts the harness for a document and shows its purpose with the
   assert.ok(section.includes('For a document, its purpose and its sources stand directly above the last line.'));
   assert.ok(section.includes('for a document its purpose and its sources, and the start line'));
 });
+
+test('Ubuntu sandbox instructions include diagnosis and rollback', () => {
+  const guide = read('../../review/docs/install.md').split('## Automatic mode').at(-1);
+  for (const part of ['bubblewrap', 'command -v bwrap', 'command -v socat',
+    'cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns',
+    '/usr/bin/bwrap --unshare-user --ro-bind / / /bin/true', 'uid_map',
+    'apparmor_parser -R', 'failIfUnavailable=false', 'kernel.apparmor_restrict_unprivileged_userns=0']) {
+    assert.ok(guide.includes(part), part);
+  }
+});

@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { reviewText, SKILL_DIR } = require('./helpers/repo.cjs');
 const {
-  PLAN, autoProject, ask, askSpec, codes, specReviewPath, answer, run,
+  SPEC, PLAN, autoProject, ask, askSpec, codes, specReviewPath, answer, run,
   DRAFT, documentProject, askDocument, documentReviewPath,
 } = require('./helpers/auto-project.cjs');
 const { fakeCodex, fakeClaude } = require('./helpers/fake-codex.cjs');
@@ -528,6 +528,44 @@ test('a first implementation review of a shorter range is not clean', async () =
 // of its last result line.
 
 const SANDBOX_ERROR = 'Error: sandbox required but unavailable: bubblewrap (bwrap) not installed\n';
+
+test('sandbox startup failure preserves stderr and consumes no round', async () => {
+  for (const stderr of [SANDBOX_ERROR, 'socat not installed\n',
+    'AppArmor: loopback: Permission denied\nTry failIfUnavailable=false\n']) {
+    const r = autoProject();
+    const fake = fakeClaude({ results: [{ isError: true }], stderr, exit: 1 }, { review: {} });
+    const result = await run(r, fake, { cli: 'codex' });
+    assertNotClean(r, result, ['reviewer-error', 'exit-code', 'no-last-message', 'no-valid-review']);
+    assert.equal(result.errorOutput, stderr);
+    assert.equal(fake.calls(), 1);
+    assert.equal(result.moved, null);
+    assert.deepEqual(result.changed, UNCHANGED);
+    assert.equal(r.git('status', '--porcelain'), '');
+    assertRoundOneIsDue(r);
+    assert.equal((await run(r, fake, { cli: 'codex' })).clean, true);
+    assert.deepEqual(fake.argv(2), fake.argv(1));
+  }
+});
+
+test('sandbox exception keeps review and Git checks and is never remembered by the harness', async () => {
+  for (const edit of [false, true]) {
+    const r = autoProject();
+    const bad = edit ? { review: {}, edit: { path: 'README.md', text: 'changed\n' } }
+      : { review: {}, lastMessage: 'Done.' };
+    const fake = fakeClaude(bad, { review: {} });
+    const result = await run(r, fake, { cli: 'codex' }, { unsandboxedClaudeFor: 'feature:' + SPEC });
+    assertNotClean(r, result, [edit ? 'project-changed' : 'no-closing-line']);
+    assertMoved(r, result, goodReview(r));
+    assert.equal(fake.calls(), 1);
+    assertRoundOneIsDue(r);
+    const enabled = args => JSON.parse(args[args.indexOf('--settings') + 1]).sandbox.enabled;
+    assert.equal(enabled(fake.argv(1)), false);
+    if (!edit) {
+      assert.equal((await run(r, fake, { cli: 'codex' })).clean, true);
+      assert.equal(enabled(fake.argv(2)), true);
+    }
+  }
+});
 
 test('claude: runs that are not clean', async () => {
   const cases = {
