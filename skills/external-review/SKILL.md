@@ -32,6 +32,8 @@ Read your file completely before you run or change anything.
 author now, even in brainstorming before a spec exists. Check the settings
 and explain the waits and launch permissions this turn, before drafting,
 the builder check or another review (section 1 of [author.md](author.md)).
+**Even when review is off**, give the request its own reply before
+writing. Say why and that you'll wait for approval at steps 2 and 5.
 
 If your CLI notifies you when a command ends, give the activation
 reply and each delegated handoff its own turn using the background state check

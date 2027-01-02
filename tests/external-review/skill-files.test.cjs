@@ -307,6 +307,21 @@ test('author.md does not carry on from an opt-out line that is not committed', (
   assert.match(rows[at], /\| The line that switches the review off is in the spec but not in the spec's last commit, so the review is off in this folder alone\. Stop and say that\. Your human partner commits the spec with the line, or takes the line out: what they have written or staged in the spec since is theirs to judge, so you do neither on your own\. Run the state script again when they say it is done\. \|$/);
 });
 
+test('a live auto-advance request gets both waits before drafting with review disabled or opted out', () => {
+  assert.match(read('SKILL.md').replace(/\s+/g, ' '), /even when review is off.*steps 2 and 5/i);
+  const section = authorSection(1);
+  const rows = section.split('\n');
+  for (const [condition, reason] of [
+    ['`config.enabled` is `false`', 'External review is disabled for this project.'],
+    ['`documents.optOut` is `true`', 'External review is off for this change.'],
+  ]) {
+    const row = rows.find(line => line.startsWith(`| ${condition} |`));
+    assert.ok(row?.includes(reason), condition);
+    assert.match(row, /on an auto-advance request.*steps 2 and 5/i);
+  }
+  assert.match(section.replace(/\s+/g, ' '), /before drafting.*disabled.*opted out.*steps 2 and 5/i);
+});
+
 test('author.md has the state script and the stop for a running review before the question about a small change', () => {
   const section = authorSection(3).replace(/\s+/g, ' ');
   const steps = [

@@ -218,6 +218,9 @@ test('delegated approval appears in the three handoff pointers and their guide',
       assert.ok(guide.includes(line));
       assert.equal(line.split('superpowers:external-review').length - 1, 1);
       assert.equal(line.includes('delegated approval'), file !== FINISHING);
+      if (file === BRAINSTORMING) {
+        assert.match(line, /auto-advance request.*superpowers:external-review now.*waits before drafting.*review is off/i);
+      }
       if (file === PLANS) {
         assert.match(line, /execution method/);
         assert.match(line, /If no config exists, .*silent.*handoff below/);

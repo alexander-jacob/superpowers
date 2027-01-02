@@ -1446,17 +1446,30 @@ test('auto-advance activation when taking a review never substitutes for the app
   assert.equal(askSpec(r, { commitsOnly: true }).autoAdvanceMessage, undefined);
 });
 
-test('auto-advance omits notices for disabled projects, opt-outs and all phases off', () => {
-  for (const options of [
-    { config: { ...advanceConfig, enabled: false } },
-    { config: advanceConfig, spec: `# Foo\n\n${OPT_OUT_LINE}\n` },
-    { config: { ...advanceConfig, mode: 'off' } },
+test('auto-advance explains both waits without a launch warning when review is disabled or opted out', () => {
+  for (const [options, reason] of [
+    [{ config: { ...advanceConfig, enabled: false } }, /disabled for this project/],
+    [{ config: advanceConfig, spec: `# Foo\n\n${OPT_OUT_LINE}\n` }, /off for this change/],
   ]) {
     const r = project(options);
-    const s = ask(r, 'spec', SPEC, { cli: 'claude' });
-    assert.deepEqual(modes(s), ['off', 'off', 'off']);
-    assert.equal(s.autoAdvanceMessage, undefined);
+    for (const cli of ['claude', 'codex']) {
+      const s = ask(r, 'spec', SPEC, { cli });
+      assert.deepEqual(modes(s), ['off', 'off', 'off']);
+      assert.equal(eligible(s), false);
+      assert.match(s.autoAdvanceMessage, reason);
+      assert.match(s.autoAdvanceMessage, /wait.*step 2.*design.*step 5.*plan/i);
+      assert.doesNotMatch(s.autoAdvanceMessage, /permission|sandbox|I can approve/i);
+      assert.equal(ask(r, 'spec', SPEC, { cli, commitsOnly: true }).autoAdvanceMessage, undefined);
+    }
   }
+  const edited = project({ config: advanceConfig });
+  edited.write(SPEC, `# Foo\n\n${OPT_OUT_LINE}\n`);
+  assert.equal(ask(edited, 'spec', SPEC).autoAdvanceMessage, undefined);
+});
+
+test('auto-advance omits notices with all phases off and launch warnings with only manual reviews', () => {
+  const off = project({ config: { ...advanceConfig, mode: 'off' } });
+  assert.equal(ask(off, 'spec', SPEC).autoAdvanceMessage, undefined);
   const r = project({ config: { mode: 'manual', auto_advance: bothOn } });
   const message = ask(r, 'spec', SPEC, { cli: 'codex' }).autoAdvanceMessage;
   assert.match(message, /step 2.*wait.*step 5.*wait/i);

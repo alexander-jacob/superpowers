@@ -98,6 +98,13 @@ launch requests.
 Adapt that reply to the actual steps and permissions. Send it as soon as
 you have the settings, even if the spec is still missing.
 
+**Before drafting, even without a draft message from the script,**
+if the project is disabled or this change has opted out, say why and
+include both waits in that same visible reply.
+
+> Neither approval can be delegated. I'll wait for you at steps 2 and 5
+> to approve the design and then the plan. No reviewer will launch.
+
 Keep the instruction and active steps in conversation only. Bind them to this
 author session, repository, feature and `documents.spec` as soon as known,
 then the matching `documents.plan`. If several plans could fit, ask which.
@@ -161,9 +168,9 @@ Then read the output in this order:
 | `problems` holds `run-in-progress` | `run-in-progress` in section 12, before every other row, also when there is no config file. |
 | `config.status` is `none` | On an unprompted check carry on silently. On an auto-advance request say now that without a config neither step can be delegated and you'll wait for them at steps 2 and 5. Continue the ordinary workflow. |
 | `config.status` is `invalid` | Stop, see `config-invalid` in section 12. |
-| `config.enabled` is `false` | Say "External review is disabled for this project." and carry on. Ask for no review and commit nothing on its account. |
+| `config.enabled` is `false` | Say "External review is disabled for this project." On an auto-advance request include the waits at steps 2 and 5. Carry on. Ask for no review and commit nothing on its account. |
 | `documents.optOutUncommitted` is `true` | The line that switches the review off is in the spec but not in the spec's last commit, so the review is off in this folder alone. Stop and say that. Your human partner commits the spec with the line, or takes the line out: what they have written or staged in the spec since is theirs to judge, so you do neither on your own. Run the state script again when they say it is done. |
-| `documents.optOut` is `true` | Say "External review is off for this change." and carry on in the same way. |
+| `documents.optOut` is `true` | Say "External review is off for this change." On an auto-advance request include the waits at steps 2 and 5. Carry on in the same way. |
 | `phases.<phase>.mode` is `off` for the phase you asked about | Say "External review is off for the plan." (or the spec, the implementation, the document). Carry on, unless `phase` names an earlier phase, which is then due first (section 9), or `problems` holds another code than `wrong-phase`. |
 | the mode is `auto` | Section 13. It says what is different in the rows below. |
 | `problems` is not empty | Section 12, before anything else. |

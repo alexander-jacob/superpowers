@@ -98,7 +98,13 @@ function activationMessage({ config, phases }, cli) {
 
 function messageForAuthor(state, cli) {
   const { config, documents, phases, request, problems } = state;
-  if (!config.enabled || documents.optOut || Object.values(phases).every(p => p.mode === 'off')) return;
+  if (!config.enabled || documents.optOut) {
+    if (documents.optOutUncommitted || problems.length) return;
+    const reason = config.enabled ? 'off for this change' : 'disabled for this project';
+    return `External review is ${reason}. No reviewer will launch. `
+      + "I'll wait for you at step 2 to approve the design and at step 5 to approve the plan.";
+  }
+  if (Object.values(phases).every(p => p.mode === 'off')) return;
   const settings = request.commit === null && problems.every(p => p.code === 'artifact-missing');
   const takingReview = state.turn === 'author' && state.review?.valid && problems.length === 0;
   if (settings || takingReview) return activationMessage(state, cli);
