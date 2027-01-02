@@ -34,7 +34,7 @@ function faultOf(check) {
   }
 }
 
-const { resolveCommit, tryGit } = require('./git.cjs');
+const { resolveCommit } = require('./git.cjs');
 const { FEATURE_PHASES, DOCUMENT_PHASE, loadConfig, effectiveMode, reviewerFor, configEdits } = require('./config.cjs');
 const { isAnswered, parseReview, validateReview } = require('./review-file.cjs');
 const {
@@ -44,7 +44,7 @@ const {
 const { RequestError, outside, relativeTo, openRequest } = require('./request.cjs');
 const { liveLock } = require('./lock.cjs');
 const { changedInputs, uncommittedInputs, missingInputs } = require('./inputs.cjs');
-const { assessHandoff } = require('./auto-advance.cjs');
+const { assessHandoff, isLink } = require('./auto-advance.cjs');
 const {
   namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, assessDocument, requestFault, phaseNames,
   rolesInFeatures,
@@ -53,18 +53,6 @@ const {
 // --- Documents ---
 
 const readWorking = (root, file) => (outside(file) ? null : readAt(root, null, file));
-
-// Whether the file is a link, in the working tree or as HEAD has it.
-function isLink(top, file) {
-  if (outside(file)) return false;
-  try {
-    if (fs.lstatSync(path.join(top, file), { throwIfNoEntry: false })?.isSymbolicLink()) return true;
-  } catch (error) {
-    // A file where a folder of the path should be: the document is not there.
-    if (error.code !== 'ENOTDIR') throw error;
-  }
-  return /^120000 /.test(tryGit(top, ['--literal-pathspecs', 'ls-tree', 'HEAD', '--', file]) ?? '');
-}
 
 // The feature's documents and what is missing of them. Upstream leaves a plan
 // uncommitted in the main checkout, so a linked worktree may not have it. The

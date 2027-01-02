@@ -1,13 +1,27 @@
 'use strict';
 // What the author can establish about an approved spec or plan from this checkout.
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { CONFIG_NAME, configEdits } = require('./config.cjs');
-const { resolveCommit } = require('./git.cjs');
+const { resolveCommit, tryGit } = require('./git.cjs');
 const { uncommittedInputs, missingInputs } = require('./inputs.cjs');
+const { outside } = require('./request.cjs');
 
 const edited = ({ tracked, staged, unstaged }) => tracked && (staged || unstaged);
 const hasApproval = ({ approved, reopened }) => approved && !reopened;
+
+// Whether the file is a link, in the working tree or as HEAD has it.
+function isLink(top, file) {
+  if (outside(file)) return false;
+  try {
+    if (fs.lstatSync(path.join(top, file), { throwIfNoEntry: false })?.isSymbolicLink()) return true;
+  } catch (error) {
+    // A file where a folder of the path should be: the document is not there.
+    if (error.code !== 'ENOTDIR') throw error;
+  }
+  return /^120000 /.test(tryGit(top, ['--literal-pathspecs', 'ls-tree', 'HEAD', '--', file]) ?? '');
+}
 
 function assessHandoff(top, { phase }, state) {
   const { config, documents, phases, problems, phase: due } = state;
@@ -20,10 +34,16 @@ function assessHandoff(top, { phase }, state) {
     const missing = missingInputs(top, name, documents, 'HEAD');
     for (const file of [...staged, ...unstaged, ...missing]) blocked.add(file);
   }
+  // Git records the path a link points to. An edit to the target leaves that path unchanged.
+  const inputs = new Set([...required.map((name) => documents[name]), ...documents.sources]);
+  for (const file of inputs) {
+    if (!blocked.has(file) && isLink(top, file)) blocked.add(file);
+  }
   // config.edits describes this worktree even when the file came from the main one.
-  if (config.source === 'main') {
-    const main = path.dirname(path.resolve(top, config.path));
-    if (edited(configEdits(main))) blocked.add(CONFIG_NAME);
+  const supplier = path.dirname(path.resolve(top, config.path));
+  const edits = config.source === 'main' ? configEdits(supplier) : config.edits;
+  if ((config.source === 'main' && edited(edits)) || (edits.tracked && isLink(supplier, CONFIG_NAME))) {
+    blocked.add(CONFIG_NAME);
   }
   if (blocked.size > 0) return { autoAdvanceEligible: false, autoAdvanceBlockedPaths: [...blocked] };
 
@@ -40,4 +60,4 @@ function assessHandoff(top, { phase }, state) {
   return { autoAdvanceEligible };
 }
 
-module.exports = { assessHandoff };
+module.exports = { assessHandoff, isLink };

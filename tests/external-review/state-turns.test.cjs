@@ -1355,6 +1355,53 @@ test('handoff checks the tracked config supplying the fallback', () => {
   assert.deepEqual(askSpec(linked).phases.spec.autoAdvanceBlockedPaths, [CONFIG]);
 });
 
+function replaceWithLink(r, file) {
+  const target = `${file}.target`;
+  fs.renameSync(path.join(r.dir, file), path.join(r.dir, target));
+  fs.symlinkSync(path.basename(target), path.join(r.dir, file));
+  r.commit('track link and target');
+  return target;
+}
+
+const brief = 'docs/superpowers/brief.md';
+for (const [phase, file] of [['spec', SPEC], ['plan', SPEC], ['plan', PLAN], ['plan', brief]]) {
+  test(`handoff for the ${phase} blocks a link at ${file} when its target changes`, () => {
+    const config = { ...advanceConfig, mode: { spec: 'auto', plan: phase === 'plan' ? 'auto' : 'off',
+      implementation: 'off' } };
+    const r = project({ config, spec: '# Foo\n\n**Sources:** [brief](../brief.md)\n', plans: [PLAN] });
+    r.write(brief, 'intent');
+    const target = replaceWithLink(r, file);
+    answeredReview(r, 'spec', SPEC, 1);
+    if (phase === 'plan') answeredReview(r, 'plan', PLAN, 1);
+    fs.appendFileSync(path.join(r.dir, target), '\nChanged intent\n');
+    const s = phase === 'plan' ? askPlan(r) : askSpec(r);
+    assert.equal(s.phases[phase].approved, true);
+    assert.deepEqual(codes(s), ['wrong-phase']);
+    assert.equal(eligible(s), false);
+    assert.deepEqual(s.phases[phase].autoAdvanceBlockedPaths, [file]);
+  });
+}
+
+for (const source of ['worktree', 'main']) {
+  test(`handoff blocks a tracked config link in the ${source} checkout`, () => {
+    const main = project({ config: advanceConfig });
+    replaceWithLink(main, CONFIG);
+    const r = source === 'main' ? main.addWorktree('feature') : main;
+    if (r !== main) {
+      r.git('rm', CONFIG);
+      r.commit('use main config');
+    }
+    answeredReview(r, 'spec', SPEC, 1);
+    setConfig(main, { ...advanceConfig, timeoutMinutes: 21 });
+    const s = askSpec(r);
+    assert.equal(s.config.source, source);
+    assert.equal(s.phases.spec.approved, true);
+    assert.deepEqual(codes(s), ['wrong-phase']);
+    assert.equal(eligible(s), false);
+    assert.deepEqual(s.phases.spec.autoAdvanceBlockedPaths, [CONFIG]);
+  });
+}
+
 test('handoff loses eligibility if a lock appears during the read', t => {
   const r = project({ config: advanceConfig });
   answeredReview(r, 'spec', SPEC, 1);
