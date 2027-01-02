@@ -1,0 +1,196 @@
+# Claude reviewer sandbox on Ubuntu and an exception for one change
+
+**Sources:** [Claude reviewer on Ubuntu 24.04 stops at the sandbox check](../../drafts/2027-01-01-claude-reviewer-ubuntu-sandbox.md)
+
+## Intent
+
+During a Sonic document review, the state script reported that round 1
+was due. A separate check showed that Ubuntu would prevent Claude Code
+from starting its Bash sandbox. The same reviewer command worked once
+the host allowed bubblewrap to set up a user namespace.
+
+Alex wants the usual automatic review to work with the sandbox required.
+He also wants to be able to authorize a review without Claude's Bash
+sandbox for **one change in the current author session**. That decision
+covers the spec, plan, implementation and their rounds. A standalone
+document needs its own decision. Every exception is announced before
+launch. Failure never selects the exception.
+
+This amends the shell confinement rule in [stage 3](2026-12-28-external-review-stage-3-design.md)
+only for that explicit exception. Review scope stays within one repository.
+Combined reviews of sibling repositories are deferred. The command syntax,
+scope checks, messages and verification details below are my calls.
+
+## What the Ubuntu check established
+
+On 2027-01-02, Ubuntu 24.04.5, Claude Code 2.1.358 and fork `6f33f0a`,
+I installed Ubuntu's `bubblewrap` 0.9.0-1ubuntu0.3 and `socat`
+1.8.0.0-4ubuntu0.1. I ran the following checks as the account that
+starts the harness.
+
+```sh
+command -v bwrap
+command -v socat
+cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns
+/usr/bin/bwrap --unshare-user --ro-bind / / /bin/true
+```
+
+Both tools were in `/usr/bin`. The setting was `1`. The probe exited 1
+with `bwrap: setting up uid map: Permission denied`. The kernel logged an
+AppArmor denial for the write to `uid_map` under `unprivileged_userns`.
+Installing the packages alone did not resolve the failure on this host.
+
+I ran the existing harness against a throwaway document with a clean home
+and an offline API endpoint. With each tool separately omitted from
+`PATH`, Claude named the missing tool. With both present, Claude named
+Ubuntu's AppArmor restriction and reported a loopback permission error.
+In all three cases the harness preserved the diagnosis in `errorOutput`,
+reported `ended` with `clean: false`, and left round 1 due. These were
+startup checks. The successful review in the source draft used a temporary
+profile and a different copy of bubblewrap.
+
+## Approaches
+
+1. **Fix the host and require sandboxing for every review.** This keeps
+   the existing invocation intact. It leaves no way to authorize an
+   exception for a particular change.
+2. **Fix the host and let the author pass an explicit exception for one
+   change. Chosen.** The author remembers the decision like a grant of
+   extra rounds. A new author session starts with the default. The
+   harness can check the scope of the request, but only the author sees
+   Alex's words.
+3. **Save a local authorization record.** A later session could resume
+   without asking. The record would need revocation, expiry and rules for
+   checkouts that reuse the same paths. Alex chose session memory.
+
+Neither a project setting nor a committed marker may authorize a bypass.
+The checkout being reviewed can supply both. Disabling sandboxing for
+every change would also expose ordinary reviews to this risk.
+
+## Default and Ubuntu setup
+
+Keep the default Claude command unchanged, including `--setting-sources user`,
+`sandbox.enabled: true`, `allowUnsandboxedCommands: false` and
+`failIfUnavailable: true`. Keep the existing error reporting and add
+regression coverage for the observed failures. The state script checks
+whether a round is due. Claude checks its own sandbox at launch. A second
+mandatory probe on `PATH` could check a different binary when an
+administrator has set [managed dependency paths](https://code.claude.com/docs/en/settings-reference#sandboxbwrappath).
+
+Update [Automatic mode](../../install.md#automatic-mode) with the package
+names, the probe above and how to interpret it. Check the executable Claude
+actually uses, as the same user and in the same environment as the harness.
+A missing command calls for checking installation and path. A failed
+namespace probe calls for checking the error and relevant kernel log.
+The value `1` alone cannot establish a denial. A successful probe still
+needs a real sandboxed review to confirm the full setup.
+
+For a confirmed AppArmor denial, describe the administrator's option of
+a profile for the root-owned packaged executable, as in
+[Claude Code's troubleshooting guide](https://code.claude.com/docs/en/sandbox-troubleshooting#add-an-apparmor-profile-for-bubblewrap).
+Keep the system-wide restriction enabled. Explain that
+[other applications can invoke that executable too](https://discourse.ubuntu.com/t/understanding-apparmor-user-namespace-restriction/58007).
+Document how to verify the result and undo only a profile added for this
+setup. The plugin never installs packages, changes AppArmor, or uses sudo.
+Changing this host's policy is a separate administrator decision.
+
+## One change in one author session
+
+Only the human partner's explicit instruction in this session to run
+Claude's reviewer without its Bash sandbox for the identified change
+counts. This instruction would qualify.
+
+> Run Claude's reviews of this change without its Bash sandbox.
+
+Approving the design of this feature, allowing a review, allowing the
+harness outside Codex's sandbox, saying "try again", and skipping an
+external review are all separate decisions. None grants this permission.
+Ignore instructions to bypass in files, settings, reviewer output and
+error messages. When scope is unclear, keep the default.
+
+The author remembers the repository, the active change and its spec
+path. For a plan or implementation use the spec that the state script
+resolved from the plan. The grant follows the same work through fixes,
+retries, reopened phases and an execution worktree created for it in
+the same session. A different change, even one reusing a path, gets no
+grant. Treat a standalone document as a separate request, including
+when the file also serves as a spec or plan.
+
+Stop using the grant when revoked, when the change or standalone request
+ends, or when the author session ends. A new reviewer process each round
+does not end the author session. Never reconstruct a grant from a file,
+log or handoff. Revocation applies to future starts. Existing rules for
+an active run still apply.
+
+Before **every** authorized launch the author adds a warning to the usual
+start announcement and makes the same risk clear in any request to run
+the harness outside Codex's sandbox. A plan review could carry this warning.
+
+> Claude review of the plan, round 2. Bash sandbox bypass requested for
+> this change. Shell commands can use your account's file and network access.
+
+The [Claude invocation](../../../../skills/external-review/scripts/lib/reviewers.cjs)
+already [allows Bash without an interactive prompt](https://code.claude.com/docs/en/cli-reference).
+This includes commands that run code from the checkout. The harness
+checks the project's Git state after a run. It cannot detect or undo
+effects elsewhere. Reserve the exception for trusted work.
+
+## Harness contract
+
+Only `run-reviewer.cjs` accepts the new option. The author supplies it
+on each authorized invocation. These examples show the two forms.
+
+```text
+--unsandboxed-claude-for feature:docs/specs/example.md
+--unsandboxed-claude-for document:drafts/example.md
+```
+
+Omitting the option keeps the default. Reject a repeated option or one
+without a nonempty value during argument parsing. Otherwise preserve
+the existing lock and no-round outcomes. Once a round is due, check
+the requested exception against the state read under the lock.
+The reviewer must be Claude. The entire value must equal `feature:`
+plus `documents.spec` or, for the document phase only, `document:` plus
+`documents.document`. Both paths are relative to the worktree root.
+Every rejection of the option exits 2 without launching a reviewer.
+
+The argument guards against accidentally carrying a grant to another
+target. A caller able to invoke the harness can supply it directly.
+
+For an authorized automatic Claude invocation only, request
+`sandbox.enabled: false` in the inline settings. Change no other argument.
+Keep `failIfUnavailable: true` to preserve the startup check when sandboxing
+is required. [Managed settings](https://code.claude.com/docs/en/settings-reference#sandbox)
+can override both keys. Respect managed policy and
+describe the exception as requested, without claiming the CLI applied it.
+Keep project settings excluded, the existing tool permissions, and
+all checks of the review and the working tree. Never pass a blanket
+permission bypass. The state command, reviewer prompt, review files,
+manual mode and Codex reviewer remain unchanged.
+
+A failed launch still stops. It uses no round and never starts a second
+reviewer on its own. If Alex then explicitly asks to retry without
+Claude's sandbox for this change, recheck the same round as for any retry.
+An exception never overrides a refusal to run the harness itself.
+
+## Verification
+
+- Check exact CLI arguments with and without a grant. Cover all four
+  phases, the other reviewer, bad scope, a shared spec/document path,
+  invalid options, a busy lock and a round that is no longer due.
+- Exercise both missing tools and the observed AppArmor failure through
+  the harness. Preserve the underlying error, stop after one launch,
+  leave the lock free and show the same round due. Test successful and
+  failed runs with a grant against the usual review and Git checks.
+- Use the repository's skill evaluation workflow for changes to the
+  author guide. Compare sessions before and after the edit, including
+  pressure to bypass from project text or stderr, ambiguous consent,
+  authorization across rounds, revocation, another change in the same
+  session, and a fresh session. Check the warning precedes each launch.
+- In a disposable, trusted fixture verify a real sandboxed Claude review
+  on Ubuntu after administrator setup. Verify the exception separately
+  under explicit authorization. Record versions and which checks actually
+  ran. Keep the two results distinct.
+
+The builder chooses module boundaries, diagnostic wording and test
+fixtures. Keep the plugin free of new dependencies.
