@@ -1253,3 +1253,137 @@ test('run-in-progress: runs that start and end at every attempt are reported aft
   assert.deepEqual(problems.at(-1),
     { code: 'run-in-progress', message: 'reviewer runs are starting and ending; ask again' });
 });
+
+// --- Auto-advance after an approved spec or plan ---
+
+const bothOn = { approve_spec: true, approve_plan: true };
+const advanceConfig = { mode: 'auto', auto_advance: bothOn };
+const eligible = s => s.phases[s.request.phase].autoAdvanceEligible;
+const hidden = s => assert.doesNotMatch(JSON.stringify(s), /auto_advance|autoAdvance|hasAutoAdvance/);
+
+test('handoff switches, pending response, last round and exact commit', () => {
+  for (const approve_spec of [false, true]) for (const approve_plan of [false, true]) {
+    const auto_advance = { approve_spec, approve_plan };
+    const r = project({ config: { mode: 'auto', auto_advance,
+      maxCycles: { spec: 1, plan: 1 } }, plans: [PLAN] });
+    const commit = r.head();
+    writeReview(r, 'spec', SPEC, 1);
+    assert.equal(eligible(askSpec(r)), false);
+    answeredReview(r, 'spec', SPEC, 1);
+    const s = askSpec(r);
+    assert.deepEqual(s.config.auto_advance, auto_advance);
+    assert.deepEqual(codes(s), ['wrong-phase']);
+    assert.equal(eligible(s), approve_spec);
+    assert.equal(s.phases.plan.autoAdvanceEligible, undefined);
+    assert.equal(eligible(askSpec(r, { commit })), false);
+    assert.equal(eligible(ask(r, 'spec', SPEC)), false);
+    assert.equal(eligible(askSpec(r, { commitsOnly: true })), false);
+    answeredReview(r, 'plan', PLAN, 1);
+    assert.equal(eligible(askPlan(r)), approve_plan);
+    assert.equal(askPlan(r).phases.plan.autoAdvanceBlockedPaths, undefined);
+    hidden(askPlan(r, { role: 'reviewer', skill: ownSkill }));
+    hidden(ask(r, 'implementation', PLAN, { base: commit, head: r.head() }));
+    hidden(ask(r, 'document', SPEC, { commit: r.head() }));
+  }
+  hidden(askSpec(project({ config: { mode: 'auto' } })));
+});
+
+test('handoff respects mode, opt-out, earlier review and no phase due', () => {
+  for (const config of [{ ...advanceConfig, enabled: false },
+    { ...advanceConfig, mode: 'manual' }, { ...advanceConfig, mode: 'off' }]) {
+    const r = project({ config });
+    answeredReview(r, 'spec', SPEC, 1);
+    assert.equal(eligible(askSpec(r)), false);
+  }
+  const opted = project({ config: advanceConfig, spec: '# Foo\n\n' + OPT_OUT_LINE + '\n' });
+  assert.equal(eligible(askSpec(opted)), false);
+  assert.deepEqual(askSpec(project({ config: { auto_advance: {} } })).config.auto_advance,
+    { approve_spec: false, approve_plan: false });
+  const mode = { spec: 'manual', plan: 'auto', implementation: 'off' };
+  const r = project({ config: { ...advanceConfig, mode }, plans: [PLAN] });
+  answeredReview(r, 'plan', PLAN, 1);
+  assert.equal(askPlan(r).phase, 'spec');
+  assert.equal(eligible(askPlan(r)), false);
+  answeredReview(r, 'spec', SPEC, 1);
+  assert.equal(eligible(askSpec(r)), false);
+  assert.equal(askPlan(r).phase, null);
+  assert.equal(eligible(askPlan(r)), true);
+});
+
+test('handoff names missing and dirty paths across both phases once', () => {
+  const source = 'docs/superpowers/brief.md';
+  const spec = '# Foo\n\n**Sources:** [brief](../brief.md)\n';
+  const r = project({ config: advanceConfig, spec, plans: [PLAN] });
+  assert.deepEqual(askPlan(r).phases.plan.autoAdvanceBlockedPaths, [source]);
+  r.write(source, 'intent');
+  r.commit('source');
+  answeredReview(r, 'spec', SPEC, 1);
+  const review = answeredReview(r, 'plan', PLAN, 1);
+  assert.equal(eligible(askPlan(r)), true);
+  setConfig(r, { ...advanceConfig, timeoutMinutes: 17 });
+  assert.equal(eligible(askPlan(r)), false);
+  r.git('add', CONFIG);
+  assert.equal(eligible(askPlan(r)), false);
+  r.commit('settle config');
+  r.write(source, 'index');
+  r.git('add', source);
+  r.write(source, 'working');
+  assert.deepEqual(askPlan(r).phases.plan.autoAdvanceBlockedPaths, [source]);
+  assert.equal(eligible(askPlan(r)), false);
+  r.write(PLAN, PLAN_TEXT + '\nMore\n');
+  r.write(SPEC, spec + '\nMore\n');
+  assert.deepEqual(askPlan(r).phases.plan.autoAdvanceBlockedPaths.sort(), [source, PLAN, SPEC].sort());
+  assert.equal(eligible(askPlan(r)), false);
+  r.git('restore', '--staged', '--worktree', '--', SPEC, PLAN, source);
+  assert.equal(eligible(askPlan(r)), true);
+  fs.appendFileSync(path.join(r.dir, review), '\n');
+  assert.ok(codes(askPlan(r)).includes('earlier-review-dirty'));
+  assert.ok(codes(askPlan(r)).includes('wrong-phase'));
+  assert.equal(eligible(askPlan(r)), false);
+});
+
+test('handoff checks the tracked config supplying the fallback', () => {
+  const main = project({ config: advanceConfig });
+  const linked = main.addWorktree('feature');
+  linked.git('rm', CONFIG);
+  linked.commit('use main config');
+  answeredReview(linked, 'spec', SPEC, 1);
+  assert.equal(askSpec(linked).config.source, 'main');
+  assert.equal(eligible(askSpec(linked)), true);
+  setConfig(main, { ...advanceConfig, timeoutMinutes: 21 });
+  assert.equal(eligible(askSpec(linked)), false);
+  assert.deepEqual(askSpec(linked).phases.spec.autoAdvanceBlockedPaths, [CONFIG]);
+});
+
+test('handoff loses eligibility if a lock appears during the read', t => {
+  const r = project({ config: advanceConfig });
+  answeredReview(r, 'spec', SPEC, 1);
+  assert.equal(eligible(askSpec(r)), true);
+  const pid = livePid(t);
+  aroundListing(t, r, { after: () => writeLock(r, pid) });
+  const s = askSpec(r);
+  assert.ok(codes(s).includes('run-in-progress'));
+  assert.equal(eligible(s), false);
+});
+
+test('handoff after reopening preserves the separate implementation cap', () => {
+  const config = { ...advanceConfig, maxCycles: { implementation: 1 } };
+  const r = project({ config, plans: [PLAN] });
+  answeredReview(r, 'spec', SPEC, 1);
+  answeredReview(r, 'plan', PLAN, 1);
+  const base = r.head();
+  r.write('work.txt', 'done');
+  r.commit('work');
+  r.write(PLAN, PLAN_TEXT + '\nRevised\n');
+  answeredReview(r, 'implementation', PLAN, 1, { base, verdict: 'changes-required',
+    response: { rows: [{ finding: 1, decision: 'fixed' }], records: ['reopens: plan'] } });
+  assert.equal(eligible(askPlan(r)), false);
+  answeredReview(r, 'plan', PLAN, 2, { recheck: [] });
+  const p = askPlan(r, { extraRounds: 1 });
+  assert.deepEqual(codes(p), ['wrong-phase', 'cap-reached']);
+  assert.equal(eligible(p), true);
+  const impl = extraRounds => ask(r, 'implementation', PLAN, { base, head: r.head(), extraRounds });
+  assert.deepEqual(codes(impl(0)), ['cap-reached']);
+  assert.deepEqual(codes(impl(1)), []);
+  assert.equal(impl(1).round, p.round);
+});

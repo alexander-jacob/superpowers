@@ -44,6 +44,7 @@ const {
 const { RequestError, outside, relativeTo, openRequest } = require('./request.cjs');
 const { liveLock } = require('./lock.cjs');
 const { changedInputs, uncommittedInputs, missingInputs } = require('./inputs.cjs');
+const { assessHandoff } = require('./auto-advance.cjs');
 const {
   namedCommit, ownRangeFault, lostOwnBase, featureReviews, assessApprovals, assessDocument, requestFault, phaseNames,
   rolesInFeatures,
@@ -392,12 +393,15 @@ function completeState(opened, request) {
       if (before === null || attempt === ATTEMPTS) throw failure;
       continue; // the run has just ended
     }
-    const { state, report, pending } = read;
+    const { state, report, pending, handoff } = read;
     if (after !== null) {
       report('run-in-progress', describeLock(after));
       return state;
     }
-    if (before === null && pending.every((review) => isUnchanged(top, review))) return state;
+    if (before === null && pending.every((review) => isUnchanged(top, review))) {
+      if (handoff) Object.assign(state.phases[request.phase], handoff);
+      return state;
+    }
     if (attempt === ATTEMPTS) {
       report('run-in-progress', 'reviewer runs are starting and ending; ask again');
       return state;
@@ -419,10 +423,14 @@ function readState({ roots, file, state: start }, request) {
   const state = structuredClone(start);
   const report = (code, message) => state.problems.push({ code, message });
   const pending = [];
-  fillState({ roots, file, state, report, pending }, request);
-  return { state, report, pending };
+  const resolved = fillState({ roots, file, state, report, pending }, request);
+  // Keep the result apart until the second lock check and the check of the pending reviews.
+  const handoff = resolved && state.config.auto_advance && !request.commitsOnly && request.ownLockPid === undefined
+    ? assessHandoff(roots.top, request, state) : null;
+  return { state, report, pending, handoff };
 }
 
+// Returns true only for a feature whose documents resolved to paths in this worktree.
 function fillState({ roots, file, state, report, pending }, request) {
   const { top } = roots;
 
@@ -443,6 +451,10 @@ function fillState({ roots, file, state, report, pending }, request) {
 
   // Modes. With every phase off no document is needed, so none can be missing.
   for (const phase of FEATURE_PHASES) state.phases[phase] = describePhase(config, request, phase);
+  if (config.hasAutoAdvance && request.role === 'author' && ['spec', 'plan'].includes(request.phase)) {
+    state.config.auto_advance = { ...config.auto_advance };
+    state.phases[request.phase].autoAdvanceEligible = false;
+  }
   if (FEATURE_PHASES.every((phase) => state.phases[phase].mode === 'off')) return;
 
   // Documents.
@@ -496,6 +508,7 @@ function fillState({ roots, file, state, report, pending }, request) {
   const failed = FEATURE_PHASES.filter((phase) => state.phases[phase].mode !== 'off')
     .map((phase) => approvals.phases[phase].fault);
   settleTurn(top, state, request, report, { reviews, failed, fault, rounds, chain: FEATURE_PHASES });
+  return specIsPath;
 }
 
 // The state of a single document. It has one phase of its own, and nothing it has makes a
